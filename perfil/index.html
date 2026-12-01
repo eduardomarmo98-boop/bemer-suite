@@ -264,6 +264,19 @@ td.c,th.c{text-align:center}
 .ia-area{border-left:3px solid var(--laranja);padding:4px 10px;margin:6px 0;break-inside:avoid}
 .ia-area .l{font-size:13px;line-height:1.55;margin-top:2px}
 .ia-area .r{font-weight:600;color:var(--texto2)}
+/* 27/11/2026: relatório objetivo (1 página) + anexo recolhível */
+.nota-geral{border:1px solid var(--borda);border-left:4px solid var(--azul);border-radius:10px;padding:8px 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:10px;break-inside:avoid}
+.nota-geral .v{font-size:28px;font-weight:700;color:var(--azul);line-height:1}
+.nota-geral .t{font-size:12px;color:var(--texto2)}
+.notas{width:100%;border-collapse:collapse;font-size:12.5px}
+.notas td{padding:3px 6px;border-bottom:1px solid #EEF0F3;vertical-align:middle}
+.notas tr.g td{font-weight:700;color:var(--azul);background:#F7F9FC}
+.notas td.pc{width:150px} .notas td.lt{width:70px;text-align:right}
+.fa{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
+.fa h4{font-size:13px;margin-bottom:2px} .fa ul{padding-left:18px;font-size:13px;line-height:1.5}
+.recom{border:1px solid var(--borda);border-left:4px solid var(--laranja);border-radius:10px;padding:8px 14px;background:#FCFDFE;font-size:13.5px;line-height:1.55;break-inside:avoid}
+.rel-anexo{margin-top:18px;border-top:2px dashed var(--borda);padding-top:8px}
+.rel-anexo>summary{cursor:pointer;font-weight:700;color:var(--azul);font-size:14px;padding:6px 0}
 
 @media (max-width:768px){
   main{padding:12px 12px 96px}
@@ -278,7 +291,8 @@ td.c,th.c{text-align:center}
   .rel-doc{padding:16px 14px}
   .rel-id{grid-template-columns:1fr 1fr}
   .dimg{grid-template-columns:96px 1fr 56px}
-  .colunas{grid-template-columns:1fr}
+  .colunas,.fa{grid-template-columns:1fr}
+  .notas td.pc{width:90px}
   .par-txt{font-size:15px}
   .par-esc button{font-size:11px;min-height:54px}
 }
@@ -291,6 +305,10 @@ td.c,th.c{text-align:center}
   .rel-doc{border:0;box-shadow:none;padding:0;max-width:none}
   .trilha .b,.nivel,.barra-pct i,.leg i{-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .trilha{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .leit,.nota-geral,.recom,.notas tr.g td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .rel-anexo:not([open]){display:none}
+  .rel-anexo[open]{break-before:page;border-top:0}
+  .rel-anexo>summary{list-style:none}
 }
 </style>
 </head>
@@ -335,7 +353,7 @@ td.c,th.c{text-align:center}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.11.25.3';
+var APP_VERSION = '2026.12.01.1';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -1087,12 +1105,16 @@ async function concluirCand(){
    ===================================================================== */
 var _relCamada = null, _abaAnt = 'avaliacoes';
 /* ---------- análise da IA (0106, edge perfil-parecer) ---------- */
+/* 27/11/2026: o botão de gerar fica na 1ª página (o anexo começa fechado) */
+function botaoIaHtml(a){
+  var p = a.parecer_ia;
+  return PODE.aplicar && a.status === 'concluida' ? '<button type="button" class="btn btn-sm ' + (p ? 'btn-secondary' : 'btn-primary') + ' nao-imprimir" id="rel-ia-gerar" style="margin-top:8px">' + (p ? '🤖 Gerar de novo' : '🤖 Gerar análise da IA') + '</button>' : '';
+}
 function parecerIaHtml(a){
   var p = a.parecer_ia;
-  var bt = PODE.aplicar && a.status === 'concluida' ? '<button type="button" class="btn btn-sm ' + (p ? 'btn-secondary' : 'btn-primary') + ' nao-imprimir" id="rel-ia-gerar">' + (p ? '🤖 Gerar de novo' : '🤖 Gerar análise') + '</button>' : '';
   if(!p) return '<p class="rel-p dica">' + (PODE.aplicar
-      ? 'A IA lê as questões, o que o candidato marcou, os tempos e o perfil, e escreve a análise para a gestão: conhecimentos por área, lacunas, confiança na interpretação e 5 perguntas para a entrevista. Leva cerca de 1 minuto.'
-      : 'Ainda não gerada (quem aplica a avaliação gera).') + '</p>' + bt;
+      ? 'Ainda não gerada. Use o botão "Gerar análise da IA" na primeira página (cerca de 1 minuto).'
+      : 'Ainda não gerada (quem aplica a avaliação gera).') + '</p>';
   var par = function(t){ return t ? '<p class="rel-p">' + esc(t) + '</p>' : '<p class="rel-p dica">—</p>'; };
   var linha = function(r, t){ return t ? '<div class="l"><span class="r">' + r + ':</span> ' + esc(t) + '</div>' : ''; };
   return '<div class="ia-box">'
@@ -1105,7 +1127,82 @@ function parecerIaHtml(a){
     + '<h4>Confiança na interpretação</h4>' + par(p.confianca)
     + '<h4>Originalidade: evidências disponíveis e limites</h4>' + par(p.originalidade)
     + '<h4>Perguntas para a entrevista</h4><ol>' + (p.perguntas || []).map(function(q){ return '<li><b>' + esc(q.pergunta) + '</b>' + (q.observar ? '<div class="dica">O que observar: ' + esc(q.observar) + '</div>' : '') + '</li>'; }).join('') + '</ol>'
-    + '<p class="dica" style="margin-top:8px">Análise gerada por IA em ' + fmtDataHora(p.gerado_em) + (p.gerado_por ? ' (pedida por ' + esc(nomePessoa(p.gerado_por)) + ')' : '') + ', só com os dados desta avaliação. É leitura de apoio: revise antes de usar e não decida só por ela.</p></div>' + bt;
+    + '<p class="dica" style="margin-top:8px">Análise gerada por IA em ' + fmtDataHora(p.gerado_em) + (p.gerado_por ? ' (pedida por ' + esc(nomePessoa(p.gerado_por)) + ')' : '') + ', só com os dados desta avaliação. É leitura de apoio: revise antes de usar e não decida só por ela.</p></div>';
+}
+/* ---------- relatório objetivo (27/11/2026, pedido da diretoria: 1 página) ----------
+   Pontos fortes, de atenção e recomendação: da IA quando a análise já é do
+   formato novo (pontos_fortes/pontos_atencao/recomendacao); senão, montados
+   pelas notas, pelo perfil e pelos sinais da aplicação. */
+function avisosAplicacao(r){
+  var avisos = [], te = r.tempos || {};
+  if(r.eu && r.eu.respondidos < r.eu.itens) avisos.push('Parte 1 com ' + (r.eu.itens - r.eu.respondidos) + ' item(ns) sem resposta.');
+  if(r.amb && r.amb.respondidos < r.amb.itens) avisos.push('Parte 2 com ' + (r.amb.itens - r.amb.respondidos) + ' item(ns) sem resposta.');
+  if((r.eu && r.eu.pares_uniformes) || (r.amb && r.amb.pares_uniformes)) avisos.push('Nas frases opostas, marcou sempre o mesmo botão (pode ter respondido no automático).');
+  if(r.eu && te.eu != null && te.eu < r.eu.itens * 4) avisos.push('Parte 1 respondida muito rápido (' + fmtTempo(te.eu) + ').');
+  return avisos;
+}
+function notaGeral(g){
+  if(!g) return null;
+  if(g.pct != null) return g.pct;
+  var a = grupoCog(g, false), b = grupoCog(g, true), mx = a.max + b.max;
+  return mx ? Math.round(100 * (a.pontos + b.pontos) / mx) : null;
+}
+function resumoObjetivo(a){
+  var r = a.resultado || {}, g = r.cog, eu = r.eu ? r.eu.dim : null, p = a.parecer_ia || {};
+  var cats = g ? Object.keys(g.categorias || {}).map(function(k){ return { k:k, pct:pctCat(g.categorias[k]) }; }) : [];
+  var fortesCat = cats.filter(function(x){ return x.pct >= 70; }).sort(function(x, y){ return y.pct - x.pct; });
+  var fracosCat = cats.filter(function(x){ return x.pct < 60; }).sort(function(x, y){ return x.pct - y.pct; });
+  var marc = eu ? DIMS.map(function(d){ return { d:d, nv:nivelDe(eu[d]), dist:Math.abs((eu[d] == null ? 50 : eu[d]) - 50) }; })
+    .filter(function(x){ return x.nv && x.nv !== 'moderada'; }).sort(function(x, y){ return y.dist - x.dist; }) : [];
+  var avisos = avisosAplicacao(r);
+  var fortes = (p.pontos_fortes || []).slice(0, 3), atencao = (p.pontos_atencao || []).slice(0, 3);
+  if(!fortes.length){
+    fortesCat.forEach(function(x){ fortes.push(nomeCat(x.k) + ' (' + x.pct + '%)'); });
+    marc.forEach(function(x){ fortes.push(FORTE[x.d][x.nv]); });
+    fortes = fortes.slice(0, 3);
+    if(!fortes.length) fortes = ['Nenhum tema com nota de destaque (70% ou mais).'];
+  }
+  if(!atencao.length){
+    fracosCat.forEach(function(x){ atencao.push(nomeCat(x.k) + ' (' + x.pct + '%)'); });
+    if(avisos.length) atencao.push('Sinais na aplicação: ' + avisos[0].replace(/\.$/, '').toLowerCase());
+    marc.forEach(function(x){ atencao.push(ATENCAO[x.d][x.nv]); });
+    atencao = atencao.slice(0, 3);
+    if(!atencao.length) atencao = ['Nenhum ponto crítico no teste.'];
+  }
+  var rec = p.recomendacao;
+  if(!rec){
+    var n = notaGeral(g), fr = fracosCat.slice(0, 2).map(function(x){ return nomeCat(x.k).toLowerCase(); });
+    var foco = fr.length ? ', aprofundando ' + lista(fr) : '';
+    rec = n == null ? 'Usar o perfil como apoio na entrevista; confirmar experiência e referências.'
+      : n >= 80 ? 'Desempenho forte no teste. Seguir para a entrevista técnica para confirmar a experiência prática' + foco + '.'
+      : n >= 60 ? 'Desempenho bom. Seguir para a entrevista' + foco + '.'
+      : n >= 40 ? 'Desempenho parcial. Avançar só se a entrevista técnica cobrir bem as lacunas' + (fr.length ? ' (' + lista(fr) + ')' : '') + '.'
+      : 'Desempenho fraco no teste. Avançar só se a experiência comprovada e a entrevista compensarem as lacunas' + (fr.length ? ' (' + lista(fr) + ')' : '') + '.';
+    if(avisos.length) rec += ' Há sinais na aplicação que reduzem a confiança no resultado.';
+  }
+  return { fortes:fortes, atencao:atencao, rec:rec, daIa:!!p.recomendacao };
+}
+function resumoObjetivoHtml(a){
+  var o = resumoObjetivo(a);
+  var ul = function(l){ return '<ul>' + l.map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'; };
+  return '<div class="fa"><div><h4 style="color:#1D6B3A">Pontos fortes</h4>' + ul(o.fortes) + '</div>'
+    + '<div><h4 style="color:#9B1C1C">Pontos de atenção</h4>' + ul(o.atencao) + '</div></div>'
+    + '<div class="rel-sec">Recomendação</div><div class="recom">' + esc(o.rec)
+    + '<div class="dica" style="margin-top:4px">' + (o.daIa ? 'Pela análise da IA (' + fmtData(String(a.parecer_ia.gerado_em || '').slice(0, 10)) + '), revisada pelo RH antes de decidir.' : 'Montada pelas notas e pelo perfil.') + ' Apoio à decisão: não aprova nem reprova sozinha.</div></div>'
+    + botaoIaHtml(a);
+}
+function notasHtml(r){
+  var g = r.cog; if(!g) return '';
+  var ordem = function(cs){ return cs.slice().sort(function(x, y){ return CATS.findIndex(function(k){ return k.c === x; }) - CATS.findIndex(function(k){ return k.c === y; }); }); };
+  var linha = function(nome, pct, cls){
+    return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + esc(nome) + '</td><td class="pc"><div style="display:flex;gap:6px;align-items:center"><div class="barra-pct" style="flex:1"><i style="width:' + (pct || 0) + '%"></i></div><b>' + (pct == null ? '—' : pct + '%') + '</b></div></td><td class="lt">' + leituraHtml(pct) + '</td></tr>';
+  };
+  var bloco = function(tec, titulo){
+    var x = grupoCog(g, tec); if(!x.total) return '';
+    return linha(titulo, x.pct, 'g') + ordem(x.cats).map(function(k){ return linha(nomeCat(k), pctCat(g.categorias[k])); }).join('');
+  };
+  var gt = grupoCog(g, true);
+  return '<table class="notas">' + bloco(false, 'Raciocínio e situações de trabalho') + bloco(true, tituloTec(gt.cats)) + '</table>';
 }
 function ligarIa(a){
   var b = $('rel-ia-gerar'); if(!b) return;
@@ -1116,10 +1213,10 @@ function ligarIa(a){
     var d = r && r.data;
     if(!d && r && r.error && r.error.context && r.error.context.json){ try { d = await r.error.context.json(); } catch(e){} }
     if(!d || !d.ok){
-      b.disabled = false; b.textContent = a.parecer_ia ? '🤖 Gerar de novo' : '🤖 Gerar análise';
+      b.disabled = false; b.textContent = a.parecer_ia ? '🤖 Gerar de novo' : '🤖 Gerar análise da IA';
       return toast((d && d.erro) || msgErro(r && r.error) || 'Não foi possível gerar a análise.', 'err');
     }
-    a.parecer_ia = d.parecer; $('rel-ia').innerHTML = parecerIaHtml(a); ligarIa(a); toast('Análise pronta.');
+    a.parecer_ia = d.parecer; $('rel-ia').innerHTML = parecerIaHtml(a); $('rel-obj').innerHTML = resumoObjetivoHtml(a); ligarIa(a); toast('Análise pronta.');
   });
 }
 function abrirRelatorio(id){
@@ -1135,7 +1232,16 @@ function abrirRelatorio(id){
     + '<div class="m2" style="text-align:right">Relatório individual<br>Avaliação nº ' + a.numero + '</div></div>'
     + '<div class="rel-id"><div><b>Candidato</b>' + esc(c.nome) + '</div><div><b>Vaga pretendida</b>' + esc(a.vaga_nome) + '</div><div><b>Área</b>' + esc(AREAS[a.area] || a.area) + '</div>'
     + '<div><b>Data da avaliação</b>' + fmtData(a.data) + '</div><div><b>Recrutador</b>' + esc(nomePessoa(a.recrutador_id)) + '</div><div><b>Processo</b>' + esc(a.processo || '—') + '</div></div>';
-  /* 13/11/2026: resumo da avaliação em poucas linhas (pedido do RH) */
+  /* 27/11/2026: 1ª página objetiva (nota geral, notas por tema, 3 fortes, 3 de atenção,
+     recomendação, parecer do recrutador). O relatório completo de antes vai para o anexo. */
+  var ng = notaGeral(r.cog), gq = r.cog ? { c:(grupoCog(r.cog, false).certas + grupoCog(r.cog, true).certas), t:(r.cog.total || (grupoCog(r.cog, false).total + grupoCog(r.cog, true).total)) } : null;
+  var pag1 = h + '<div class="nota-geral"><div class="v">' + (ng == null ? '—' : ng + '%') + '</div><div><div style="font-weight:700;color:var(--azul)">Nota geral ' + leituraHtml(ng) + '</div>'
+    + '<div class="t">' + (gq ? gq.c + ' de ' + gq.t + ' questões certas' + (r.cog.esgotou ? ' · o tempo acabou' : '') : 'Sem questões objetivas nesta vaga') + '</div></div>'
+    + (eu ? '<div class="t" style="flex:1;min-width:220px"><b>Perfil:</b> ' + esc(resumoPerfil(eu).split('. ')[0].replace(/\.$/, '').replace(/^Perfil equilibrado:/, 'equilibrado —')) + '.</div>' : '') + '</div>'
+    + (r.cog ? '<div class="rel-sec">Resumo da avaliação · notas por tema</div>' + notasHtml(r) + '<p class="dica" style="margin-top:4px">Leitura: Domina ≥ 80% · Bom 60–79% · Parcial 40–59% · Fraco &lt; 40%.</p>' : '<div class="rel-sec">Resumo da avaliação</div>')
+    + '<div id="rel-obj">' + resumoObjetivoHtml(a) + '</div>';
+  h = '';
+  /* 13/11/2026: resumo da avaliação em poucas linhas (pedido do RH) — agora no anexo */
   (function(){
     var l = [], g0 = r.cog, r0 = grupoCog(g0, false), t0 = grupoCog(g0, true);
     /* 13/11 (RH): empate se informa como empate — não se escolhe um tema "melhor" à toa */
@@ -1149,7 +1255,7 @@ function abrirRelatorio(id){
     if(eu) l.push('<b>Perfil:</b> ' + esc(resumoPerfil(eu).split('. ')[0].replace(/\.$/, '').replace(/^Perfil equilibrado:/, 'equilibrado —')) + '.');
     if(r0.total) l.push('<b>Raciocínio:</b> ' + r0.pct + '% de aproveitamento ' + leituraHtml(r0.pct) + esc(extremos(r0)) + '.');
     if(t0.total) l.push('<b>Conhecimentos técnicos:</b> ' + t0.certas + ' de ' + t0.total + ' certas, ' + t0.pct + '% ' + leituraHtml(t0.pct) + esc(extremos(t0)) + '.');
-    if(l.length > 1) h += '<div class="rel-sec">Resumo da avaliação</div><div class="resumo-box">' + l.map(function(x){ return '<div>' + x + '</div>'; }).join('') + '</div>';
+    if(l.length > 1) h += '<div class="rel-sec">Resumo por bloco</div><div class="resumo-box">' + l.map(function(x){ return '<div>' + x + '</div>'; }).join('') + '</div>';
   })();
   /* 13/11/2026 (0106): análise escrita pela IA com o prompt do RH */
   h += '<div class="rel-sec">Análise da avaliação (IA)</div><div id="rel-ia">' + parecerIaHtml(a) + '</div>';
@@ -1243,21 +1349,18 @@ function abrirRelatorio(id){
     }
   }
   /* qualidade da aplicação */
-  var avisos = [];
-  if(r.eu && r.eu.respondidos < r.eu.itens) avisos.push('Parte 1 com ' + (r.eu.itens - r.eu.respondidos) + ' item(ns) sem resposta.');
-  if(r.amb && r.amb.respondidos < r.amb.itens) avisos.push('Parte 2 com ' + (r.amb.itens - r.amb.respondidos) + ' item(ns) sem resposta.');
-  if((r.eu && r.eu.pares_uniformes) || (r.amb && r.amb.pares_uniformes)) avisos.push('Nas frases opostas, marcou sempre o mesmo botão (pode ter respondido no automático).');
-  var te = r.tempos || {};
-  if(r.eu && te.eu != null && te.eu < r.eu.itens * 4) avisos.push('Parte 1 respondida muito rápido (' + fmtTempo(te.eu) + ').');
+  var avisos = avisosAplicacao(r), te = r.tempos || {};
   h += '<div class="rel-sec">Qualidade da aplicação</div><p class="rel-p">' + (avisos.length ? esc(avisos.join(' ')) : 'Nada fora do comum.')
-    + (te.eu != null ? ' Tempos: parte 1 ' + fmtTempo(te.eu) + (te.amb != null ? ', parte 2 ' + fmtTempo(te.amb) : '') + '.' : '') + '</p>';
-  h += '<div class="rel-sec">Parecer do recrutador</div>'
+    + (te.eu != null ? ' Tempos: parte 1 ' + fmtTempo(te.eu) + (te.amb != null ? ', parte 2 ' + fmtTempo(te.amb) : '') + '.' : '') + '</p>'
+    + '<div class="aviso-met"><b>Sobre esta avaliação.</b> Esta avaliação é uma metodologia própria da Brandão &amp; Marmo Engenharia, inspirada em conceitos de avaliação comportamental e cognitiva. Não é aplicação do Predictive Index nem de outro teste comercial e não tem validação científica formal. Os resultados indicam tendências e devem ser usados junto com entrevista, avaliação técnica, referências e experiência profissional — nunca sozinhos para aprovar ou reprovar. Dados pessoais tratados conforme a LGPD, só para este processo seletivo.</div>';
+  var parecer = '<div class="rel-sec">Parecer do recrutador</div>'
     + (PODE.aplicar ? '<textarea id="rel-parecer" class="nao-imprimir" maxlength="4000" placeholder="Observações da entrevista, conclusão do recrutador…">' + esc(a.parecer || '') + '</textarea>'
       + '<div class="nao-imprimir" style="margin-top:6px"><button type="button" class="btn btn-sm btn-primary" id="rel-salvar">Salvar parecer</button></div>' : '')
     + '<p class="rel-p pre" id="rel-parecer-txt"' + (PODE.aplicar ? ' style="display:none"' : '') + '>' + esc(a.parecer || '—') + '</p>'
-    + '<div class="aviso-met"><b>Sobre esta avaliação.</b> Esta avaliação é uma metodologia própria da Brandão &amp; Marmo Engenharia, inspirada em conceitos de avaliação comportamental e cognitiva. Não é aplicação do Predictive Index nem de outro teste comercial e não tem validação científica formal. Os resultados indicam tendências e devem ser usados junto com entrevista, avaliação técnica, referências e experiência profissional — nunca sozinhos para aprovar ou reprovar. Dados pessoais tratados conforme a LGPD, só para este processo seletivo.</div>'
-    + '</div>';
-  $('main').innerHTML = h;
+    + '<p class="dica" style="margin-top:10px">Metodologia própria da B&amp;M: indica tendências e não decide sozinha (usar com entrevista, avaliação técnica e referências). LGPD: dados só para este processo seletivo.</p>';
+  $('main').innerHTML = pag1 + parecer
+    + '<details class="rel-anexo" id="rel-anexo"><summary>Anexo — detalhes da avaliação (análise completa da IA, perfil por dimensão, desempenho por questão)</summary>'
+    + '<p class="dica nao-imprimir">Com o anexo aberto, ele também sai no PDF (a partir da página 2).</p>' + h + '</details></div>';
   window.scrollTo(0, 0);
   $('rel-voltar').addEventListener('click', function(){ if(_relCamada){ var cm = _relCamada; _relCamada = null; Volta.fechou(cm); } fecharRel(); });
   ligarIa(a);

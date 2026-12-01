@@ -88,6 +88,22 @@ nav.abas .trilho::-webkit-scrollbar{display:none}
 nav.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:13px 12px 10px;cursor:pointer;
   color:var(--texto2);font-weight:600;white-space:nowrap;min-height:46px}
 nav.abas button.ativa{color:var(--azul);border-bottom-color:var(--laranja)}
+/* 27/11/2026: são 12 abas e não cabiam em 1200px ("Acessos" sumia cortado, sem barra
+   de rolagem). Notebook/desktop: abas mais justas e, se ainda faltar espaço, quebram
+   linha — nada fica escondido. Celular: rola de lado, com esmaecido na borda que
+   tem mais abas (classes .mais-esq/.mais-dir postas por abasBordas()). */
+@media (min-width:769px){
+  nav.abas .trilho{flex-wrap:wrap;gap:0 2px;overflow:visible}
+  nav.abas button{padding:12px 10px 9px;font-size:13.5px;min-height:44px}
+}
+@media (max-width:768px){
+  nav.abas{top:calc(60px + env(safe-area-inset-top))} /* o "← Portal" vai a 40px aqui e o topo cresce */
+  nav.abas .trilho{gap:0;padding:0 8px;scroll-padding:0 32px}
+  nav.abas button{padding:12px 11px 9px}
+  nav.abas .trilho.mais-dir{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+  nav.abas .trilho.mais-esq{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px);mask-image:linear-gradient(90deg,transparent,#000 36px)}
+  nav.abas .trilho.mais-esq.mais-dir{-webkit-mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
+}
 
 main{max-width:1200px;margin:0 auto;padding:18px 16px 60px}
 .carregando{padding:60px 16px;text-align:center;color:var(--texto2)}
@@ -212,7 +228,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.11.24.1';
+var APP_VERSION = '2026.12.01.1';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
@@ -4858,12 +4874,22 @@ function go(page){
   currentPage = page;
   $('trilho').innerHTML = abas().map(a=>`<button type="button" data-p="${a[0]}" class="${a[0]===page?'ativa':''}">${a[1]}</button>`).join('');
   const at = $('trilho').querySelector('.ativa'); if(at && at.scrollIntoView) try{ at.scrollIntoView({block:'nearest', inline:'nearest'}); }catch(e){}
+  abasBordas();
   try{ history.replaceState(history.state, '', location.pathname + location.search + '#' + page); }catch(e){}
   if(mudou) folhaLog('abriu_tela', page);
   const fn=_TELAS[page];
   Promise.resolve().then(fn).catch(function(e){ console.error(e); $('main').innerHTML='<div class="empty">Erro ao abrir: '+escapeHtml(e.message||e)+'</div>'; });
 }
 $('trilho').addEventListener('click', function(e){ const b=e.target.closest('button[data-p]'); if(b){ go(b.getAttribute('data-p')); window.scrollTo(0,0); } });
+/* esmaecido nas bordas do trilho de abas quando há abas fora da tela (celular) */
+function abasBordas(){
+  const t=$('trilho'); if(!t) return;
+  const sobra = t.scrollWidth - t.clientWidth;
+  t.classList.toggle('mais-esq', sobra > 2 && t.scrollLeft > 2);
+  t.classList.toggle('mais-dir', sobra > 2 && t.scrollLeft < sobra - 2);
+}
+$('trilho').addEventListener('scroll', abasBordas, {passive:true});
+window.addEventListener('resize', abasBordas);
 $('marca-inicio').addEventListener('click', function(e){
   e.preventDefault();
   if($('modal').classList.contains('show')) closeModal();

@@ -16124,7 +16124,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.11.25.1';
+var APP_VERSION = '2026.12.01.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -20697,11 +20697,40 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
      Antes os filtros da lista também filtravam os cartões de "Nova Medição" (um cartão por
      contrato assinado). Agora: período dentro da barra de filtros; e "Lançar nova medição" é um
      quadro próprio — escolhe a obra, depois o contrato (fornecedor · nº · saldo) e "Lançar". */
+  /* 27/11/2026 (dono): "filtro do fornecedor em medições tá estranho, congela".
+     · A lista só oferecia fornecedor de contrato ASSINADO (medição de contrato encerrado não
+       tinha como filtrar) e comparava o nome exato (espaço/caixa/acento duplicavam e falhavam).
+       Agora: fornecedores das medições + dos contratos assinados, comparando sem acento/caixa/espaço.
+     · Com 12+ fornecedores o select ganha a caixa "digite para procurar"; quando sobra 1 opção ela
+       escolhe sozinha e dispara change → render() no meio da digitação: a caixa sumia, o texto
+       e o foco se perdiam. Agora o filtro escolhido pela caixa só é aplicado ao sair dela (Enter/Tab/clique). */
+  function chaveForn(s){ return String(s||"").trim().replace(/\s+/g," ").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,""); }
+  function fornDaMed(m){ var ct=m&&getContrato(m.contratoId); return (ct&&ct.fornecedor&&ct.fornecedor.nome)||""; }
+  window.bmMedFornOpcoes=function(){
+    var vistos={}, lista=[];
+    (S.medicoes||[]).map(fornDaMed).concat((S.contratos||[]).filter(function(c){ return c.status==="assinado"; }).map(function(c){ return (c.fornecedor&&c.fornecedor.nome)||""; }))
+      .forEach(function(n){ n=String(n).trim().replace(/\s+/g," "); var k=chaveForn(n); if(k&&!vistos[k]){ vistos[k]=1; lista.push(n); } });
+    return lista.sort(function(a,b){ return a.localeCompare(b,"pt-BR"); });
+  };
   var _rm=window.renderMedicoes;
   window.renderMedicoes=function(){
-    var html=_rm.apply(this,arguments);
+    /* o filtro de fornecedor do original (nome exato) fica desligado; quem filtra é este envelope */
+    var fForn=window._medFForn||"", html;
+    window._medFForn="";
+    try{ html=_rm.apply(this,arguments); } finally { window._medFForn=fForn; }
     html=filtraLinhas(html,"data-m",function(id){ var m=getMed(id); return m&&m.criadoEm; },"med");
     var doc=new DOMParser().parseFromString('<div id="r">'+html+'</div>',"text/html"), r=doc.getElementById("r");
+    var sf=r.querySelector("#m-f-forn");
+    if(sf){
+      var kF=chaveForn(fForn);
+      sf.innerHTML='<option value="">Todos</option>'+window.bmMedFornOpcoes().map(function(n){ return '<option value="'+esc(n)+'"'+(kF&&chaveForn(n)===kF?" selected":"")+'>'+esc(n)+'</option>'; }).join("");
+    }
+    if(fForn){
+      var kf=chaveForn(fForn), linhas=r.querySelectorAll("[data-m]");
+      linhas.forEach(function(n){ if(chaveForn(fornDaMed(getMed(n.getAttribute("data-m"))))!==kf) n.remove(); });
+      var cx=linhas.length&&linhas[0].parentNode;
+      if(cx&&!cx.querySelector("[data-m]")) cx.innerHTML='<p class="p-8 text-center text-slate-400">Nenhuma medição com esses filtros.</p>';
+    }
     var grid=r.querySelector("#m-f-obra"); grid=grid&&grid.closest(".grid");
     if(grid){
       var p=window._per.med||{};
@@ -20742,6 +20771,21 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     _bm.apply(this,arguments);
     var so=el("nm-obra"), sc=el("nm-ct"), bi=el("nm-ir");
     if(so) so.onchange=function(){ window._nmObra=so.value; render(); };
+    var ff=el("m-f-forn");
+    if(ff) ff.onchange=function(){
+      window._medFForn=ff.value;
+      var a=document.activeElement;
+      if(!(a&&a.classList&&a.classList.contains("bm-busca-sel"))){ render(); return; }
+      /* escolha automática da caixa de busca: espera sair da caixa (se for para o próprio select, espera sair dele) */
+      if(a._bmMedEspera) return;
+      a._bmMedEspera=1;
+      a.addEventListener("blur",function(){ setTimeout(function(){
+        if(!ff.isConnected) return;
+        window._medFForn=ff.value;   // vale o que o select mostra ao sair da caixa
+        if(document.activeElement===ff) ff.addEventListener("blur",function(){ if(ff.isConnected) render(); },{once:true});
+        else render();
+      },0); },{once:true});
+    };
     if(bi) bi.onclick=function(){ if(!sc||!sc.value) return alert("Escolha o contrato que vai ser medido."); go("medicaoForm",{contratoId:sc.value}); };
     var br=el("nm-rel");
     if(br) br.onclick=function(){ if(!sc||!sc.value) return alert("Escolha o contrato."); window._relTipo="medicoesCt"; window._relMedCt=sc.value; go("relatorios"); };
