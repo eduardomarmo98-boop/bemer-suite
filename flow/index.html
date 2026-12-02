@@ -946,7 +946,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.11.23.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -967,7 +967,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.11.23.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -984,7 +984,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.11.23.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1110,7 +1110,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.11.23.1';
+var APP_VERSAO = '2026.12.02.1';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -1659,14 +1659,13 @@ var Regras = {
     return p;
   },
 
-  /* Redirecionar: quem abriu OU quem recebeu, e só antes do prazo assumido
-     (mesma regra de flow.redirecionar, 0044). */
+  /* Redirecionar: quem abriu OU quem recebeu (mesma regra de flow.redirecionar).
+     02/12/2026 (0123, pedido do dono): vale também DEPOIS do prazo assumido —
+     quem recebe herda o prazo que está valendo (pode adiar com o motivo). */
   validarRedir: function(p, para, ator){
     if(!mesmoId(ator, p.criado_por) && !mesmoId(ator, p.responsavel_id))
       throw new Error('Só quem abriu ou quem recebeu pode redirecionar.');
     if(ABERTOS.indexOf(p.status)<0) throw new Error('Esta pendência já está encerrada.');
-    if(p.prazo_original)
-      throw new Error('Depois do prazo assumido a pendência não muda de responsável. Adie ou peça para quem abriu cancelar.');
     if(!para || mesmoId(para, p.responsavel_id)) throw new Error('Escolha outra pessoa.');
     /* 13/11/2026 (0104, pedido do dono): pode devolver para quem abriu */
   },
@@ -3899,7 +3898,7 @@ var Detalhe = {
     var resp = primeiro(pessoa(p.responsavel_id).nome);
     if(!pp.aberta) return pp.souCriador ? { sec:{ acao:'reabrir', rot:'Reabrir' } } : {};
     if(pp.souResp){
-      if(!p.prazo) return { pri:{ acao:'prazo', rot:'Assumir prazo' }, sec: !p.prazo_original ? { acao:'redir', rot:'Redirecionar' } : null };
+      if(!p.prazo) return { pri:{ acao:'prazo', rot:'Assumir prazo' }, sec:{ acao:'redir', rot:'Redirecionar' } };
       if(pp.pediu && !pp.souCriador) return { sec:{ acao:'retomar', rot:'Desfazer "Concluí"' } };   // 23/11
       return { pri:{ acao:'concluir', rot:'Concluí', ico:ICO.ok }, sec:{ acao:'adiar', rot:'Adiar' } };
     }
@@ -3936,7 +3935,7 @@ var Detalhe = {
     if(pp.aberta && (pp.souCriador||pp.souResp) && (p.prazo || pp.souResp) && !pp.pediu)
       it.push(p.status==='aguardando' ? '<button id="d-st-andamento">Voltar para em andamento</button>'
                                        : '<button id="d-st-aguardando">Aguardando terceiros</button>');
-    if(pp.aberta && (pp.souCriador||pp.souResp) && !p.prazo_original && !(pp.souResp && !p.prazo))
+    if(pp.aberta && (pp.souCriador||pp.souResp) && !(pp.souResp && !p.prazo) && !pp.pediu)
       it.push('<button data-acao="redir">Redirecionar</button>');
     if(pp.aberta && pp.souCriador && !pp.souResp && !pp.pediu) it.push('<button data-acao="resolver">Dar por resolvida</button>');
     /* "Prioridade e repetição" saiu em 07/10/2026 (o dono não usava; menos coisa na tela).
@@ -4467,10 +4466,10 @@ var Acoes = {
     return f;
   },
 
-  /* Redirecionar: antes do prazo assumido. Tem Desfazer. */
+  /* Redirecionar: a qualquer momento enquanto aberta (0123). Tem Desfazer. */
   redir: function(p){
     var f = folha('Passar para outra pessoa',
-      '<div class="dica" style="margin:0 0 10px">Vale até o prazo ser assumido. Fica registrado na conversa.</div>'+
+      '<div class="dica" style="margin:0 0 10px">'+(p.prazo ? 'Quem receber fica com o prazo atual ('+dataBR(p.prazo)+') e pode adiar com o motivo. ' : '')+'Fica registrado na conversa.</div>'+
       '<label class="primeiro">Para quem</label><div id="d-redir-escolha"></div>'+
       '<label for="d-redir-motivo">Por quê <span class="opcional">(opcional)</span></label>'+
       '<input type="text" id="d-redir-motivo" maxlength="300" placeholder="Ex.: isso é com o almoxarifado">',
