@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.11.27.214">
+<meta name="app-version" content="2026.12.03.215">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -3167,6 +3167,9 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.03.215', d:'03/12/2026', t:'Biometria vale como assinatura',
+   txt:'Ficha de EPI, OS, certificados e demais documentos assinados pelo colaborador por biometria (digital ou facial, com o selo/código do sistema) passam a ser aceitos como assinados. Documento recusado antes por isso pode ser reenviado.',
+   perfis:['sesmt','coord_sesmt','diretoria','ti','dp','tst','empresa']},
   {v:'2026.11.27.214', d:'27/11/2026', t:'Emissão no futuro é recusada',
    txt:'Documento com data de emissão posterior a hoje passa a ser recusado automaticamente, com o motivo "Data de emissão no futuro". Basta enviar de novo o documento com a data correta.',
    perfis:['sesmt','coord_sesmt','diretoria','ti','dp','tst','empresa']},
@@ -4085,7 +4088,12 @@ const WHATS_DONO = 's.marmo@brandaoemarmo.com.br';
    entra pelo e-mail, explicitamente. Não "arrumar" isto acrescentando
    'diretoria' por simetria com o resto do app — aqui a assimetria é a decisão. */
 const WHATS_PERFIS = ['sesmt','coord_sesmt','dp'];
+/* 03/12/2026 (v.215): dono pediu "no Docs, tira a caixa de mensagens". A caixa
+   saiu para TODOS (menu, contador, avisos de mensagem nova). As cobranças por
+   WhatsApp (caixa `cobrar_whats` em Permissões) continuam. Para religar: CAIXA_WHATS = true. */
+const CAIXA_WHATS = false;
 function whatsPode(){
+  if(!CAIXA_WHATS) return false;
   if(!session) return false;
   if(String(session.email||'').toLowerCase() === WHATS_DONO) return true;
   return _docsAcao('cobrar_whats', WHATS_PERFIS);
@@ -4160,7 +4168,7 @@ function whatsQuando(iso){
 }
 
 async function renderWhats(){
-  if(!whatsPode()){ document.getElementById('main').innerHTML='<div class="empty">Esta caixa é restrita ao SESMT, à Coordenação e ao DP.</div>'; return; }
+  if(!whatsPode()){ document.getElementById('main').innerHTML='<div class="empty">'+(CAIXA_WHATS?'Esta caixa é restrita ao SESMT, à Coordenação e ao DP.':'A caixa de mensagens do WhatsApp foi retirada do Docs.')+'</div>'; return; }
   if(!_whats.carregado){ document.getElementById('main').innerHTML='<div class="empty">Carregando mensagens…</div>'; await whatsLoad(); }
 
   if(_whats.tel) return whatsRenderThread();
@@ -9623,6 +9631,7 @@ Voce deve ser JUSTO: documentos validos da vida real tem variacoes — aceite as
 - Qualidade de scan razoavel (mesmo um pouco borrado se da pra ler)
 - Diferenca de fonte/layout entre documentos
 - Carimbos/assinaturas em variacoes de cor/posicao
+- BIOMETRIA = ASSINATURA (03/12/2026, regra da B&M): registro de biometria do colaborador (impressao digital, leitura biometrica ou facial, selo/codigo do sistema "assinado por biometria", autenticacao biometrica do ponto/EPI) VALE como assinatura do colaborador. NAO e "assinatura eletronica/digital" para efeito de recusa e NAO conta como "sem assinatura", mesmo quando o checklist pede assinatura manuscrita.
 
 ═══ SO RECUSE ("recusado") QUANDO ═══
 1. NOME no PDF for de PESSOA COMPLETAMENTE DIFERENTE da cadastrada (nao apenas variacao)
@@ -16514,8 +16523,9 @@ function renderAtividadesFopag(){ _telaAtividades('fopag'); }
    ========================================================================= */
 const EPI_MESES_MIN = 3, EPI_MESES_MAX = 6, EPI_COBERTURA = 3;
 let _epi = {itens:null, movs:[], erro:'', aba:'estoque', fObra:'', fItem:'', fMes:'', busca:'', geracao:0};
-function _epiGestor(){ return !!(session && ['diretoria','ti','sesmt','coord_sesmt'].includes(session.tipo)); }
-function _epiPodeVer(){ return !!(session && ['diretoria','ti','sesmt','coord_sesmt','dp','tst','coordenador','engenheiro','visualizador_total'].includes(session.tipo)); }
+/* v.215 (0128): caixas "Ver o Controle de EPI" e "Lançar no Controle de EPI" em Cadastros › Permissões › Docs */
+function _epiGestor(){ return _docsAcao('epi_lancar', ['diretoria','ti','sesmt','coord_sesmt']); }
+function _epiPodeVer(){ return _epiGestor() || _docsAcao('epi_ver', ['diretoria','ti','sesmt','coord_sesmt','dp','tst','coordenador','engenheiro','visualizador_total']); }
 function _epiNum(n){ n = Number(n)||0; return (Math.round(n*100)/100).toLocaleString('pt-BR'); }
 function _epiItem(id){ return (_epi.itens||[]).find(function(i){ return String(i.id)===String(id); }) || null; }
 function _epiObraNome(id){ const o = (DB.obras||[]).find(function(x){ return String(x.id)===String(id); }); return o ? o.nome : (id ? '#'+id : ''); }
@@ -16865,7 +16875,7 @@ const MOD_CATEGORIAS = ['SESMT','DP','Obra','Fornecedor','Qualidade','Engenharia
 const MOD_MAX = 50*1024*1024;            // = file_size_limit do bucket
 const MOD_RE_VER = /\.(pdf|png|jpe?g|webp|gif|txt)$/i;
 let _mod = {lista:null, erro:'', busca:'', cat:'', arquivados:false, geracao:0};
-function _modelosGestor(){ return !!(session && ['diretoria','ti','sesmt','coord_sesmt','dp'].includes(session.tipo)); }
+function _modelosGestor(){ return _docsAcao('modelos_gerir', ['diretoria','ti','sesmt','coord_sesmt','dp']); }   // v.215 (0128): caixa em Permissões
 function _modTam(n){ n = Number(n)||0; return n >= 1048576 ? (n/1048576).toFixed(1).replace('.',',')+' MB' : n >= 1024 ? Math.round(n/1024)+' KB' : (n ? n+' B' : ''); }
 function _modExt(nome){ const m = String(nome||'').match(/\.([a-z0-9]{1,5})$/i); return m ? m[1].toUpperCase() : 'ARQ'; }
 function _modData(d){ return d ? String(d).slice(0,10).split('-').reverse().join('/') : ''; }

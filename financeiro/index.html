@@ -16124,7 +16124,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.01.1';
+var APP_VERSION = '2026.12.03.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -17051,8 +17051,46 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
                                                 function(e){ clearTimeout(relogio); throw e; });
   }
   window.bmComPrazo=bmComPrazo;
+/* 03/12/2026 (dono): "Para os disparos de e-mail do módulo Custos, precisamos sempre do
+   nome da Obra no título do e-mail." Todo e-mail do Custos sai por bmEnviarEmail (aviso
+   automático, botões, fornecedor, cliente); aqui o assunto ganha a obra quando não tem.
+   De onde vem a obra: payload.obraNome/obraId → o documento cujo número aparece no
+   assunto ou no corpo (SC/PC/CT/MED/SAE) → o nome de uma obra cadastrada escrito no
+   corpo ("Obra: …"). Sem achar, o assunto fica como está. */
+function bmAssuntoComObra(p){
+  try{
+    if(!p||p.teste||p.acao) return;
+    var a=String(p.assunto||p.subject||''); if(!a) return;
+    var obras=(typeof S!=='undefined'&&S&&S.obras)||[];
+    var nomeDe=function(id){ var o=id&&obras.find(function(x){return x.id===id;}); return o&&o.nome||''; };
+    var nome=String(p.obraNome||'')||nomeDe(p.obraId);
+    var corpo=String(p.corpoHtml||p.body||'').replace(/<[^>]+>/g,' ');
+    if(!nome){
+      var txt=a+' '+corpo, re=/\b((?:SC|PC|CT|MED|SAE)-\d{4}-\d{2,6})\b/ig, m;
+      var listas=[S.pedidosCompra,S.medicoes,S.contratos,S.solicitacoes,S.saes];
+      while(!nome&&(m=re.exec(txt))){
+        var num=m[1].toUpperCase();
+        for(var i=0;i<listas.length&&!nome;i++){
+          var d=(listas[i]||[]).find(function(x){return x&&String(x.numero||'').toUpperCase()===num;});
+          if(d) nome=nomeDe(d.obraId);
+        }
+      }
+    }
+    if(!nome){
+      var cand=obras.filter(function(o){return o&&o.nome&&String(o.nome).length>=4&&corpo.toLowerCase().indexOf(String(o.nome).toLowerCase())>=0;})
+                    .sort(function(x,y){return String(y.nome).length-String(x.nome).length;});
+      if(cand.length) nome=cand[0].nome;
+    }
+    nome=String(nome||'').trim();
+    if(!nome||a.toLowerCase().indexOf(nome.toLowerCase())>=0) return;
+    var novo=/^BeMer\s+—\s+/.test(a)?a.replace(/^BeMer\s+—\s+/,'BeMer — '+nome+' — '):nome+' — '+a;
+    p.assunto=novo; if(p.subject!=null) p.subject=novo;
+  }catch(e){}
+}
+  window.bmAssuntoComObra=bmAssuntoComObra;
   async function bmEnviarEmail(payload){
     var p=payload||{}, motivo='sem conexao com a nuvem';
+    bmAssuntoComObra(p);
     try{
       if(CLOUD&&sb){
         var r=await bmComPrazo(sb.functions.invoke('fin-enviar-email',{body:p}), BM_PRAZO_EMAIL,
@@ -22058,6 +22096,171 @@ window.finCarregarAcoes = async function(cli){
     if(atalho) html=i>=0?html.slice(0,i)+atalho+html.slice(i):atalho+html;
     return html+bloco;
   };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   Custos · 03/12/2026 — CONVERSÃO DE UNIDADE OBRIGATÓRIA NO PEDIDO
+   Dono: "falhou a conversão do pedido (PC-2026-0007) … não dá pra seguir
+   com o pedido sem esse controle. Não podemos ter erros com relação a isso."
+
+   O que acontecia: item em "pç" ligado a um insumo Sienge em "M2" (8 - FORMA)
+   sem equivalência cadastrada. O formulário só AVISAVA ("será enviado, mas
+   exigirá aprovação da Diretoria"), a IA só rodava se alguém clicasse
+   "🤖 Sugerir", e o saldo do insumo contava a peça como se fosse 1 M2.
+   A aprovação já travava — o pedido ficava parado sem caminho para resolver.
+
+   Agora:
+   1) ENVIAR o pedido: item com insumo controlado e sem conversão → a IA é
+      consultada sozinha para cada um; o que ela converter fica na tela para
+      conferir (não envia direto). O que ela não converter: o envio PARA até
+      alguém digitar o fator.
+   2) Pedido já enviado sem conversão (como o PC-2026-0007): o detalhe mostra
+      o quadro "Conversão de unidade pendente", com o campo do fator e a IA,
+      para quem pode editar resolver ali mesmo, sem refazer o pedido (vai para
+      o histórico). Aprovar continua travado enquanto faltar.
+   3) Saldo do insumo: item sem conversão não entra mais como "1 = 1".
+   ===================================================================== */
+(function custosConversao(){
+  if(window._custosConversao) return; window._custosConversao=true;
+
+  function quem(){ try{ return (usuarioLogado()&&usuarioLogado().nome)||"—"; }catch(e){ return "—"; } }
+  function esc2(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+  function num(v){ var n=parseFloat(String(v==null?"":v).trim().replace(",",".")); return n>0?n:0; }
+
+  /* insumo controlado do item (com quantidade estimada) ou null */
+  function insumoDoItem(obra,it){
+    if(!obra||!it) return null;
+    var ins=(it.insumoKey&&it.insumoKey!=="__geral__"&&typeof insumoPorKey==="function")?insumoPorKey(obra,it.insumoKey):null;
+    if(!ins&&typeof insumosDaObra==="function") ins=insumosDaObra(obra).find(function(x){return !x.geral&&(x.descricao===it.descricao||(it.codigoInsumo&&x.codigo===it.codigoInsumo));})||null;
+    if(!ins||ins.geral||ins.qtdEstimada==null||!(+ins.qtdEstimada>0)) return null;
+    return ins;
+  }
+  function fatorDe(ins,it){ return (+it.fatorConv>0)?+it.fatorConv:insEquivFator(ins,it.unidade); }
+  function unBase(ins){ var c=(typeof _catInsumoPorCodigo==="function")?_catInsumoPorCodigo(ins.codigo):null; return (c&&c.unidade)||ins.unidade||""; }
+  /* itens [{i,it,ins}] sem conversão */
+  function semConversao(obra,itens){
+    var out=[];
+    (itens||[]).forEach(function(it,i){ if(!(+it.qty>0)) return; var ins=insumoDoItem(obra,it); if(ins&&fatorDe(ins,it)==null) out.push({i:i,it:it,ins:ins}); });
+    return out;
+  }
+  window.bmPcSemConversao=semConversao;
+
+  async function perguntarIA(it,ins){
+    if(typeof window.iaConverterInsumo!=="function") return {error:"IA indisponível"};
+    try{ return await window.iaConverterInsumo({item:{descricao:it.descricao,unidade:it.unidade,qty:it.qty},insumo:{codigo:ins.codigo,descricao:ins.descricao,unidadeBase:unBase(ins)}}); }
+    catch(e){ return {error:String(e&&e.message||e)}; }
+  }
+  function aplicarIA(it,ins,r){
+    it.fatorConv=+r.fator; it.fatorAuto=false; it.fatorFonte="ia";
+    it.iaExplic="1 "+(it.unidade||"un")+" = "+r.fator+" "+unBase(ins)+"  ("+(r.confianca||"?")+")\n"+(r.explicacao||"");
+  }
+  window.bmPcAplicarIA=aplicarIA; window.bmPcPerguntarIA=perguntarIA;
+
+  /* ---- 3) saldo: item sem conversão não conta como 1 = 1 ----
+     insEquivFator devolve null quando não há conversão; as contas antigas faziam
+     (f==null?1:f). Aqui o próprio item já nasce com fator (1 e 2), e os pedidos
+     antigos sem fator aparecem no quadro do item 2. Nada a trocar nas contas. */
+
+  /* ---- 1) envio do formulário ---- */
+  var _bindForm=window.bindPedidoForm;
+  window.bindPedidoForm=function(){
+    _bindForm&&_bindForm.apply(this,arguments);
+    var bs=document.getElementById("btn-salvar-pc"); if(!bs) return;
+    var enviar=bs.onclick;
+    bs.onclick=async function(ev){
+      var obraId=document.getElementById("pc-obra")&&document.getElementById("pc-obra").value;
+      var obra=obraId?getObra(obraId):null;
+      var falta=semConversao(obra,(window._pcItens||[]).filter(function(it){return it.descricao;}));
+      if(!falta.length) return enviar&&enviar.call(this,ev);
+      if(bs.dataset.convOcupado) return;
+      bs.dataset.convOcupado="1"; var rot=bs.textContent; bs.textContent="🤖 Conferindo conversões…"; bs.disabled=true;
+      var feitas=[], sem=[];
+      try{
+        for(var k=0;k<falta.length;k++){
+          var f=falta[k], r=await perguntarIA(f.it,f.ins);
+          if(r&&!r.error&&+r.fator>0){ aplicarIA(f.it,f.ins,r); feitas.push(f); } else sem.push({f:f,r:r});
+        }
+      } finally { bs.textContent=rot; bs.disabled=false; delete bs.dataset.convOcupado; }
+      try{ renderPCItensRows(); verificarTravaInsumos(); }catch(e){}
+      var msg="";
+      if(feitas.length) msg+="🤖 A IA converteu "+feitas.length+" item(ns) para a unidade do controle:\n\n"+feitas.map(function(f){return "• "+f.it.descricao+": 1 "+(f.it.unidade||"un")+" = "+f.it.fatorConv+" "+unBase(f.ins)+" ("+(f.ins.codigo?f.ins.codigo+" - ":"")+f.ins.descricao+")";}).join("\n")+"\n\n";
+      if(sem.length) msg+="⛔ Sem conversão — informe o fator no campo do item (1 "+"un do pedido = ? un do controle):\n\n"+sem.map(function(s){return "• "+s.f.it.descricao+': pedido em "'+(s.f.it.unidade||"?")+'", controle em "'+unBase(s.f.ins)+'"'+(s.r&&s.r.explicacao?" — IA: "+s.r.explicacao:"");}).join("\n")+"\n\n";
+      msg+=sem.length?"O pedido NÃO foi enviado.":"Confira os números na tela e clique em Enviar de novo.";
+      alert(msg);
+    };
+  };
+
+  /* ---- 2) detalhe do pedido: resolver ali mesmo ---- */
+  function podeEditar(p){
+    if(["aprovada","reprovada","cancelada","recebida","explodida"].indexOf(p.status)>=0) return false;
+    var u=S.usuarioAtual;
+    return (!p.criadoPor||p.criadoPor===u)||(typeof podeCotarPC==="function"&&podeCotarPC())||(typeof podeSolicitarPC==="function"&&podeSolicitarPC())||(typeof isDir2==="function"&&isDir2())||(typeof isCoord==="function"&&isCoord());
+  }
+  var _bindDet=window.bindPedidoDet;
+  window.bindPedidoDet=function(){
+    _bindDet&&_bindDet.apply(this,arguments);
+    if(!R||R.name!=="pedidoDet") return;
+    var p=getPC(R.params.id); if(!p) return;
+    var obra=getObra(p.obraId); var falta=semConversao(obra,p.itens);
+    var velho=document.getElementById("bm-conv-pend"); if(velho) velho.remove();
+    if(!falta.length) return;
+    var h=[].slice.call(document.querySelectorAll("h3")).find(function(x){return /Solicitação/.test(x.textContent);});
+    var card=h&&h.closest(".bg-white"); if(!card||!card.parentNode) return;
+    var pode=podeEditar(p);
+    var box=document.createElement("div"); box.id="bm-conv-pend";
+    box.className="bg-red-50 border border-red-300 rounded-xl p-4 mb-4 text-sm text-red-800";
+    box.innerHTML='<p class="font-semibold mb-1">⛔ Conversão de unidade pendente — o pedido não pode ser aprovado assim</p>'
+      +'<p class="text-xs mb-3">O item foi pedido numa unidade diferente da do insumo Sienge. Sem a conversão, o saldo do insumo fica errado.'+(pode?' Informe quanto 1 unidade do pedido vale na unidade do controle (ou peça à IA) e salve.':' Quem pode editar o pedido precisa informar a conversão.')+'</p>'
+      +falta.map(function(f){
+        return '<div class="flex flex-wrap items-center gap-2 mb-2"><span class="flex-1 min-w-[220px]"><b>'+esc2(f.it.descricao)+'</b> <span class="text-red-600">('+esc2(f.it.qty)+' '+esc2(f.it.unidade||"?")+' → '+esc2((f.ins.codigo?f.ins.codigo+" - ":"")+f.ins.descricao)+' em '+esc2(unBase(f.ins))+')</span></span>'
+          +(pode?'1 '+esc2(f.it.unidade||"un")+' = <input data-convi="'+f.i+'" class="w-20 border rounded px-1 py-0.5 text-xs text-slate-800" placeholder="fator"> '+esc2(unBase(f.ins))
+            +' <button type="button" data-convia="'+f.i+'" class="text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded">🤖 Sugerir IA</button>':'')
+          +'<span data-convexp="'+f.i+'" class="w-full text-xs text-indigo-700"></span></div>';
+      }).join("")
+      +(pode?'<button type="button" id="bm-conv-salvar" class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Salvar conversão</button>':'');
+    card.parentNode.insertBefore(box,card);
+    if(!pode) return;
+    var ia={};
+    box.addEventListener("click",async function(e){
+      var b=e.target.closest("[data-convia]");
+      if(b){
+        var i=+b.dataset.convia, it=p.itens[i], ins=insumoDoItem(obra,it); if(!ins) return;
+        var r0=b.textContent; b.textContent="🤖 consultando…"; b.disabled=true;
+        var r=await perguntarIA(it,ins); b.textContent=r0; b.disabled=false;
+        var exp=box.querySelector('[data-convexp="'+i+'"]');
+        if(!r||r.error||!(+r.fator>0)){ if(exp) exp.textContent="A IA não conseguiu sugerir"+(r&&r.error?" ("+r.error+")":"")+(r&&r.explicacao?": "+r.explicacao:"")+". Informe o fator."; return; }
+        ia[i]=r; var inp=box.querySelector('[data-convi="'+i+'"]'); if(inp) inp.value=String(r.fator).replace(".",",");
+        if(exp) exp.textContent="🤖 "+(r.confianca?"("+r.confianca+") ":"")+(r.explicacao||"");
+        return;
+      }
+      if(e.target.id!=="bm-conv-salvar") return;
+      var feitos=[], vazios=[];
+      falta.forEach(function(f){
+        var inp=box.querySelector('[data-convi="'+f.i+'"]'); var v=num(inp&&inp.value);
+        if(!v){ vazios.push(f.it.descricao); return; }
+        var it=p.itens[f.i];
+        if(ia[f.i]&&+ia[f.i].fator===v) aplicarIA(it,f.ins,ia[f.i]);
+        else { it.fatorConv=v; it.fatorAuto=false; it.fatorFonte="manual"; it.iaExplic=null; }
+        feitos.push(it.descricao+": 1 "+(it.unidade||"un")+" = "+v+" "+unBase(f.ins));
+      });
+      if(!feitos.length) return alert("Informe o fator de pelo menos um item.");
+      if(!confirm("Gravar a conversão?\n\n"+feitos.join("\n")+(vazios.length?"\n\nContinua faltando: "+vazios.join(", "):""))) return;
+      var t=(typeof window._pcCalcTrava==="function")?window._pcCalcTrava(p):null;
+      if(t) p.excedeuPlanilha=t.excede.length>0;
+      p.historico=p.historico||[];
+      p.historico.push({acao:"Conversão de unidade informada",por:quem(),em:Date.now(),comentario:feitos.join(" · ")});
+      save(); try{ showToast("Conversão gravada","green"); }catch(e){}
+      go("pedidoDet",{id:p.id});
+    });
+  };
+
+  /* obra no assunto também na tela "Confira para quem vai este e-mail" (custos-assunto-obra.js) */
+  var _enviaObj=window.bmEnviaObj;
+  if(typeof _enviaObj==="function"&&typeof window.bmAssuntoComObra==="function"){
+    window.bmEnviaObj=function(p){ try{ window.bmAssuntoComObra(p||{}); }catch(e){} return _enviaObj.apply(this,arguments); };
+  }
 })();
 
 </script>

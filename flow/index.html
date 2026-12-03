@@ -658,12 +658,12 @@
   .aviso{background:var(--laranja-bg);color:var(--laranja-txt);border-radius:12px;padding:10px 13px;font-size:13.5px;margin-bottom:14px;line-height:1.45}
   .aviso-erro{background:var(--erro-bg);color:var(--erro)}
   .aviso-ok{background:var(--ok-bg);color:var(--ok)}
-  .aviso-flut{position:fixed;left:12px;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:99;max-width:520px;
+  .aviso-flut{position:fixed;left:12px;right:12px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:400;pointer-events:none;max-width:520px;
               margin:0 auto;background:var(--tinta);color:#fff;border-radius:14px;min-height:52px;padding:6px 6px 6px 16px;
               display:flex;align-items:center;gap:8px;font-size:15px;font-weight:500;box-shadow:0 8px 24px rgba(0,20,60,.25);line-height:1.35}
   .aviso-flut.aviso-erro{background:var(--erro);color:#fff}
   .aviso-flut.aviso-ok{background:var(--tinta);color:#fff}
-  .aviso-flut button{margin-left:auto;color:#FFD08A;font-weight:700;font-size:15px;padding:0 12px;min-height:44px;flex:0 0 auto}
+  .aviso-flut button{pointer-events:auto;margin-left:auto;color:#FFD08A;font-weight:700;font-size:15px;padding:0 12px;min-height:44px;flex:0 0 auto}
 
   /* ---------------- telas de apoio (painel, obras, equipe) ---------------- */
   .bloco{margin-bottom:18px}
@@ -946,7 +946,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -967,7 +967,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -984,7 +984,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.02.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1110,7 +1110,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.02.1';
+var APP_VERSAO = '2026.12.03.1';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -1358,7 +1358,9 @@ function aviso(txt, tipo, acao){
     d.appendChild(b);
   }
   document.body.appendChild(d);
-  setTimeout(function(){ d.remove(); }, acao ? 5000 : 5400);
+  /* 03/12/2026 (dono: "as notificações ficam um bom tempo em cima dos botões"): o aviso não segura
+     mais o clique (pointer-events:none; só o Desfazer é clicável) e some em 3 s quando não tem botão. */
+  setTimeout(function(){ d.remove(); }, acao ? 5000 : 3000);
   return d;
 }
 
@@ -7323,7 +7325,10 @@ var Push = {
     }).then(function(s){ return s && Notification.permission === 'granted' ? 'ativo' : 'inativo'; }, function(){ return 'inativo'; });
   },
   ativar: function(){
-    return Notification.requestPermission().then(function(p){
+    /* 03/12/2026: o pedido de permissão às vezes não aparece (o navegador mostra o sino "silencioso"
+       na barra de endereço) e a promessa fica parada — o botão travava em "Ativando…". 25 s e desiste. */
+    var espera = new Promise(function(_, nao){ setTimeout(function(){ nao(new Error('O navegador não mostrou o pedido de permissão. Clique no cadeado ao lado do endereço, libere "Notificações" e tente de novo.')); }, 25000); });
+    return Promise.race([Notification.requestPermission(), espera]).then(function(p){
       if(p !== 'granted') throw new Error(p === 'denied' ? 'O aparelho bloqueou os avisos. Libere nas configurações do navegador (ou do app) e tente de novo.' : 'Permissão não concedida.');
       return Push.reg();
     }).then(function(r){
@@ -7464,7 +7469,8 @@ var Push = {
          inscrito, a tela de ativar é obrigatória (3 dias de carência). No
          computador continua o convite diário da campanha. */
       if(!temCel && noCel && (st === 'inativo' || st === 'instalar' || st === 'negado')) Push.obrigar(st);
-      else if(!noCel && (st === 'inativo' || st === 'negado')) Push.obrigar(st, true);   // 23/11: computador também
+      /* 03/12/2026 (dono: "a notificação via computador tá obrigatória? congela?"): no computador
+         NÃO é mais obrigatória — fica só a faixa de convite, que se fecha. A tela cheia de 23/11 saiu. */
       else if(!temCel && !noCel && Push.campanha()) Push.convite(st);
       var nao = Pref.ler('push_nao_'+EU.id);
       if(nao && (temCel || nao === Push.hojeTxt())) { f.classList.add('oculto'); return; }
