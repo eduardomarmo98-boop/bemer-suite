@@ -1,0 +1,16 @@
+{
+  "name": "BeMer DOCS — Brandão & Marmo",
+  "short_name": "BeMer DOCS",
+  "description": "Documentação, Saúde e Segurança no Trabalho — Brandão & Marmo",
+  "lang": "pt-BR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#00296B",
+  "theme_color": "#00296B",
+  "icons": [
+    {"src": "icon-192.png?v=20261009", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icon-512.png?v=20261009", "sizes": "512x512", "type": "image/png", "purpose": "any"}
+  ]
+}
