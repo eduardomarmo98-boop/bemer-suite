@@ -946,7 +946,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -967,7 +967,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -984,7 +984,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1110,7 +1110,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.03.1';
+var APP_VERSAO = '2026.12.03.2';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -7471,7 +7471,11 @@ var Push = {
       if(!temCel && noCel && (st === 'inativo' || st === 'instalar' || st === 'negado')) Push.obrigar(st);
       /* 03/12/2026 (dono: "a notificação via computador tá obrigatória? congela?"): no computador
          NÃO é mais obrigatória — fica só a faixa de convite, que se fecha. A tela cheia de 23/11 saiu. */
-      else if(!temCel && !noCel && Push.campanha()) Push.convite(st);
+      /* 03/12/2026, 2º pedido ("quando entramos no flow dá uma congelada, a tela fica meio
+         desconfigurada"): no COMPUTADOR nada aparece sozinho ao abrir — nem o convite diário
+         (folha por cima da tela) nem o quadro azul que empurrava a lista ~1,5 s depois.
+         Quem quiser liga em Painel › Avisos no aparelho. */
+      if(!noCel){ f.classList.add('oculto'); return; }
       var nao = Pref.ler('push_nao_'+EU.id);
       if(nao && (temCel || nao === Push.hojeTxt())) { f.classList.add('oculto'); return; }
       if(st !== 'inativo' && st !== 'instalar' && st !== 'negado'){ f.classList.add('oculto'); return; }
