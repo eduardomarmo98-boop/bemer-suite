@@ -5093,7 +5093,7 @@ function renderFinanceiroDet(id){
     </div>
     <div class="mt-4 flex gap-2 flex-wrap">
       ${podeReceberNF(f.tipoFat)?`<button id="btn-salvar-fin" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">Salvar dados</button>`:""}
-      ${f.status==="autorizado_emissao"&&f.nfNumero&&f.nfValor>0&&podeReceberNF(f.tipoFat)?`<button id="btn-receb-nf" class="bg-sky-600 hover:bg-sky-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">✓ Confirmar NF recebida</button>`:""}
+      ${f.status==="autorizado_emissao"&&podeReceberNF(f.tipoFat)?`<button id="btn-receb-nf" class="bg-sky-600 hover:bg-sky-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">✓ Confirmar NF recebida</button>`:""}
       ${f.status==="nf_recebida"&&f.tipoFat==="cliente"&&podeReceberNF(f.tipoFat)?`<button id="btn-enviar-cli" class="bg-blue-600 hover:bg-blue-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">📤 Enviar ao Cliente</button>`:""}
       ${f.status==="nf_recebida"&&f.tipoFat==="construtora"&&podeReceberNF(f.tipoFat)?`<button id="btn-pgto-int" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">💳 Encaminhar p/ pgto. interno</button>`:""}
       ${["enviada_cliente","em_pgto_interno"].includes(f.status)&&podeDarBaixa(f.tipoFat)?`<button id="btn-baixar" class="bg-green-600 hover:bg-green-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">✅ Dar baixa (pago)</button>`:""}
@@ -5164,8 +5164,11 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
   };
   const bNF=document.getElementById("btn-receb-nf");
   if(bNF) bNF.onclick=()=>{
-    if(!f.nfNumero||!f.nfValor)return alert("Preencha nº e valor da NF antes.");
-    if(f.nfValor>f.valor)return alert("Valor NF > valor medição.");
+    { const _g=id=>document.getElementById(id);   /* 03/12/2026: lê o que está digitado — sem precisar "Salvar dados" antes */
+      const nN=_g("f-nf")?_g("f-nf").value.trim():(f.nfNumero||""), nV=_g("f-nfv")?parseBRL(_g("f-nfv").value||"0"):(f.nfValor||0), nD=_g("f-nfd")?_g("f-nfd").value:(f.nfData||"");
+      if(!nN||!(nV>0))return alert("Preencha nº e valor da NF.");
+      if(nV>f.valor)return alert(`Valor da NF (${fmtBRL(nV)}) excede o teto da medição (${fmtBRL(f.valor)}).`);
+      f.nfNumero=nN; f.nfValor=nV; f.nfData=nD; f.historico=f.historico||[]; }
     f.status="nf_recebida";
     f.historico.push({acao:"NF recebida e conferida",por:usuarioLogado()?.nome||"—",em:Date.now()});
     save();showToast("NF recebida","green");render();
@@ -7192,7 +7195,7 @@ th,td{border:1px solid #444;padding:6px 8px;vertical-align:middle}
     <tr><td colspan="4" class="sec">DADOS DO CONTRATO</td></tr>
     <tr><td class="lbl">Contrato</td><td class="bold">${esc(ct?.numero||"")}</td><td class="lbl">Data da liberação:</td><td class="bold center">${new Date(fin.autorizadoEm||Date.now()).toLocaleDateString("pt-BR")}</td></tr>
     <tr><td class="lbl">Obra</td><td colspan="3" class="bold">${esc(obra?.nome||"").toUpperCase()}</td></tr>
-    <tr><td class="lbl">Fornecedor</td><td colspan="3" class="bold">${esc(ct?.fornecedor?.nome||"").toUpperCase()}</td></tr>
+    <tr><td class="lbl">Fornecedor</td><td colspan="3" class="bold">${esc(ct?.fornecedor?.nome||"").toUpperCase()}${(ct?.fornecedor?.cnpj||(getForn(ct?.fornecedorId)||{}).cnpj)?" — CNPJ "+esc(ct?.fornecedor?.cnpj||(getForn(ct?.fornecedorId)||{}).cnpj):""}</td></tr>
   </table>
   <table>
     <tr><td colspan="2" class="sec" style="width:55%">DADOS DE FATURAMENTO</td><td colspan="2" class="sec">VALOR E CONDIÇÕES DE PAGAMENTO</td></tr>
@@ -11119,7 +11122,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0}th,td{border:1px solid #4
     <tr><td colspan="4" class="sec">DADOS DO PEDIDO</td></tr>
     <tr><td class="lbl">Pedido</td><td class="bold">${esc(p?.numero||"")}</td><td class="lbl">Data liberação</td><td class="bold center">${new Date(fin.autorizadoEm||Date.now()).toLocaleDateString("pt-BR")}</td></tr>
     <tr><td class="lbl">Obra</td><td colspan="3" class="bold">${esc(obra?.nome||"")}</td></tr>
-    <tr><td class="lbl">Fornecedor</td><td colspan="3" class="bold">${esc(fc.razaoSocial||fc.nome||"")}</td></tr>
+    <tr><td class="lbl">Fornecedor</td><td colspan="3" class="bold">${esc(fc.razaoSocial||fc.nome||"")}${fc.cnpj?" — CNPJ "+esc(fc.cnpj):""}</td></tr>
   </table>
   <table>
     <tr><td colspan="2" class="sec">DADOS DE FATURAMENTO</td><td colspan="2" class="sec">VALOR E CONDIÇÕES</td></tr>
@@ -12484,6 +12487,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0}th,td{border:1px solid #4
     const f=getFin(R.params.id);if(!f) return;
     // Mostrar para PC quando status="nf_recebida" (apos NF + boleto anexados)
     if(!f.pedidoCompraId) return;
+    if(f.tipoFat==="cliente") return;   /* 03/12/2026: direto = pago só ao enviar ao cliente */
     if(!["nf_recebida","em_pgto_interno","enviada_cliente"].includes(f.status)) return;
     if(typeof podeDarBaixa==="function" && !podeDarBaixa(f.tipoFat)) return;
     if(document.getElementById("v16-pago-btn")) return;
@@ -12962,6 +12966,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0}th,td{border:1px solid #4
     if(R.name!=="finDet") return;
     const f=getFin(R.params.id);if(!f) return;
     if(!f.pedidoCompraId) return;
+    if(f.tipoFat==="cliente"){ const o16=document.getElementById("v16-pago-wrap"); if(o16) o16.remove(); return; }   /* 03/12/2026: direto = pago só ao enviar ao cliente */
     // Para PC, aceitar baixa em qualquer estado intermediario apos NF
     const estadosOk=["nf_recebida","em_pgto_interno","enviada_cliente","autorizado_emissao"];
     if(!estadosOk.includes(f.status)) return;
@@ -16124,7 +16129,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.03.2';
+var APP_VERSION = '2026.12.03.4';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -17817,6 +17822,7 @@ function bmAssuntoComObra(p){
       if(c.objeto)p.push('Objeto: '+c.objeto);
       if(c.valor)p.push('Valor: '+c.valor);
       if(c.faturamento)p.push('Faturamento: '+c.faturamento);
+      if(c.verba&&/autoriz[a-zçãõ]*\s+(a\s+|de\s+|da\s+)?(NF|nota)|\b(NF|nota fiscal)\b[^.]{0,60}autoriz/i.test(String(texto||'')))c.verba='';   /* 03/12/2026: aviso de NF não cita a verba */
       if(c.verba)p.push('Verba: '+c.verba);
       c.linha=p.join(' · ');
       return c.linha?c:null;
@@ -19257,7 +19263,13 @@ function bmAssuntoComObra(p){
       if(bol) fa.boletoAnexo={uid:bol.path,name:bol.nome,type:bol.tipo,size:bol.tamanho};
       fa.historico=fa.historico||[];
       fa.historico.push({acao:"NF nº "+(dd.numero||"")+" enviada pelo fornecedor (link) aceita — conferência: "+(SELO[e.resultado]||SELO.ilegivel)[0].toLowerCase(),por:(usuarioLogado()&&usuarioLogado().nome)||"—",em:Date.now()});
-      save(); showToast("✅ NF preenchida no lançamento — confira e clique em Confirmar NF recebida","green"); render();
+      save(); render();
+      /* 03/12/2026 (dono: "por que temos que confirmar o aceite da NF duas vezes?"): aceitar a NF
+         do link já é a conferência — confirma a NF recebida na mesma hora (o mesmo botão de antes,
+         que também avisa o fornecedor). Sem o botão (perfil/valor), fica como era. */
+      var bRec=document.getElementById("btn-receb-nf");
+      if(bRec&&bRec.onclick){ bRec.click(); showToast("✅ NF aceita e recebida","green"); }
+      else showToast("✅ NF preenchida no lançamento — confira e clique em Confirmar NF recebida","green");
     }; });
     card.querySelectorAll("[data-nf-reler]").forEach(function(b){ b.onclick=async function(){
       var e=envios[+b.dataset.nfReler]; b.disabled=true; b.textContent="⏳ Lendo… (até 1 min)";
@@ -21165,7 +21177,9 @@ function bmAssuntoComObra(p){
         '<p class="text-sm text-slate-700 mt-1"><b>'+esc(pc.empresa||"—")+'</b> ('+esc(fmtCnpj(pc.cnpj))+') vai emitir a NF direto para <b>'+esc((obra&&obra.clienteRazao)||"o cliente")+'</b>, mas não consta no contrato. Cadastre a empresa no cliente <b>antes de autorizar o faturamento</b>.</p>'+
         (podeAutorizarNF(f.tipoFat)?'<button id="btn-cad-cli" class="mt-2 text-xs bg-amber-600 hover:bg-amber-700 text-white font-semibold px-3 py-1.5 rounded">✓ Já está cadastrada no cliente</button>':"")+'</div>';
     }
-    if(f.status==="aguardando_autorizacao"){
+    /* 03/12/2026 (dono: "pedido de compra não deve se vincular a empresas no Docs"): o selo SESMT/FOPAG
+       é só de contrato/medição (empreiteira); fornecedor de material (PC) não tem documentação no Docs. */
+    if(f.status==="aguardando_autorizacao"&&!f.pedidoCompraId){
       /* selo SESMT/FOPAG da empresa (edge fin-docs-situacao) — vai junto do alerta, acima do "Autorizar" */
       alerta+='<div id="selo-docs" class="bg-white border rounded-xl p-4 mb-5"><div class="text-sm text-slate-400">🦺 Consultando a documentação da empresa no Docs (SESMT e FOPAG)…</div></div>';
     }
@@ -21203,7 +21217,7 @@ function bmAssuntoComObra(p){
       ba.onclick=function(ev){
         var e=pendenteCadastro(f);
         if(e&&!confirm("⚠️ "+(e.empresa||"A empresa")+" ("+fmtCnpj(e.cnpj)+") não está no contrato e não foi marcada como cadastrada no cliente.\n\nO cliente pode recusar a NF. Autorizar mesmo assim?")) return;
-        var pd=pendenciasDocs(fornecedorDe(f));
+        var pd=f.pedidoCompraId?null:pendenciasDocs(fornecedorDe(f));
         if(pd&&!confirm("⚠️ A empresa tem pendências no Docs:\n\n"+pd+"\n\nAutorizar mesmo assim?")) return;
         return _orig.call(this,ev);
       };

@@ -946,7 +946,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -967,7 +967,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -984,7 +984,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.03.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.03.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1110,7 +1110,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.03.2';
+var APP_VERSAO = '2026.12.03.3';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -1770,6 +1770,52 @@ var Regras = {
     Regras._nota(p.id, ator, pessoa(ator).nome+' passou a confirmação de '+pessoa(antes).nome+' (desligado) para '+pessoa(para).nome+'.');
     return p;
   },
+  /* 03/12/2026 (dono: "permitir editar uma solicitação, p/ quem abriu"): título,
+     detalhes, obra e data pedida. Só quem abriu, só aberta. Sub-item segue a obra
+     da principal; a obra da principal leva os sub-itens junto. Espelha
+     flow.editar_pendencia (0129). Devolve o que mudou (vazio = nada).
+     03/12/2026 (dono aprovou): também categoria e sigilosa. Categoria que exige
+     sigilo (TI) deixa sempre sigilosa; sub-item segue a categoria e o sigilo da
+     principal; trocar na principal leva os sub-itens junto. */
+  validarEditar: function(p, d, ator){
+    if(!mesmoId(ator, p.criado_por)) throw new Error('Só quem abriu a pendência pode editá-la.');
+    if(p.status === 'resolvida' || p.status === 'cancelada') throw new Error('Esta pendência já está encerrada.');
+    var tit = String(d.titulo||'').replace(/\s+/g,' ').trim(), desc = String(d.descricao||'').trim();
+    var ob = d.obra_id || null, des = d.prazo_desejado || null;
+    if(!tit) throw new Error('Descreva o que precisa ser feito.');
+    if(tit.length > 500) throw new Error('O que precisa ser feito: até 500 caracteres.');
+    if(desc.length > 5000) throw new Error('Detalhes: até 5.000 caracteres.');
+    if(des && des !== (p.prazo_desejado||null) && new Date(des+'T23:59:59') < hoje())
+      throw new Error('A data desejada não pode estar no passado.');
+    if(p.pai_id != null && String(ob||'') !== String(p.obra_id||''))
+      throw new Error('O sub-item segue a obra da principal (#'+p.pai_id+'): troque a obra lá.');
+    var cat = d.categoria === undefined ? (p.categoria || null) : (d.categoria ? (categoria(d.categoria) || {}).nome || null : null);
+    if(d.categoria && !cat) throw new Error('Categoria "'+d.categoria+'" não existe.');
+    if(!cat && p.categoria) throw new Error('Escolha a categoria.');
+    var sig = (d.sigiloso === undefined ? !!p.sigiloso : !!d.sigiloso) || categoriaSigilosa(cat);
+    if(p.pai_id != null && (cat !== (p.categoria || null) || sig !== !!p.sigiloso))
+      throw new Error('O sub-item segue a categoria e o sigilo da principal (#'+p.pai_id+'): troque lá.');
+    var mudou = [];
+    if(tit !== p.titulo) mudou.push('o título');
+    if(desc !== String(p.descricao||'')) mudou.push('os detalhes');
+    if(String(ob||'') !== String(p.obra_id||'')) mudou.push('a obra ('+((obra(ob)||{}).nome || 'Interno')+')');
+    if((des||null) !== (p.prazo_desejado||null)) mudou.push(des ? 'a data pedida ('+dataBR(des+'T12:00:00')+')' : 'a data pedida (tirou)');
+    if(cat !== (p.categoria || null)) mudou.push('a categoria ('+(cat || 'nenhuma')+')');
+    if(sig !== !!p.sigiloso) mudou.push(sig ? 'marcou como sigilosa' : 'tirou o sigilo');
+    return { titulo:tit, descricao:desc, obra_id:ob, prazo_desejado:des, categoria:cat, sigiloso:sig, mudou:mudou };
+  },
+  editar: function(p, d, ator){
+    var v = RegrasBase.validarEditar(p, d, ator);
+    if(!v.mudou.length) return p;
+    /* a obra, a categoria e o sigilo da principal valem para os sub-itens */
+    DB.pendencias.forEach(function(x){ if(x.pai_id != null && mesmoId(x.pai_id, p.id)){
+      x.obra_id = v.obra_id; x.categoria = v.categoria; x.sigiloso = v.sigiloso; } });
+    p.titulo = v.titulo; p.descricao = v.descricao; p.obra_id = v.obra_id; p.prazo_desejado = v.prazo_desejado;
+    p.categoria = v.categoria; p.sigiloso = v.sigiloso;
+    var m = v.mudou, txt = m.length === 1 ? m[0] : m.slice(0, -1).join(', ')+' e '+m[m.length-1];
+    Regras._nota(p.id, ator, pessoa(ator).nome+' editou a pendência: '+txt+'.');
+    return p;
+  },
   soltar: function(p, ator){
     RegrasBase.validarSoltar(p, ator);
     var eu = primeiro(pessoa(ator).nome), paiId = p.pai_id;
@@ -1969,10 +2015,11 @@ function emComigo(p){
   if(souResp(p)) return !esperandoConfirmar(p);
   return devoConfirmar(p);
 }
-function exigeAcao(p){ return aberta(p) && souResp(p) && (!p.prazo || situacao(p)==='atrasada'); }
+/* 03/12/2026 (dono: "concluir sem assumir o prazo"): concluiu sem prazo não pede mais o prazo */
+function exigeAcao(p){ return aberta(p) && souResp(p) && ((!p.prazo && !pediuConfirmacao(p)) || situacao(p)==='atrasada'); }
 function precisaDeMim(p){
   if(!aberta(p)) return '';
-  if(souResp(p) && !p.prazo) return 'prazo';
+  if(souResp(p) && !p.prazo && !pediuConfirmacao(p)) return 'prazo';
   if(devoConfirmar(p)) return 'confirmar';
   return '';
 }
@@ -3617,6 +3664,11 @@ var Dados = {
     try { RegrasBase.trocarQuemPediu(p, para, EU.id); salvar(); return Promise.resolve(); }
     catch(e){ return Promise.reject(e); }
   },
+  /* 03/12/2026: quem abriu edita (0129) */
+  editar: function(p, d){
+    try { RegrasBase.editar(p, d, EU.id); salvar(); return Promise.resolve(); }
+    catch(e){ return Promise.reject(e); }
+  },
   /* já aplicados na tela pelo "Desfazer": aqui só se grava */
   enviarAdiamento: function(){ salvar(); return Promise.resolve(); },
   enviarRedirecionamento: function(){ salvar(); return Promise.resolve(); },
@@ -3764,6 +3816,12 @@ var Detalhe = {
     } else if(p.status==='cancelada'){
       l1 = 'Cancelada';
       l2 = 'Aberta por '+esc(pp.souCriador ? 'você' : criadorN)+' em '+ddmm(p.criado_em);
+    } else if(!p.prazo && pp.pediu){
+      /* 03/12/2026 (dono): concluiu sem assumir o prazo */
+      cls = 'ok';
+      l1 = p.prazo_desejado ? 'Pediu até '+ddmm(desejadoISO(p)) : 'Sem prazo';
+      l2 = '<b class="st"><i></i>'+(pp.souResp ? 'Concluída · aguardando '+esc(criadorN)+' confirmar'
+        : pp.souCriador ? esc(respN)+' concluiu · falta você confirmar' : esc(respN)+' concluiu · falta '+esc(criadorN)+' confirmar'+(quemPediuSaiu(p) ? ' (desligado)' : ''))+'</b>';
     } else if(!p.prazo){
       cls = pp.souResp ? 'acao' : '';
       l1 = p.prazo_desejado ? 'Pediu até '+ddmm(desejadoISO(p)) : 'Sem prazo';
@@ -3900,8 +3958,10 @@ var Detalhe = {
     var resp = primeiro(pessoa(p.responsavel_id).nome);
     if(!pp.aberta) return pp.souCriador ? { sec:{ acao:'reabrir', rot:'Reabrir' } } : {};
     if(pp.souResp){
-      if(!p.prazo) return { pri:{ acao:'prazo', rot:'Assumir prazo' }, sec:{ acao:'redir', rot:'Redirecionar' } };
       if(pp.pediu && !pp.souCriador) return { sec:{ acao:'retomar', rot:'Desfazer "Concluí"' } };   // 23/11
+      /* 03/12/2026 (dono: "permitir concluir sem assumir o prazo"): sem prazo, o
+         secundário é Concluí (o Redirecionar foi para o ⋯) */
+      if(!p.prazo) return { pri:{ acao:'prazo', rot:'Assumir prazo' }, sec:{ acao:'concluir', rot:'Concluí' } };
       return { pri:{ acao:'concluir', rot:'Concluí', ico:ICO.ok }, sec:{ acao:'adiar', rot:'Adiar' } };
     }
     if(pp.souCriador){
@@ -3934,10 +3994,13 @@ var Detalhe = {
   /* ⋯: o que é raro fica aqui */
   menu: function(p, pp){
     var it = [];
+    /* 03/12/2026 (dono: "permitir editar uma solicitação, p/ quem abriu"): 0129 */
+    if(pp.aberta && pp.souCriador) it.push('<button data-acao="editar">Editar pendência</button>');
     if(pp.aberta && (pp.souCriador||pp.souResp) && (p.prazo || pp.souResp) && !pp.pediu)
       it.push(p.status==='aguardando' ? '<button id="d-st-andamento">Voltar para em andamento</button>'
                                        : '<button id="d-st-aguardando">Aguardando terceiros</button>');
-    if(pp.aberta && (pp.souCriador||pp.souResp) && !(pp.souResp && !p.prazo) && !pp.pediu)
+    /* 03/12/2026: sem prazo, Redirecionar também mora aqui (o rodapé virou Assumir prazo + Concluí) */
+    if(pp.aberta && (pp.souCriador||pp.souResp) && !pp.pediu)
       it.push('<button data-acao="redir">Redirecionar</button>');
     if(pp.aberta && pp.souCriador && !pp.souResp && !pp.pediu) it.push('<button data-acao="resolver">Dar por resolvida</button>');
     /* "Prioridade e repetição" saiu em 07/10/2026 (o dono não usava; menos coisa na tela).
@@ -4707,6 +4770,76 @@ var Acoes = {
       Dados.tornarPrincipal(p).then(function(){
         f.remove(); desenhar(); Detalhe.recarregarSeAberta(p.id);
         aviso('#'+p.id+' agora é a principal.', 'ok');
+      }).catch(function(e){ b.disabled = false; aviso(e.message||String(e),'erro'); });
+    });
+    return f;
+  },
+  /* 03/12/2026 (dono: "permitir editar uma solicitação, p/ quem abriu"): título,
+     detalhes, obra, data pedida, categoria e sigilosa (0129). Para trocar quem
+     faz: Redirecionar. Sub-item: obra, categoria e sigilo seguem a principal. */
+  editar: function(p){
+    var sub = p.pai_id != null;
+    var f = folha('Editar pendência #'+p.id,
+      '<label for="ed-titulo" class="primeiro">O que precisa ser feito?</label>'+
+      '<textarea id="ed-titulo" rows="2" maxlength="500"></textarea>'+
+      '<label>Obra</label><div class="obra-pre" id="ed-obra-pre"></div><input type="hidden" id="ed-obra">'+
+      '<label for="ed-categoria">Categoria</label>'+
+      '<div class="n-cats"><select id="ed-categoria"'+(sub ? ' disabled' : '')+'></select></div>'+
+      '<label class="n-sig"><input type="checkbox" id="ed-sigilosa"'+(sub ? ' disabled' : '')+'><span><b>Sigilosa</b>'+
+        '<small id="ed-sig-dica"></small></span></label>'+
+      (sub ? '<div class="dica">Sub-item: obra, categoria e sigilo seguem a principal (#'+esc(p.pai_id)+').</div>' : '')+
+      '<label for="ed-desejado">Precisa até <span class="opcional">(sugestão sua; quem recebe assume o prazo)</span></label>'+
+      '<input type="date" id="ed-desejado" min="'+comoInput(new Date())+'">'+
+      '<label for="ed-desc">Detalhes <span class="opcional">(opcional)</span></label>'+
+      '<textarea id="ed-desc" maxlength="5000"></textarea>'+
+      '<div class="dica">Fica registrado na conversa. Para passar para outra pessoa, use Redirecionar.</div>',
+      '<button class="bt-sec so" id="ed-nao">Voltar</button><button class="bt-pri" id="ed-ok">Salvar</button>');
+    function q(s){ return f.querySelector(s); }
+    q('#ed-titulo').value = p.titulo || '';
+    q('#ed-desc').value = p.descricao || '';
+    q('#ed-desejado').value = p.prazo_desejado || '';
+    q('#ed-obra').value = p.obra_id || '';
+    function pintarObra(){
+      var v = q('#ed-obra').value, nome = v ? (obra(v) || {}).nome || 'Obra' : 'Interno (sem obra)';
+      q('#ed-obra-pre').innerHTML = '<span>'+esc(nome)+'</span>'+(sub ? '' : '<button type="button" id="ed-obra-trocar">trocar</button>');
+      if(!sub) q('#ed-obra-trocar').addEventListener('click', function(){
+        EscolhaObra.abrir({ atual:q('#ed-obra').value || '__interno', interno:'__interno', aoEscolher: function(x){
+          q('#ed-obra').value = x === '__interno' ? '' : x; pintarObra(); } });
+      });
+    }
+    pintarObra();
+    /* categoria e sigilosa: como na Nova pendência — exige sigilo (TI) marca e trava */
+    var selCat = q('#ed-categoria'), sigCx = q('#ed-sigilosa');
+    selCat.innerHTML = '<option value="">'+((DB.categorias||[]).length ? 'Escolha a categoria…' : 'Nenhuma categoria cadastrada')+'</option>'+
+      (DB.categorias||[]).map(function(c){ return '<option value="'+esc(c.nome)+'">'+esc(c.nome)+'</option>'; }).join('');
+    selCat.value = p.categoria && categoria(p.categoria) ? categoria(p.categoria).nome : '';
+    sigCx.checked = !!p.sigiloso;
+    var catEra = selCat.value;
+    function pintarSigilo(){
+      var trava = categoriaSigilosa(selCat.value);
+      if(trava) sigCx.checked = true;
+      if(!sub) sigCx.disabled = trava;
+      q('#ed-sig-dica').textContent = (trava ? 'Categoria '+selCat.value+' é sempre sigilosa: s' : 'S')+
+        'ó quem abriu, quem recebe, quem acompanha e o administrador veem.'+
+        (p.sigiloso && !sigCx.checked ? ' Sem o sigilo, quem vê a obra passa a ver.' : '');
+    }
+    selCat.addEventListener('change', function(){
+      if(categoriaSigilosa(catEra) && !categoriaSigilosa(selCat.value)) sigCx.checked = false;
+      catEra = selCat.value; pintarSigilo();
+    });
+    sigCx.addEventListener('change', pintarSigilo);
+    pintarSigilo();
+    q('#ed-nao').addEventListener('click', function(){ f.remove(); });
+    q('#ed-ok').addEventListener('click', function(){
+      var d = { titulo:q('#ed-titulo').value, descricao:q('#ed-desc').value,
+                obra_id:q('#ed-obra').value || null, prazo_desejado:q('#ed-desejado').value || null,
+                categoria:selCat.value || null, sigiloso:sigCx.checked };
+      var v; try { v = RegrasBase.validarEditar(p, d, EU.id); } catch(e){ aviso(e.message,'erro'); return; }
+      if(!v.mudou.length){ f.remove(); aviso('Nada mudou.'); return; }
+      var b = this; b.disabled = true;
+      Dados.editar(p, d).then(function(){
+        f.remove(); desenhar(); Detalhe.recarregarSeAberta(p.id);
+        aviso('Pendência atualizada.', 'ok');
       }).catch(function(e){ b.disabled = false; aviso(e.message||String(e),'erro'); });
     });
     return f;
@@ -6143,7 +6276,7 @@ var Painel = {
     var raiz = $("painel-raiz"); if(!raiz) return;
     var abertas = vis.filter(function(p){ return ABERTOS.indexOf(p.status)>=0; });
     var atrasadas = abertas.filter(function(p){ return situacao(p)==="atrasada"; });
-    var semPrazo  = abertas.filter(function(p){ return !p.prazo; });
+    var semPrazo  = abertas.filter(function(p){ return !p.prazo && !pediuConfirmacao(p); });   // 03/12/2026: concluiu sem prazo não conta
     var resolvidas = vis.filter(function(p){ return p.status==="resolvida" && p.prazo_original; });
     var ppc = resolvidas.length ? Math.round(resolvidas.filter(pontual).length/resolvidas.length*100) : null;
     var abas = [["obra","Por obra"],["pessoas","Por pessoa"]];   /* 07/10: Causas saiu */
@@ -7856,6 +7989,17 @@ Dados = {
     return Promise.resolve(sb.schema('flow').rpc('trocar_quem_pediu', { p_id:p.id, p_para:para }))
       .then(function(r){ if(r && r.error) throw new Error(traduzErro(r.error.message).replace(/<[^>]*>/g,'')); })
       .then(function(){ return recarregarDepois(p); }, function(e){ recarregarDepois(p).catch(nada); throw e; });
+  },
+  /* 03/12/2026 (dono: "permitir editar uma solicitação, p/ quem abriu"): 0129 */
+  editar: function(p, d){
+    return Promise.resolve(sb.schema('flow').rpc('editar_pendencia', { p_id:p.id, p_titulo:d.titulo, p_descricao:d.descricao||'',
+        p_obra:d.obra_id || null, p_prazo_desejado:d.prazo_desejado || null,
+        p_categoria:d.categoria === undefined ? (p.categoria || null) : (d.categoria || null),
+        p_sigiloso:d.sigiloso === undefined ? !!p.sigiloso : !!d.sigiloso }))
+      .then(function(r){ if(r && r.error) throw new Error(traduzErro(r.error.message).replace(/<[^>]*>/g,'')); })
+      /* principal: os sub-itens mudam junto (obra, categoria, sigilo) — e quem vê pode mudar */
+      .then(function(){ return p.pai_id == null ? recarregarTudo() : recarregarDepois(p); },
+            function(e){ recarregarDepois(p).catch(nada); throw e; });
   },
   soltar: function(p){
     return Promise.resolve(sb.schema('flow').rpc('soltar', { p_id:p.id }))
