@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.03.215">
+<meta name="app-version" content="2026.12.03.216">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -16783,15 +16783,24 @@ function epiEntrada(){
   epiLinhaMais();
 }
 
+/* 03/12/2026 (dono: "o ideal é poder pesquisar o nome do colaborador, são muitos"):
+   campo de busca acima da lista — filtra por nome, CPF ou empresa enquanto digita;
+   se sobrar um só, já fica escolhido. */
+function _epiNorm(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().trim(); }
+function epiSaidaBusca(){ const o = document.getElementById('epi_obra'); epiSaidaObra(o ? o.value : ''); }
 function epiSaidaObra(obraId){
   const sel = document.getElementById('epi_func'); if(!sel) return;
+  const _bq = _epiNorm((document.getElementById('epi_busca')||{}).value||'');
   const fs = (DB.funcionarios||[]).filter(function(f){ return String(f.obraId)===String(obraId) && f.ativo!==false; })
+    .filter(function(f){ if(!_bq) return true; const e = (DB.empresas||[]).find(function(x){ return x.id===f.empresaId; });
+      return _epiNorm([f.nome, f.cpf, e && (e.nomeFantasia||e.razao)].join(' ')).indexOf(_bq) >= 0 || String(f.cpf||'').replace(/D/g,'').indexOf(_bq.replace(/D/g,'')||'§') >= 0; })
     .sort(function(a,b){ return String(a.nome).localeCompare(String(b.nome),'pt-BR'); });
   const emp = function(f){ const e = (DB.empresas||[]).find(function(x){ return x.id===f.empresaId; }); return e ? ' — '+(e.nomeFantasia||e.razao) : ''; };
-  sel.innerHTML = '<option value="">'+(obraId ? (fs.length ? 'Escolha o colaborador…' : 'Nenhum colaborador ativo nesta obra') : 'Escolha a obra primeiro')+'</option>'+
+  sel.innerHTML = '<option value="">'+(obraId ? (fs.length ? 'Escolha o colaborador… ('+fs.length+')' : (_bq ? 'Ninguém com esse nome nesta obra' : 'Nenhum colaborador ativo nesta obra')) : 'Escolha a obra primeiro')+'</option>'+
     fs.map(function(f){ return '<option value="'+f.id+'">'+escapeHtml(f.nome+emp(f))+'</option>'; }).join('')+
     (obraId ? '<option value="outro">Outra pessoa (digitar o nome)</option>' : '');
-  epiSaidaQuem('');
+  if(_bq && fs.length===1) sel.value = String(fs[0].id);
+  epiSaidaQuem(sel.value);
 }
 function epiSaidaQuem(v){ const o = document.getElementById('epi_outro_box'); if(o) o.style.display = v==='outro' ? '' : 'none'; }
 function epiSaida(){
@@ -16803,7 +16812,7 @@ function epiSaida(){
       <div class="form-group"><label>Data *</label><input id="epi_data" type="date" value="${hoje()}"></div>
       <div class="form-group"><label>Obra *</label><select id="epi_obra" onchange="epiSaidaObra(this.value)"><option value="">Escolha a obra…</option>${obras.map(function(o){ return '<option value="'+o.id+'">'+escapeHtml(o.nome)+'</option>'; }).join('')}</select></div>
     </div>
-    <div class="form-group"><label>Para quem *</label><select id="epi_func" onchange="epiSaidaQuem(this.value)"></select></div>
+    <div class="form-group"><label>Para quem *</label><input id="epi_busca" placeholder="🔎 Buscar colaborador (nome, CPF ou empresa)" oninput="epiSaidaBusca()" autocomplete="off" style="margin-bottom:6px"><select id="epi_func" onchange="epiSaidaQuem(this.value)"></select></div>
     <div class="form-group" id="epi_outro_box" style="display:none"><label>Nome de quem recebeu *</label><input id="epi_outro" placeholder="Ex.: almoxarife da obra, motorista"></div>
     ${_epiCorpoLinhas()}
     <div class="form-group"><label>Observação</label><input id="epi_obs" placeholder="Opcional"></div>

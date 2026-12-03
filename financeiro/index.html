@@ -16124,7 +16124,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.03.1';
+var APP_VERSION = '2026.12.03.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -22157,6 +22157,17 @@ window.finCarregarAcoes = async function(cli){
     it.iaExplic="1 "+(it.unidade||"un")+" = "+r.fator+" "+unBase(ins)+"  ("+(r.confianca||"?")+")\n"+(r.explicacao||"");
   }
   window.bmPcAplicarIA=aplicarIA; window.bmPcPerguntarIA=perguntarIA;
+  /* 03/12/2026 (dono: "não podemos ter esses erros de apropriação; o que não tem controle vai
+     para Itens gerais"). A IA só vale com confiança ALTA (conversão física: medidas, área,
+     volume, peso). Média/baixa ou sem resposta = não há conversão real → o item sai do insumo
+     controlado e vai para "Itens gerais" (conta no valor, não no saldo de quantidade). */
+  function iaConfiavel(r){ return !!(r&&!r.error&&+r.fator>0&&String(r.confianca||"").toLowerCase().indexOf("alta")===0); }
+  function paraGerais(it,ins){
+    it.insumoAntes=(ins&&((ins.codigo?ins.codigo+" - ":"")+ins.descricao))||it.insumoAntes||"";
+    it.insumoKey="__geral__"; it.insumoGeral=true; it.codigoInsumo=""; it.insumoCodigo="";
+    delete it.fatorConv; delete it.fatorAuto; delete it.fatorFonte; it.iaExplic=null;
+  }
+  window.bmPcParaGerais=paraGerais;
 
   /* ---- 3) saldo: item sem conversão não conta como 1 = 1 ----
      insEquivFator devolve null quando não há conversão; as contas antigas faziam
@@ -22180,14 +22191,14 @@ window.finCarregarAcoes = async function(cli){
       try{
         for(var k=0;k<falta.length;k++){
           var f=falta[k], r=await perguntarIA(f.it,f.ins);
-          if(r&&!r.error&&+r.fator>0){ aplicarIA(f.it,f.ins,r); feitas.push(f); } else sem.push({f:f,r:r});
+          if(iaConfiavel(r)){ aplicarIA(f.it,f.ins,r); feitas.push(f); } else { paraGerais(f.it,f.ins); sem.push({f:f,r:r}); }
         }
       } finally { bs.textContent=rot; bs.disabled=false; delete bs.dataset.convOcupado; }
       try{ renderPCItensRows(); verificarTravaInsumos(); }catch(e){}
       var msg="";
       if(feitas.length) msg+="🤖 A IA converteu "+feitas.length+" item(ns) para a unidade do controle:\n\n"+feitas.map(function(f){return "• "+f.it.descricao+": 1 "+(f.it.unidade||"un")+" = "+f.it.fatorConv+" "+unBase(f.ins)+" ("+(f.ins.codigo?f.ins.codigo+" - ":"")+f.ins.descricao+")";}).join("\n")+"\n\n";
-      if(sem.length) msg+="⛔ Sem conversão — informe o fator no campo do item (1 "+"un do pedido = ? un do controle):\n\n"+sem.map(function(s){return "• "+s.f.it.descricao+': pedido em "'+(s.f.it.unidade||"?")+'", controle em "'+unBase(s.f.ins)+'"'+(s.r&&s.r.explicacao?" — IA: "+s.r.explicacao:"");}).join("\n")+"\n\n";
-      msg+=sem.length?"O pedido NÃO foi enviado.":"Confira os números na tela e clique em Enviar de novo.";
+      if(sem.length) msg+="📦 Sem conversão real para a unidade do controle — movidos para ITENS GERAIS (contam no valor, não no saldo do insumo):\n\n"+sem.map(function(s){return "• "+s.f.it.descricao+" ("+(s.f.it.unidade||"?")+" ≠ "+unBase(s.f.ins)+" de "+s.f.ins.descricao+")";}).join("\n")+"\n\n";
+      msg+="O pedido NÃO foi enviado ainda: confira a apropriação na tela e clique em Enviar de novo.";
       alert(msg);
     };
   };
@@ -22211,47 +22222,58 @@ window.finCarregarAcoes = async function(cli){
     var pode=podeEditar(p);
     var box=document.createElement("div"); box.id="bm-conv-pend";
     box.className="bg-red-50 border border-red-300 rounded-xl p-4 mb-4 text-sm text-red-800";
-    box.innerHTML='<p class="font-semibold mb-1">⛔ Conversão de unidade pendente — o pedido não pode ser aprovado assim</p>'
-      +'<p class="text-xs mb-3">O item foi pedido numa unidade diferente da do insumo Sienge. Sem a conversão, o saldo do insumo fica errado.'+(pode?' Informe quanto 1 unidade do pedido vale na unidade do controle (ou peça à IA) e salve.':' Quem pode editar o pedido precisa informar a conversão.')+'</p>'
+    box.innerHTML='<p class="font-semibold mb-1">⛔ Apropriação pendente — o pedido não pode ser aprovado assim</p>'
+      +'<p class="text-xs mb-3">O item foi pedido numa unidade diferente da do insumo Sienge. Sem conversão o saldo do insumo fica errado.'+(pode?' Para cada item: informe quanto 1 unidade do pedido vale na unidade do controle (só quando for medida exata, ex.: chapa 1,22 × 2,44 = 2,9768 m²) <b>ou</b> marque <b>Itens gerais</b> quando não houver conversão real.':' Quem pode editar o pedido precisa resolver.')+'</p>'
       +falta.map(function(f){
         return '<div class="flex flex-wrap items-center gap-2 mb-2"><span class="flex-1 min-w-[220px]"><b>'+esc2(f.it.descricao)+'</b> <span class="text-red-600">('+esc2(f.it.qty)+' '+esc2(f.it.unidade||"?")+' → '+esc2((f.ins.codigo?f.ins.codigo+" - ":"")+f.ins.descricao)+' em '+esc2(unBase(f.ins))+')</span></span>'
           +(pode?'1 '+esc2(f.it.unidade||"un")+' = <input data-convi="'+f.i+'" class="w-20 border rounded px-1 py-0.5 text-xs text-slate-800" placeholder="fator"> '+esc2(unBase(f.ins))
-            +' <button type="button" data-convia="'+f.i+'" class="text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded">🤖 Sugerir IA</button>':'')
+            +' <button type="button" data-convia="'+f.i+'" class="text-xs bg-indigo-100 hover:bg-indigo-200 text-indigo-800 px-2 py-0.5 rounded">🤖 Sugerir IA</button>'
+            +' <label class="text-xs bg-amber-100 text-amber-900 px-2 py-0.5 rounded cursor-pointer"><input type="checkbox" data-convger="'+f.i+'" class="mr-1 align-middle">📦 Itens gerais</label>':'')
           +'<span data-convexp="'+f.i+'" class="w-full text-xs text-indigo-700"></span></div>';
       }).join("")
-      +(pode?'<button type="button" id="bm-conv-salvar" class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Salvar conversão</button>':'');
+      +(pode?'<button type="button" id="bm-conv-salvar" class="mt-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">Salvar apropriação</button>':'');
     card.parentNode.insertBefore(box,card);
     if(!pode) return;
     var ia={};
+    box.addEventListener("change",function(e){
+      var g=e.target.closest("[data-convger]"); if(!g) return;
+      var inp=box.querySelector('[data-convi="'+g.dataset.convger+'"]'); if(inp){ inp.disabled=g.checked; if(g.checked) inp.value=""; }
+    });
     box.addEventListener("click",async function(e){
       var b=e.target.closest("[data-convia]");
       if(b){
         var i=+b.dataset.convia, it=p.itens[i], ins=insumoDoItem(obra,it); if(!ins) return;
         var r0=b.textContent; b.textContent="🤖 consultando…"; b.disabled=true;
         var r=await perguntarIA(it,ins); b.textContent=r0; b.disabled=false;
-        var exp=box.querySelector('[data-convexp="'+i+'"]');
-        if(!r||r.error||!(+r.fator>0)){ if(exp) exp.textContent="A IA não conseguiu sugerir"+(r&&r.error?" ("+r.error+")":"")+(r&&r.explicacao?": "+r.explicacao:"")+". Informe o fator."; return; }
-        ia[i]=r; var inp=box.querySelector('[data-convi="'+i+'"]'); if(inp) inp.value=String(r.fator).replace(".",",");
-        if(exp) exp.textContent="🤖 "+(r.confianca?"("+r.confianca+") ":"")+(r.explicacao||"");
+        var exp=box.querySelector('[data-convexp="'+i+'"]'), inp=box.querySelector('[data-convi="'+i+'"]'), ger=box.querySelector('[data-convger="'+i+'"]');
+        if(!iaConfiavel(r)){
+          /* sem conversão exata (média/baixa ou nada) → Itens gerais */
+          if(inp){ inp.value=""; inp.disabled=true; } if(ger) ger.checked=true;
+          if(exp) exp.textContent="🤖 Sem conversão exata"+(r&&r.confianca?" (a IA tinha só confiança "+r.confianca+")":"")+" → marcado Itens gerais."+(r&&r.explicacao?" "+r.explicacao:"");
+          return;
+        }
+        ia[i]=r; if(inp){ inp.disabled=false; inp.value=String(r.fator).replace(".",","); } if(ger) ger.checked=false;
+        if(exp) exp.textContent="🤖 ("+r.confianca+") "+(r.explicacao||"");
         return;
       }
       if(e.target.id!=="bm-conv-salvar") return;
       var feitos=[], vazios=[];
       falta.forEach(function(f){
+        var it=p.itens[f.i], ger=box.querySelector('[data-convger="'+f.i+'"]');
+        if(ger&&ger.checked){ paraGerais(it,f.ins); feitos.push(it.descricao+": → Itens gerais (era "+it.insumoAntes+")"); return; }
         var inp=box.querySelector('[data-convi="'+f.i+'"]'); var v=num(inp&&inp.value);
         if(!v){ vazios.push(f.it.descricao); return; }
-        var it=p.itens[f.i];
         if(ia[f.i]&&+ia[f.i].fator===v) aplicarIA(it,f.ins,ia[f.i]);
         else { it.fatorConv=v; it.fatorAuto=false; it.fatorFonte="manual"; it.iaExplic=null; }
         feitos.push(it.descricao+": 1 "+(it.unidade||"un")+" = "+v+" "+unBase(f.ins));
       });
-      if(!feitos.length) return alert("Informe o fator de pelo menos um item.");
-      if(!confirm("Gravar a conversão?\n\n"+feitos.join("\n")+(vazios.length?"\n\nContinua faltando: "+vazios.join(", "):""))) return;
+      if(!feitos.length) return alert("Informe o fator ou marque Itens gerais em pelo menos um item.");
+      if(!confirm("Gravar a apropriação?\n\n"+feitos.join("\n")+(vazios.length?"\n\nContinua faltando: "+vazios.join(", "):""))) return;
       var t=(typeof window._pcCalcTrava==="function")?window._pcCalcTrava(p):null;
       if(t) p.excedeuPlanilha=t.excede.length>0;
       p.historico=p.historico||[];
-      p.historico.push({acao:"Conversão de unidade informada",por:quem(),em:Date.now(),comentario:feitos.join(" · ")});
-      save(); try{ showToast("Conversão gravada","green"); }catch(e){}
+      p.historico.push({acao:"Apropriação de insumo corrigida",por:quem(),em:Date.now(),comentario:feitos.join(" · ")});
+      save(); try{ showToast("Apropriação gravada","green"); }catch(e){}
       go("pedidoDet",{id:p.id});
     });
   };
