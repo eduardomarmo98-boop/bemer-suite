@@ -1656,6 +1656,7 @@ function renderForm(idEd){
           <input id="f-art" type="checkbox" class="w-4 h-4 text-indigo-600" ${sol?.artNecessaria?"checked":""}/>
           <span class="font-medium">ART necessária para esta contratação</span>
         </label>
+        ${window.bmSegurosForm?window.bmSegurosForm(sol):""}
       </div>
 
     </section>
@@ -2638,6 +2639,7 @@ function salvarForm(novoStatus){
     if(Math.abs(totFat-totalCalc)>0.01)return alert(`A soma do Faturamento (${fmtBRL(totFat)}) deve ser igual ao valor do contrato (${fmtBRL(totalCalc)}).`);
   }
 
+  if(novoStatus==="pendente"&&window.bmSegurosErro){ const _se=window.bmSegurosErro(); if(_se)return alert(_se); }
   const f=getForn(fornId);
   const fSnap=f?{nome:f.razaoSocial,cnpj:f.cnpj,contato:f.contato,email:f.email||"",telefone:f.telefone}:(sol?.fornecedor||null);
   const obraSnap=getObra(obraId);
@@ -2651,6 +2653,8 @@ function salvarForm(novoStatus){
     propMaoObra:(mat&&mo)?(parseFloat(document.getElementById("f-prop-mo")?.value)||0):0,
     objeto:document.getElementById("f-objeto")?.value.trim()||"",
     artNecessaria:document.getElementById("f-art")?.checked||false,
+    seguros:window.bmLerSeguros&&document.getElementById("bm-seguros")?window.bmLerSeguros():(sol?.seguros||[]),
+    semSeguro:window.bmSemSeguro&&document.getElementById("bm-seguros")?window.bmSemSeguro():!!sol?.semSeguro,
     faturaCliente:(window._fatCli||[]).filter(f=>f.empresa||f.valor),
     faturaConstrutora:(window._fatConstr||[]).filter(f=>f.empresa||f.valor),
     obraId,obra:obraSnap?.nome||"",
@@ -3746,6 +3750,7 @@ function gerarFolhaRostoHTML(s,obra){
       <td style="text-align:right;font-size:13px">${fmtBRL(s.valor)}</td>
       <td></td>
     </tr>
+    ${window.bmSegurosFolha?window.bmSegurosFolha(s):""}
   </table>
 
   ${s.justificativaEscolha?`<p style="margin-top:12px"><b>Justificativa:</b> ${esc(s.justificativaEscolha)}</p>`:""}
@@ -4417,6 +4422,8 @@ ${(function(){let r="",i=0;while(i<docsObrig.length){r+="<tr>";for(let k=0;k<3;k
 <p>13.12. - A Contratada responderá incondicionalmente por todo e qualquer dano ou prejuízo, material ou pessoal, causados à Contratante ou a terceiros, desde que decorrentes deste contrato ou dos serviços executados, ou provocados por operários de sua equipe de obra, e obriga-se a repará-los exclusivamente.</p>
 <p>13.13. - Deverá a Contratada sempre emitir e recolher Anotação de Responsabilidade Técnica (ART) dos serviços inerentes ao contrato, e doravante serem encaminhados à Contratante.</p>
 <p>13.14. - Zelar e manter a guarda de seus equipamentos, ferramentas e materiais utilizados para a execução dos serviços. Fica entendido e acordado que é de inteira responsabilidade da Contratada todo e qualquer dano, perda, furto ou roubo envolvendo seus equipamentos e ferramentas, quer seja dentro do local da obra, ou fora do local da obra.</p>
+
+${window.bmSegurosContrato?window.bmSegurosContrato(s):""}
 
 <h2>14. Responsabilidades da Contratante:</h2>
 <p>14.01 - Efetuar as liberações de parcelas de acordo, com os valores de cada medição de serviços executados e aprovados pela contratante.</p>
@@ -16129,7 +16136,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.03.4';
+var APP_VERSION = '2026.12.04.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -16240,7 +16247,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       condicao_pagamento:o.condicaoPagamento||'',prazo_execucao:o.prazoExecucao||'',
       data_inicio:dOrN(o.dataInicio),data_termino:dOrN(o.dataTermino),
       sinal:{tem:!!o.temSinal,perc:+o.percSinal||0,valor:+o.valorSinal||0,data:o.dataSinal||null},
-      art_necessaria:!!o.artNecessaria,servico_extra:!!o.servicoExtra,cobrado_cliente:!!o.cobradoCliente,
+      art_necessaria:!!o.artNecessaria,servico_extra:!!o.servicoExtra,cobrado_cliente:!!o.cobradoCliente,seguros:o.seguros||[],sem_seguro:!!o.semSeguro,
       eh_aditivo:!!o.ehAditivo,sae_id:uuidOrNull(o.saeId),sae_item_idx:(o.saeItemIdx==null?null:+o.saeItemIdx),
       numero_sae:o.numeroSAE||'',itens_sae:o.itensSAE||[],
       anexos:stripB64(o.anexos||[]),aprovacao:stripB64(o.aprovacao||null),
@@ -16255,7 +16262,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       condicaoPagamento:r.condicao_pagamento||'',prazoExecucao:r.prazo_execucao||'',
       dataInicio:r.data_inicio||'',dataTermino:r.data_termino||'',
       temSinal:!!(r.sinal||{}).tem,percSinal:+(r.sinal||{}).perc||0,valorSinal:+(r.sinal||{}).valor||0,dataSinal:(r.sinal||{}).data||'',
-      artNecessaria:!!r.art_necessaria,servicoExtra:!!r.servico_extra,cobradoCliente:!!r.cobrado_cliente,
+      artNecessaria:!!r.art_necessaria,servicoExtra:!!r.servico_extra,cobradoCliente:!!r.cobrado_cliente,seguros:r.seguros||[],semSeguro:!!r.sem_seguro,
       ehAditivo:!!r.eh_aditivo,saeId:r.sae_id||'',saeItemIdx:r.sae_item_idx,numeroSAE:r.numero_sae||'',
       itensSAE:r.itens_sae||[],anexos:r.anexos||[],aprovacao:r.aprovacao||null,
       respostaPendencia:r.resposta_pendencia||null,formalizacao:r.formalizacao||null,
@@ -16328,7 +16335,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       condicao_pagamento:o.condicaoPagamento||'',prazo_entrega:o.prazoEntrega||'',
       sinal:{tem:!!o.temSinal,perc:+o.percSinal||0,valor:+o.valorSinal||0,env:o.enviadoFornecedor||null},
       eh_aditivo:!!o.ehAditivo,sae_id:uuidOrNull(o.saeId),sae_item_idx:(o.saeItemIdx==null?null:+o.saeItemIdx),
-      numero_sae:o.numeroSAE||'',excedeu_planilha:!!o.excedeuPlanilha,
+      numero_sae:o.numeroSAE||'',excedeu_planilha:!!o.excedeuPlanilha,comprador:o.comprador||null,
       pc_original_id:uuidOrNull(o.pcOriginalId),sub_pedidos:o.subPedidos||[],
       aprovacao_coord:o.aprovacaoCoord||null,aprovacao_dir:o.aprovacaoDir||null,
       historico:stripB64(o.historico||[]),criado_por:uuidOrNull(o.criadoPor),criado_em:msIso(o.criadoEm)}),
@@ -16339,7 +16346,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       condicaoPagamento:r.condicao_pagamento||'',prazoEntrega:r.prazo_entrega||'',
       temSinal:!!(r.sinal||{}).tem,percSinal:+(r.sinal||{}).perc||0,valorSinal:+(r.sinal||{}).valor||0,enviadoFornecedor:(r.sinal||{}).env||null,
       ehAditivo:!!r.eh_aditivo,saeId:r.sae_id||'',saeItemIdx:r.sae_item_idx,numeroSAE:r.numero_sae||'',
-      excedeuPlanilha:!!r.excedeu_planilha,pcOriginalId:r.pc_original_id||null,pcOriginalNumero:'',
+      excedeuPlanilha:!!r.excedeu_planilha,comprador:r.comprador||null,pcOriginalId:r.pc_original_id||null,pcOriginalNumero:'',
       subPedidos:r.sub_pedidos||[],aprovacaoCoord:r.aprovacao_coord||null,aprovacaoDir:r.aprovacao_dir||null,
       historico:r.historico||[],criadoPor:r.criado_por||'',criadoEm:isoMs(r.criado_em)})
   };
@@ -21035,10 +21042,17 @@ function bmAssuntoComObra(p){
     var html=_rc.apply(this,arguments);
     if(typeof permVer==="function"&&!permVer("config")) return html;
     var R=normaliza(S.config&&S.config.regrasConstrutora);
-    return html+'<div class="bg-white rounded-xl shadow p-5 mt-5" id="cfg-regras-con"><h3 class="font-semibold text-indigo-700 mb-3">💳 Regras padrão — faturamento à construtora</h3>'+
-      formRegras("rc-",R,{obra:null,cliente:false})+
+    var corpo='<div id="cfg-regras-con" style="padding-top:10px">'+formRegras("rc-",R,{obra:null,cliente:false})+
       '<button id="rc-salvar" class="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">Salvar regras padrão</button>'+
       '<p class="text-xs text-slate-400 mt-2">As regras do faturamento direto ficam em cada obra: Obras › Editar › 💳 Faturamento e NF.</p></div>';
+    /* 04/12/2026 (dono: "suba as Regras padrão para as abas de cima, mantendo o padrão"):
+       vira uma seção recolhível igual às outras, logo depois de Alçadas */
+    if(typeof window.bmCfgSecao==="function"){
+      var s=window.bmCfgSecao("regrascon","Regras padrão — faturamento à construtora",corpo,"Valem para todo faturamento à construtora");
+      var i=html.indexOf('<p style="font-size:13px;color:#64748b;margin:14px 2px">A IA');
+      return i>=0?html.slice(0,i)+s+html.slice(i):html+s;
+    }
+    return html+'<div class="bg-white rounded-xl shadow p-5 mt-5"><h3 class="font-semibold text-indigo-700 mb-3">💳 Regras padrão — faturamento à construtora</h3>'+corpo+'</div>';
   };
   window.bindConfig=function(){
     if(_bc) _bc.apply(this,arguments);
@@ -22109,6 +22123,261 @@ window.finCarregarAcoes = async function(cli){
     var i=html.indexOf(mk);
     if(atalho) html=i>=0?html.slice(0,i)+atalho+html.slice(i):atalho+html;
     return html+bloco;
+  };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   custos-dez.js — 04/12/2026 (pedidos do dono)
+   1) Seguros na solicitação de contrato, na folha de rosto e no contrato
+      ("agora existem 4 possibilidades de seguro, o que for escolhido fica na
+      folha, o que não for, sai; o comprador informa na nova solicitação")
+   2) Comprador do pedido de compra, escolhido por Suprimentos
+      ("para a Engenharia ter ciência")
+   3) ⚙ Configurações › Documentos base: modelos com revisão
+      ("tive uma mudança no contrato e preciso subir a revisão")
+   ===================================================================== */
+(function(){
+  "use strict";
+  function esq(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function quem(){ try{ return (usuarioLogado()&&usuarioLogado().nome)||"—"; }catch(e){ return "—"; } }
+  function el(id){ return document.getElementById(id); }
+
+  /* ------------------------------------------------------------------
+     1) SEGUROS — textos do novo modelo (Contrato - novo modelo.xlsx)
+     ------------------------------------------------------------------ */
+  /* texto = pre + is + pos; com valor informado, a Importância Segurada vira "de R$ X" */
+  var SEG=[
+    {id:"rc_prof",titulo:"Seguro de Responsabilidade Civil Profissional",
+     pre:"Cobre danos causados a terceiros decorrentes de falhas técnicas cometidas na execução dos serviços, com valor de Importância Segurada ",is:"de 30% do valor do contrato",pos:"."},
+    {id:"adiant",titulo:"Seguro Garantia de Adiantamento de Pagamento",
+     pre:"Garante que o valor pago como sinal em um contrato será empregado exclusivamente na execução do mesmo, com valor de Importância Segurada ",is:"igual ao valor adiantado (limitado a 30% do valor do contrato)",pos:" e vigência igual à do contrato."},
+    {id:"execucao",titulo:"Seguro Garantia de Execução do Contrato",
+     pre:"Garante o cumprimento do estabelecido nas cláusulas contratuais até o seu final, com Importância Segurada ",is:"de até 30% do valor do contrato",pos:" e vigência no mesmo prazo do contrato (sempre que o contrato for prorrogado esta garantia deve ser endossada, visando abranger o período completo do contrato)."},
+    {id:"manut",titulo:"Seguro de Manutenção Corretiva",
+     pre:"Garante que o contratado prestará assistência em eventual necessidade de manutenção relacionada aos serviços por ele prestados, com Importância Segurada ",is:"de até 30% do valor do contrato",pos:" e vigência de 12 meses (esta contratação está condicionada à efetivação da contratação do Seguro Garantia de Execução do Contrato)."}
+  ];
+  SEG.forEach(function(g){ g.texto=g.pre+g.is+g.pos; });
+  window.BM_SEGUROS=SEG;
+  function segDe(s){ return (s&&Array.isArray(s.seguros))?s.seguros.filter(function(x){ return x&&SEG.some(function(g){ return g.id===x.id; }); }):[]; }
+  function fmtV(v){ try{ return fmtBRL(+v||0); }catch(e){ return "R$ "+(+v||0).toFixed(2); } }
+  function textoSeg(g,valor){ return valor?g.pre+"de "+fmtV(valor)+g.pos:g.texto; }
+
+  /* bloco do formulário da solicitação (vai logo abaixo da ART) */
+  window.bmSegurosForm=function(sol){
+    var marc={}; segDe(sol).forEach(function(x){ marc[x.id]=x; });
+    var nenhum=!!(sol&&sol.semSeguro);
+    return '<div id="bm-seguros" class="mt-4">'+
+      '<label class="block text-sm font-semibold mb-1">Seguros exigidos nesta contratação *</label>'+
+      '<p class="text-xs text-slate-500 mb-2">Marque os que valem para esta demanda. Só os marcados saem na folha de rosto e no contrato.</p>'+
+      SEG.map(function(g){
+        var x=marc[g.id];
+        return '<div class="border rounded-lg px-3 py-2 mb-2 bg-white">'+
+          '<label class="flex items-start gap-2 cursor-pointer text-sm"><input type="checkbox" data-seg="'+g.id+'" class="w-4 h-4 mt-0.5" '+(x?"checked":"")+'/>'+
+          '<span><b>'+esq(g.titulo)+'</b><span class="block text-xs text-slate-500">'+esq(g.texto)+'</span></span></label>'+
+          '<div class="mt-1 pl-6 '+(x?"":"hidden")+'" data-segval-wrap="'+g.id+'"><label class="text-xs text-slate-500">Importância segurada (opcional — em branco vale o texto acima)</label>'+
+          '<input data-segval="'+g.id+'" class="block w-48 border rounded px-2 py-1 text-sm mt-1" placeholder="R$ 0,00" value="'+(x&&x.valor?esq(fmtV(x.valor)):"")+'"/></div>'+
+        '</div>';
+      }).join("")+
+      '<label class="flex items-center gap-2 cursor-pointer text-sm mt-1"><input type="checkbox" id="seg-nenhum" class="w-4 h-4" '+(nenhum?"checked":"")+'/> <span>Esta contratação <b>não exige seguro</b></span></label>'+
+    '</div>';
+  };
+  window.bmLerSeguros=function(){
+    var out=[];
+    Array.prototype.forEach.call(document.querySelectorAll("#bm-seguros [data-seg]"),function(c){
+      if(!c.checked) return;
+      var v=document.querySelector('#bm-seguros [data-segval="'+c.getAttribute("data-seg")+'"]');
+      var n=v&&v.value?(typeof parseBRL==="function"?parseBRL(v.value):parseFloat(String(v.value).replace(/\./g,"").replace(",",".")))||0:0;
+      out.push({id:c.getAttribute("data-seg"),valor:n>0?n:null});
+    });
+    return out;
+  };
+  window.bmSemSeguro=function(){ var n=el("seg-nenhum"); return !!(n&&n.checked); };
+  window.bmSegurosErro=function(){
+    if(!el("bm-seguros")) return "";
+    var l=window.bmLerSeguros();
+    if(!l.length&&!window.bmSemSeguro()) return "Informe os seguros desta contratação (ou marque que ela não exige seguro).";
+    if(l.some(function(x){ return x.id==="manut"; })&&!l.some(function(x){ return x.id==="execucao"; }))
+      return "O Seguro de Manutenção Corretiva depende do Seguro Garantia de Execução do Contrato — marque os dois.";
+    return "";
+  };
+  /* comportamento: manutenção puxa execução; "não exige" desmarca os outros */
+  document.addEventListener("change",function(e){
+    var t=e.target; if(!t||!t.closest||!t.closest("#bm-seguros")) return;
+    if(t.hasAttribute("data-seg")){
+      var id=t.getAttribute("data-seg"), w=document.querySelector('#bm-seguros [data-segval-wrap="'+id+'"]');
+      if(w) w.classList.toggle("hidden",!t.checked);
+      if(t.checked){ var n=el("seg-nenhum"); if(n) n.checked=false; }
+      if(id==="manut"&&t.checked){ var ex=document.querySelector('#bm-seguros [data-seg="execucao"]'); if(ex&&!ex.checked){ ex.checked=true; var we=document.querySelector('#bm-seguros [data-segval-wrap="execucao"]'); if(we) we.classList.remove("hidden"); } }
+      if(id==="execucao"&&!t.checked){ var mt=document.querySelector('#bm-seguros [data-seg="manut"]'); if(mt&&mt.checked){ mt.checked=false; var wm=document.querySelector('#bm-seguros [data-segval-wrap="manut"]'); if(wm) wm.classList.add("hidden"); } }
+    }
+    if(t.id==="seg-nenhum"&&t.checked){
+      Array.prototype.forEach.call(document.querySelectorAll("#bm-seguros [data-seg]"),function(c){ c.checked=false; });
+      Array.prototype.forEach.call(document.querySelectorAll("#bm-seguros [data-segval-wrap]"),function(w){ w.classList.add("hidden"); });
+    }
+  });
+  document.addEventListener("input",function(e){
+    var t=e.target; if(t&&t.hasAttribute&&t.hasAttribute("data-segval")&&typeof maskBRLOnInput==="function"&&!t._bmMask){ t._bmMask=1; maskBRLOnInput(t); }
+  });
+
+  /* linhas da folha de rosto (tabela de 6 colunas) — só os marcados */
+  window.bmSegurosFolha=function(s){
+    var l=segDe(s);
+    if(!l.length) return (s&&s.semSeguro)?'<tr><td colspan="6" class="hdr">SEGUROS</td></tr><tr><td colspan="6">Esta contratação não exige seguro.</td></tr>':"";
+    return '<tr><td colspan="6" class="hdr">SEGUROS</td></tr>'+l.map(function(x){
+      var g=SEG.filter(function(k){ return k.id===x.id; })[0];
+      return '<tr><td class="lbl" style="text-align:center">☒</td><td colspan="5"><b>'+esq(g.titulo)+':</b> '+esq(textoSeg(g,x.valor))+'</td></tr>';
+    }).join("");
+  };
+  /* cláusula do contrato — só os marcados; sem seguro, a cláusula não aparece */
+  window.bmSegurosContrato=function(s){
+    var l=segDe(s); if(!l.length) return "";
+    return '<p>13.15. - Seguros: a Contratada deverá contratar e apresentar à Contratante, antes do início dos serviços, as apólices abaixo:</p><ul>'+
+      l.map(function(x){
+        var g=SEG.filter(function(k){ return k.id===x.id; })[0];
+        return '<li><b>'+esq(g.titulo)+':</b> '+esq(textoSeg(g,x.valor))+'</li>';
+      }).join("")+'</ul>';
+  };
+
+  /* ------------------------------------------------------------------
+     2) COMPRADOR DO PEDIDO DE COMPRA
+     ------------------------------------------------------------------ */
+  var PERFIS_COMPRA=["suprimentosB","suprimentosA","comprador"];
+  function compradores(){
+    try{ return (S.usuarios||[]).filter(function(u){ return u&&u.ativo!==false&&PERFIS_COMPRA.indexOf(u.perfil)>=0; })
+      .sort(function(a,b){ return String(a.nome||"").localeCompare(String(b.nome||""),"pt-BR"); }); }catch(e){ return []; }
+  }
+  function podeDesignar(){ try{ return typeof podeCotarPC==="function"&&podeCotarPC(); }catch(e){ return false; } }
+  function cardComprador(p){
+    var c=p.comprador||null, abre=["solicitada","em_cotacao"].indexOf(p.status)>=0;
+    var corpo;
+    if(podeDesignar()&&abre){
+      var ops=compradores();
+      corpo='<div class="flex flex-wrap items-center gap-2"><select id="pc-comprador" data-pc="'+esq(p.id)+'" class="border rounded-lg px-3 py-2 text-sm min-w-[240px]">'+
+        '<option value="">— escolher comprador —</option>'+
+        ops.map(function(u){ return '<option value="'+esq(u.id)+'" '+(c&&c.id===u.id?"selected":"")+'>'+esq(u.nome)+'</option>'; }).join("")+
+        '</select>'+(c?'<span class="text-xs text-slate-500">definido por '+esq(c.por||"—")+'</span>':'<span class="text-xs text-amber-700">⚠ ainda sem comprador</span>')+'</div>'+
+        (ops.length?"":'<p class="text-xs text-amber-700 mt-1">Nenhum usuário com perfil de Suprimentos cadastrado.</p>');
+    } else {
+      corpo=c?'<p class="text-sm"><b>'+esq(c.nome)+'</b> <span class="text-xs text-slate-500">· definido por '+esq(c.por||"—")+'</span></p>'
+             :'<p class="text-sm text-slate-500">Suprimentos ainda não definiu o comprador.</p>';
+    }
+    return '<div class="bg-white rounded-xl border p-4 mb-5" id="bm-pc-comprador"><h3 class="font-semibold text-indigo-700 mb-2">🛒 Comprador responsável</h3>'+corpo+'</div>';
+  }
+  var _rpd=window.renderPedidoDet;
+  if(typeof _rpd==="function"){
+    window.renderPedidoDet=function(id){
+      var h=_rpd.apply(this,arguments);
+      try{
+        var p=(typeof getPC==="function")?getPC(id):null; if(!p) return h;
+        var i=h.indexOf("📋 Solicitação</h3>"); if(i<0) return h;
+        var j=h.lastIndexOf('<div class="bg-white',i); if(j<0) return h;
+        return h.slice(0,j)+cardComprador(p)+h.slice(j);
+      }catch(e){ return h; }
+    };
+  }
+  var _bpd=window.bindPedidoDet;
+  window.bindPedidoDet=function(){
+    if(typeof _bpd==="function") _bpd.apply(this,arguments);
+    var s=el("pc-comprador"); if(!s) return;
+    s.onchange=function(){
+      var p=getPC(s.getAttribute("data-pc")); if(!p) return;
+      var u=(S.usuarios||[]).filter(function(x){ return x.id===s.value; })[0];
+      p.comprador=u?{id:u.id,nome:u.nome,por:quem(),em:new Date().toISOString()}:null;
+      p.historico=p.historico||[];
+      p.historico.push({acao:u?("Comprador definido: "+u.nome):"Comprador retirado",por:quem(),em:Date.now()});
+      save(); showToast(u?("🛒 Comprador: "+u.nome):"Comprador retirado","green"); render();
+    };
+  };
+
+  /* ------------------------------------------------------------------
+     3) ⚙ CONFIGURAÇÕES › DOCUMENTOS BASE (com revisão)
+     ------------------------------------------------------------------ */
+  var TIPOS=[
+    {id:"contrato",nome:"Contrato de execução de serviços"},
+    {id:"solicitacao",nome:"Solicitação de contrato (folha de rosto)"},
+    {id:"aut_fat",nome:"Autorização de faturamento"},
+    {id:"pedido",nome:"Pedido de compra"},
+    {id:"outros",nome:"Outros documentos"}
+  ];
+  function docsBase(){ S.config=S.config||{}; var d=S.config.documentosBase; if(!d||typeof d!=="object") d=S.config.documentosBase={}; return d; }
+  function dataBR(iso){ try{ return new Date(iso).toLocaleDateString("pt-BR"); }catch(e){ return ""; } }
+  function secDocs(){
+    var D=docsBase();
+    var corpo='<p style="font-size:12px;color:#64748b;margin:6px 0 12px">Guarde aqui a versão oficial de cada documento. A revisão mais nova fica como <b>vigente</b>; as antigas continuam disponíveis. '+
+      'Mudou o texto do contrato? Suba a revisão aqui e avise a TI para o contrato gerado pelo sistema acompanhar.</p>'+
+      TIPOS.map(function(t){
+        var L=(D[t.id]||[]).slice().sort(function(a,b){ return String(b.em).localeCompare(String(a.em)); });
+        return '<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px 12px;margin-bottom:10px">'+
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px;color:#1a2d5e">'+esq(t.nome)+'</b>'+
+          '<button type="button" data-docbase-novo="'+t.id+'" style="background:#fff;color:#1a2d5e;border:1px solid #cbd5e1;border-radius:8px;padding:5px 12px;font-weight:600;font-size:12px;cursor:pointer">⬆ Subir revisão</button></div>'+
+          (L.length?'<ul style="list-style:none;padding:0;margin:8px 0 0">'+L.map(function(r,i){
+            return '<li style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;padding:4px 0;border-top:'+(i?'1px dashed #e2e8f0':'0')+'">'+
+              (i===0?'<span style="background:#dcfce7;color:#166534;border-radius:6px;padding:1px 6px;font-weight:700">vigente</span>':'<span style="color:#94a3b8">anterior</span>')+
+              '<b>'+esq(r.rev||"")+'</b><a href="#" data-docbase-baixar="'+esq(t.id)+'|'+esq(r.uid)+'" style="color:#00296B;text-decoration:underline">'+esq(r.name||"arquivo")+'</a>'+
+              '<span style="color:#64748b">'+esq(dataBR(r.em))+' · '+esq(r.por||"")+'</span>'+(r.obs?'<span style="color:#64748b">— '+esq(r.obs)+'</span>':"")+'</li>';
+          }).join("")+'</ul>':'<p style="font-size:12px;color:#94a3b8;margin:6px 0 0">Nenhum arquivo ainda.</p>')+
+        '</div>';
+      }).join("");
+    return corpo;
+  }
+  function secHtml(id,titulo,corpo,sub){
+    var aberta=""; try{ aberta=localStorage.getItem("bemer_cfg_aberta")||""; }catch(e){}
+    return '<details class="bm-sec" data-sec="'+id+'"'+(aberta===id?' open':'')+' style="background:#fff;border:1px solid #e2e8f0;border-radius:12px;margin-bottom:10px;overflow:hidden">'+
+      '<summary style="cursor:pointer;padding:14px 16px;font-weight:700;color:#1a2d5e;font-size:14px;list-style:none;display:flex;justify-content:space-between;align-items:center;gap:10px">'+
+      '<span>'+esq(titulo)+(sub?'<span style="display:block;font-weight:400;font-size:12px;color:#94a3b8;margin-top:2px">'+esq(sub)+'</span>':'')+'</span>'+
+      '<span class="bm-sec-sinal" style="color:#94a3b8;font-weight:400;font-size:18px;line-height:1">+</span></summary>'+
+      '<div style="padding:4px 16px 18px;border-top:1px solid #e2e8f0">'+corpo+'</div></details>';
+  }
+  window.bmCfgSecao=secHtml;   /* usado também pelas Regras padrão (custos-regras.js) */
+  var MARCA_IA='<p style="font-size:13px;color:#64748b;margin:14px 2px">A IA';
+  var _rc=window.renderConfig, _bc=window.bindConfig;
+  window.renderConfig=function(){
+    var html=_rc.apply(this,arguments);
+    if(typeof permVer==="function"&&!permVer("config")) return html;
+    var s=secHtml("docbase","Documentos base",secDocs(),"Modelos oficiais com revisão: contrato, autorização de faturamento…");
+    var i=html.indexOf(MARCA_IA);
+    return i>=0?html.slice(0,i)+s+html.slice(i):html+s;
+  };
+  function modalRev(tipo){
+    var t=TIPOS.filter(function(x){ return x.id===tipo; })[0]; if(!t) return;
+    var n=(docsBase()[tipo]||[]).length+1;
+    var ov=document.createElement("div");
+    ov.className="fixed inset-0 z-50 flex items-center justify-center p-4"; ov.style.background="rgba(15,23,42,.55)";
+    ov.innerHTML='<div class="bg-white rounded-xl shadow-xl w-full max-w-md p-5"><h3 class="font-bold text-indigo-700 mb-3">⬆ Nova revisão — '+esq(t.nome)+'</h3>'+
+      '<label class="text-xs font-semibold uppercase text-slate-600">Revisão</label><input id="db-rev" class="w-full border rounded-lg px-3 py-2 mt-1 mb-3 text-sm" value="Rev. '+String(n-1).padStart(2,"0")+'"/>'+
+      '<label class="text-xs font-semibold uppercase text-slate-600">Arquivo (PDF, Word ou Excel — até 15 MB)</label><input id="db-arq" type="file" accept=".pdf,.doc,.docx,.xls,.xlsx" class="block mt-2 mb-3 text-xs"/>'+
+      '<label class="text-xs font-semibold uppercase text-slate-600">O que mudou (opcional)</label><input id="db-obs" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm" placeholder="ex.: cláusula de seguros"/>'+
+      '<div class="flex justify-end gap-2 mt-4"><button data-x class="text-sm px-4 py-2 rounded-lg border">Cancelar</button><button data-ok class="text-sm px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-semibold">Subir</button></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector("[data-x]").onclick=function(){ ov.remove(); };
+    ov.querySelector("[data-ok]").onclick=async function(){
+      var bt=this, arq=ov.querySelector("#db-arq").files[0], rev=ov.querySelector("#db-rev").value.trim(), obs=ov.querySelector("#db-obs").value.trim();
+      if(!arq) return alert("Escolha o arquivo.");
+      if(arq.size>15*1024*1024) return alert("O arquivo passa de 15 MB.");
+      var sbx=window._bemerSb||(typeof sb!=="undefined"?sb:null); if(!sbx) return alert("Sem conexão com o banco.");
+      bt.disabled=true; bt.textContent="Subindo…";
+      var nome=String(arq.name||"arquivo").normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/[^A-Za-z0-9._-]+/g,"_").slice(-80);
+      var caminho="modelos/"+tipo+"/"+Date.now()+"-"+nome;
+      var up=await sbx.storage.from("financeiro-anexos").upload(caminho,arq,{contentType:arq.type||"application/octet-stream",upsert:false});
+      if(up.error){ bt.disabled=false; bt.textContent="Subir"; return alert("Não consegui guardar o arquivo: "+up.error.message); }
+      var D=docsBase(); D[tipo]=D[tipo]||[];
+      D[tipo].push({rev:rev||("Rev. "+n),uid:caminho,name:arq.name,type:arq.type,size:arq.size,obs:obs,por:quem(),em:new Date().toISOString()});
+      save(); ov.remove(); showToast("✅ Revisão guardada","green"); render();
+    };
+  }
+  async function baixar(tipo,uid){
+    var r=(docsBase()[tipo]||[]).filter(function(x){ return x.uid===uid; })[0]; if(!r) return;
+    var sbx=window._bemerSb||(typeof sb!=="undefined"?sb:null); if(!sbx) return alert("Sem conexão com o banco.");
+    var dl=await sbx.storage.from("financeiro-anexos").download(uid);
+    if(dl.error||!dl.data) return alert("Não consegui baixar o arquivo.");
+    var a=document.createElement("a"); a.href=URL.createObjectURL(dl.data); a.download=r.name||"documento"; document.body.appendChild(a); a.click(); a.remove();
+  }
+  window.bindConfig=function(){
+    if(_bc) _bc.apply(this,arguments);
+    Array.prototype.forEach.call(document.querySelectorAll("[data-docbase-novo]"),function(b){ b.onclick=function(){ modalRev(b.getAttribute("data-docbase-novo")); }; });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-docbase-baixar]"),function(a){ a.onclick=function(ev){ ev.preventDefault(); var p=a.getAttribute("data-docbase-baixar").split("|"); baixar(p[0],p.slice(1).join("|")); }; });
   };
 })();
 
