@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.04.217">
+<meta name="app-version" content="2026.12.04.218">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -3167,6 +3167,12 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.04.218', d:'04/12/2026', t:'FOPAG: completo sai das pendências, bloqueio por atraso e planilha Excel',
+   txt:'Na FOPAG Mensal, fornecedor com a documentação completa na competência sai da lista de pendências (continua no filtro "Documentação completa" e no Status FOPAG) e volta sozinho se algo ficar pendente. Quem tem documento obrigatório em atraso e não enviado numa competência anterior da mesma obra não consegue enviar a mais recente: o sistema mostra a obra, a competência e o que falta, com atalho para o envio — basta enviar o atrasado para liberar. Novo botão "Excel (planilha)": uma aba por obra, um fornecedor por linha e os meses nas colunas, com OK, P, D e -.',
+   perfis:['dp','diretoria','ti','visualizador','visualizador_total']},
+  {v:'2026.12.04.218', d:'04/12/2026', t:'FOPAG: envie primeiro o que está em atraso',
+   txt:'Se faltar documento obrigatório de uma competência anterior com o prazo vencido, a competência mais recente da mesma obra fica bloqueada para envio. O sistema mostra a obra, a competência e os documentos que faltam, com um atalho para enviar. Enviou o atrasado, a competência seguinte é liberada na hora, mesmo com o arquivo ainda em análise.',
+   perfis:['empresa']},
   {v:'2026.12.04.217', d:'04/12/2026', t:'Indicadores SESMT: mensal lançado na semana conta',
    txt:'Na semana que vira o mês (ex.: 30/11 a 06/12), APR, LV de extintores e LV de bebedouro lançados nos primeiros dias do mês novo apareciam como pendentes. Agora contam na semana em que foram lançados.',
    perfis:['sesmt','coord_sesmt','diretoria','ti']},
@@ -4360,7 +4366,7 @@ async function whatsResponder(){
    CLT ativo na obra -> 17 itens da empresa; PJ/Contrato -> NF + comprovante por colaborador.
    IA confere tipo, competência e CNO da obra (sem CNO, CNPJ).
    ============================================================================ */
-let _fopag = {comp:'', obraId:'', empId:'', q:'', view:'lista', eid:null, oid:null};
+let _fopag = {comp:'', obraId:'', empId:'', q:'', view:'lista', eid:null, oid:null, sit:'pend'};
 /* FOPAG é do DP/diretoria/TI (+ fornecedor vê o próprio). SESMT/coord.SESMT/TST não acessam. */
 /* ============================================================================
    ESCOPO DO LOGIN DO FORNECEDOR  (17/09/2026, pedido do Eduardo)
@@ -4561,8 +4567,14 @@ async function renderFopag(){
       <select onchange="_fopag.obraId=this.value;_fopag.empId='';renderFopag()" style="max-width:210px" title="Filtrar por obra"><option value="">Todas as obras</option>${obras.map(o=>`<option value="${o.id}" ${_fopag.obraId==o.id?'selected':''}>${escapeHtml(o.nome)}</option>`).join('')}</select>
       <select id="fopag_femp" onchange="_fopag.empId=this.value;fopagFiltrar()" style="max-width:230px" title="Filtrar por empresa"><option value="">Todas as empresas</option>${empresas.map(e=>`<option value="${e.id}" ${_fopag.empId==e.id?'selected':''}>${escapeHtml(e.razao)}</option>`).join('')}</select>
       <input id="fopag_busca" type="search" placeholder="🔍 Empresa, CNPJ ou obra…" value="${escapeHtml(_fopag.q||'')}" oninput="_fopag.q=this.value;fopagFiltrar()" style="max-width:230px">
+      <select id="fopag_fsit" onchange="_fopag.sit=this.value;fopagFiltrar()" style="max-width:220px" title="Documentação completa sai da lista de pendências — continua neste filtro e no Status FOPAG">
+        <option value="pend" ${(_fopag.sit||'pend')==='pend'?'selected':''}>Pendências</option>
+        <option value="completa" ${_fopag.sit==='completa'?'selected':''}>Documentação completa</option>
+        <option value="todas" ${_fopag.sit==='todas'?'selected':''}>Todas</option>
+      </select>
       <button class="btn btn-secondary btn-sm" onclick="renderFopag()">🔄 Atualizar</button>
       ${session.tipo!=='empresa'?`<button class="btn btn-secondary btn-sm" title="PDF com o status de cada fornecedor por obra nesta competência" onclick="fopagPdfStatus()">📄 PDF status</button>`:''}
+      ${session.tipo!=='empresa'?`<button class="btn btn-secondary btn-sm" title="Planilha do ano (${_fopag.comp.slice(0,4)}): uma aba por obra, um fornecedor por linha, meses nas colunas — OK, P, D e -. Sai completa, com completos e dispensados, independente do filtro da tela (só a obra selecionada vale)." onclick="fopagExcelPlanilha(_fopag.comp)">⬇️ Excel (planilha)</button>`:''}
       ${pode('notificar')?`<button class="btn btn-secondary btn-sm" title="E-mail para todas as empresas com pendência${_fopag.obraId?' desta obra':''}. O filtro de empresa e a busca NÃO limitam a cobrança em lote — ela segue a obra." onclick="fopagNotificar(null,'email')">✉️ Cobrar todas (e-mail)</button>`:''}
     </div>
     <div id="fopag_cards"></div>`;
@@ -4586,8 +4598,23 @@ function fopagFiltrar(){
         || String(ob.obra.nome||'').toLowerCase().indexOf(q)>=0
         || (soDigitos.length>=3 && cnpj.indexOf(soDigitos)>=0);
   }
+  /* v.218 (04/12, pedido do dono) — DOCUMENTAÇÃO COMPLETA SAI DA LISTA DE
+     PENDÊNCIAS. A regra é por fornecedor × obra × competência (a lista já é
+     de UMA competência): outubro completo some em outubro; novembro pendente
+     continua em novembro. É calculado na hora, então se um item for recusado
+     ou voltar a ser exigido o card reaparece sozinho. O completo continua no
+     filtro "Documentação completa", em "Todas" e no Status FOPAG. */
+  const sit = _fopag.sit || 'pend';
+  const _passaSit = function(ob){
+    if(sit==='todas') return true;
+    const c = fopagObCompleta(ob, comp);
+    return sit==='completa' ? c : !c;
+  };
+  let nCompletas = 0;
+  if(sit==='pend') _todas.forEach(function(ob){ if(fopagObCompleta(ob, comp)) nCompletas++; });
   let lista = _todas.filter(function(ob){
     if(_fopag.empId && String(ob.empresa.id)!==String(_fopag.empId)) return false;
+    if(!_passaSit(ob)) return false;
     return _casa(ob);
   });
   /* 18/09 — QUEM ACHA A SUBCONTRATADA PRECISA VER QUEM RESPONDE POR ELA.
@@ -4601,15 +4628,17 @@ function fopagFiltrar(){
     lista.forEach(function(ob){
       const pid = ob.empresa.empresaResponsavelId; if(!pid) return;
       _todas.forEach(function(p){
-        if(p.empresa.id!==pid || p.obra.id!==ob.obra.id) return;
+        if(p.empresa.id!==pid || p.obra.id!==ob.obra.id || !_passaSit(p)) return;
         const k = p.empresa.id+'|'+p.obra.id;
         if(!_ja[k]){ _ja[k]=1; _add.push(p); }
       });
     });
     lista = lista.concat(_add);
   }
-  const total = fopagObrigacoes().length;
+  const total = _todas.length;
   const filtrando = !!(q || _fopag.empId);
+  const avisoComp = (sit==='pend' && nCompletas)
+    ? `<div style="font-size:12px;color:#15803d;margin-bottom:8px">✅ ${nCompletas} fornecedor(es) × obra com documentação completa em ${fopagCompLabel(comp)} — fora da lista de pendências · <a href="#" onclick="fopagVerSit('completa');return false">ver</a></div>` : '';
   /* 17/09 — A SUBCONTRATADA FICA NA ALÇADA DE QUEM RESPONDE POR ELA
      Mesma árvore da tela de Empresas: quem tem responsável aparece logo abaixo
      dele, com a faixa laranja e o selo. Antes vinham soltas em pontos
@@ -4633,12 +4662,25 @@ function fopagFiltrar(){
     });
   });
   lista.forEach(function(ob){ const k=ob.empresa.id+'|'+ob.obra.id; if(!_vistos[k]){ arvoreF.push({ob:ob, nivel:0}); _vistos[k]=1; } });
-  alvo.innerHTML = lista.length
+  alvo.innerHTML = avisoComp + (lista.length
     ? (filtrando?`<div style="font-size:12px;color:var(--muted);margin-bottom:8px">Mostrando <b>${lista.length}</b> de ${total} · <a href="#" onclick="fopagLimparFiltro();return false">limpar filtro</a></div>`:'')
       + `<div style="display:grid;gap:10px">${arvoreF.map(x=>fopagCardHtml(x.ob, comp, atr, x.nivel)).join('')}</div>`
     : (filtrando
         ? `<div class="empty"><div class="empty-icon">🔍</div>Nada encontrado nesta competência.<br><a href="#" onclick="fopagLimparFiltro();return false">limpar filtro</a></div>`
-        : '<div class="empty">Nenhuma empresa com colaboradores ativos nas obras do seu escopo.</div>');
+        : (sit==='pend' && total)
+        ? `<div class="empty"><div class="empty-icon">✅</div>Nenhuma pendência em ${fopagCompLabel(comp)}.</div>`
+        : (sit==='completa' && total)
+        ? `<div class="empty">Nenhum fornecedor com documentação completa em ${fopagCompLabel(comp)}.</div>`
+        : '<div class="empty">Nenhuma empresa com colaboradores ativos nas obras do seu escopo.</div>'));
+}
+function fopagVerSit(s){ _fopag.sit=s; const el=document.getElementById('fopag_fsit'); if(el) el.value=s; fopagFiltrar(); }
+/* COMPLETA = a mesma regra do selo "COMPLETO" do card: tudo o que é exigido
+   está aprovado (isento fora da conta; tudo isento também conta como
+   completo). Dispensada não é "completa" — não tem documentação. */
+function fopagObCompleta(ob, comp){
+  if(!ob || ob.disp) return false;
+  const r = fopagResumo(ob, comp);
+  return (r.total>0 && r.aprov===r.total) || (r.total===0 && (r.isen||0)>0);
 }
 function fopagLimparFiltro(){
   _fopag.q=''; _fopag.empId='';
@@ -4685,6 +4727,79 @@ function fopagAbrir(eid, oid){ _fopag.view='detalhe'; _fopag.eid=eid; _fopag.oid
 function fopagIrPara(eid, oid){ _fopag.view='detalhe'; _fopag.eid=eid; _fopag.oid=oid; go('fopag'); }
 function fopagVoltar(){ _fopag.view='lista'; renderFopag(); }
 
+/* ============================================================================
+   BLOQUEIO POR COMPETÊNCIA EM ATRASO  (v.218, 04/12/2026 — pedido do dono)
+   ----------------------------------------------------------------------------
+   Enquanto o fornecedor tiver, NA MESMA OBRA, documento obrigatório de uma
+   competência anterior com prazo vencido e AINDA NÃO ENVIADO, ele não envia a
+   competência mais recente. Basta ENVIAR o atrasado (mesmo em análise da IA
+   ou aguardando o DP) para liberar — a conta é refeita na hora.
+   Fora da regra: competência dispensada, fora do período da empresa na obra e
+   item isento (mesma regra da tela: _fopagVarre). Recusado foi enviado: não
+   bloqueia (continua cobrado normalmente).
+   De onde a regra começa a olhar: o "de" do período da empresa na obra, se
+   houver; senão a 1ª competência com algum registro de FOPAG da empresa
+   naquela obra. Sem nenhum dos dois não há histórico — não bloqueia (evita
+   cobrar meses de antes de a empresa entrar na obra ou de o FOPAG existir
+   no sistema).
+   ⚠️ Barreira de TELA (fopagUpload é a única porta de envio do FOPAG). O banco
+   não repete a regra.
+   ============================================================================ */
+function _fopagObDe(eid, oid){
+  const e = DB.empresas.find(function(x){ return x.id===eid; }), o = DB.obras.find(function(x){ return x.id===oid; });
+  if(!e || !o) return null;
+  const funcs = DB.funcionarios.filter(function(f){ return f.empresaId===eid && f.obraId===oid && f.ativo!==false; });
+  return {empresa:e, obra:o, temClt:funcs.some(function(f){ return f.vinculo!=='pj'; }), pjs:funcs.filter(function(f){ return f.vinculo==='pj'; }), disp:null};
+}
+function fopagInicioNaObra(eid, oid){
+  const per = fopagPeriodoDe(eid, oid);
+  if(per && per.de) return per.de;
+  let ini = null;
+  (DB.fopagDocs||[]).forEach(function(r){ if(r.empresaId===eid && r.obraId===oid && r.competencia && (!ini || r.competencia < ini)) ini = r.competencia; });
+  return ini;
+}
+/* Devolve [{comp, itens:['nome do item', 'Fulano — NF', ...]}] das competências
+   ANTERIORES a `comp` com item obrigatório em atraso e não enviado. */
+function fopagAtrasosAnteriores(eid, oid, comp){
+  const ob = _fopagObDe(eid, oid); if(!ob || !comp) return [];
+  const ini = fopagInicioNaObra(eid, oid); if(!ini || ini >= comp) return [];
+  const out = [];
+  let c = ini, guarda = 0;
+  while(c < comp && guarda++ < 60){
+    if(fopagEmAtraso(c)){
+      const itens = [];
+      _fopagVarre(ob, c, function(i, r, pj, s){ if(s==='atraso') itens.push((pj ? (pj.nome||'PJ')+' — ' : '')+i.nome); });
+      if(itens.length) out.push({comp:c, itens:itens});
+    }
+    c = fopagCompAdd(c, 1);
+  }
+  return out;
+}
+function _fopagBloqHtml(eid, oid, comp, atrasos){
+  const obra = DB.obras.find(function(o){ return o.id===oid; });
+  return '<div style="font-size:13px;margin-bottom:8px">O envio de <b>'+escapeHtml(fopagCompLabel(comp))+'</b> fica liberado assim que os documentos em atraso abaixo forem enviados (não precisa esperar a análise).</div>'+
+    '<div style="font-size:12px;color:var(--muted);margin-bottom:8px">🏗️ Obra: <b>'+escapeHtml((obra&&obra.nome)||'')+'</b></div>'+
+    atrasos.map(function(a){
+      return '<div style="border:1px solid #fecaca;background:#fef2f2;border-radius:8px;padding:8px 12px;margin-bottom:8px">'+
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><b style="color:#b91c1c">'+escapeHtml(fopagCompLabel(a.comp))+'</b>'+
+        '<button class="btn btn-primary btn-sm" onclick="fopagIrComp('+eid+','+oid+',\''+a.comp+'\')">📤 Ir para o envio de '+escapeHtml(fopagCompLabel(a.comp))+'</button></div>'+
+        '<ul style="margin:6px 0 0 18px;font-size:12px">'+a.itens.map(function(n){ return '<li>'+escapeHtml(n)+'</li>'; }).join('')+'</ul></div>';
+    }).join('');
+}
+function fopagAvisoBloqueio(eid, oid, comp){
+  const atrasos = fopagAtrasosAnteriores(eid, oid, comp);
+  if(!atrasos.length) return false;
+  showModal('🔒 Envio de '+fopagCompLabel(comp)+' bloqueado', _fopagBloqHtml(eid, oid, comp, atrasos),
+    function(){ fopagIrComp(eid, oid, atrasos[0].comp); return true; }, [], false, '', '📤 Enviar '+fopagCompLabel(atrasos[0].comp));
+  return true;
+}
+/* Atalho para a tela de envio de outra competência da mesma empresa × obra. */
+function fopagIrComp(eid, oid, comp){
+  try{ closeModal(); }catch(e){}
+  _fopag.comp = comp; _fopag.eid = eid; _fopag.oid = oid; _fopag.view = 'detalhe';
+  if(currentPage!=='fopag') go('fopag'); else renderFopagDetalhe();
+}
+
 function fopagRowHtml(item, row, eid, oid, funcId, funcNome){
   const chip = fopagStatusChip(row);
   const isento = !!(row && row.sesmtStatus==='isento');
@@ -4693,7 +4808,9 @@ function fopagRowHtml(item, row, eid, oid, funcId, funcNome){
   const acoes = isento ? [
     podeApr?`<button class="btn btn-secondary btn-sm" onclick="fopagDesfazerIsencao(${row.id})" title="Voltar a exigir este item nesta competência">↩️ Voltar a exigir</button>`:''
   ].filter(Boolean).join(' ') : [
-    podeEnv?`<button class="btn btn-primary btn-sm" onclick="fopagUpload(${eid},${oid},'${item.id}',${funcId||'null'})">${row&&row.arquivoPath?'➕ Anexar / trocar':'📤 Enviar'}</button>`:'',
+    podeEnv?(_fopagBloqueado
+      ? `<button class="btn btn-secondary btn-sm" title="Há documento em atraso de competência anterior nesta obra — envie-o primeiro" onclick="fopagAvisoBloqueio(${eid},${oid},_fopag.comp)">🔒 Bloqueado</button>`
+      : `<button class="btn btn-primary btn-sm" onclick="fopagUpload(${eid},${oid},'${item.id}',${funcId||'null'})">${row&&row.arquivoPath?'➕ Anexar / trocar':'📤 Enviar'}</button>`):'',
     row&&row.arquivoPath?(((row.arquivos||[]).length>1)
         ? `<button class="btn btn-secondary btn-sm" onclick="fopagVerArquivos(${row.id})" title="Ver os ${row.arquivos.length} anexos deste item">📎 ${row.arquivos.length} anexos</button>`
         : `<button class="btn btn-secondary btn-sm" onclick="fopagAbrirArq('${row.arquivoPath}')">👁️ Abrir</button>`):'',
@@ -4718,14 +4835,18 @@ function fopagRowHtml(item, row, eid, oid, funcId, funcNome){
   </div>`;
 }
 
+let _fopagBloqueado = false;   // v.218: a competência aberta no detalhe está bloqueada por atraso anterior
 function renderFopagDetalhe(){
   const eid=_fopag.eid, oid=_fopag.oid, comp=_fopag.comp;
   const emp=DB.empresas.find(e=>e.id===eid), obra=DB.obras.find(o=>o.id===oid);
   if(!emp||!obra){ fopagVoltar(); return; }
+  const _atrAnt = fopagAtrasosAnteriores(eid, oid, comp);
+  _fopagBloqueado = _atrAnt.length>0;
   const funcs = DB.funcionarios.filter(f=>f.empresaId===eid && f.obraId===oid && f.ativo!==false);
   const pjs = funcs.filter(f=>f.vinculo==='pj');
   const temClt = funcs.some(f=>f.vinculo!=='pj');
   let html = '';
+  if(_fopagBloqueado) html += '<div class="alert warn" style="margin-bottom:12px"><div style="font-weight:700;margin-bottom:6px">🔒 Envio de '+escapeHtml(fopagCompLabel(comp))+' bloqueado — há documento obrigatório em atraso nesta obra</div>'+_fopagBloqHtml(eid, oid, comp, _atrAnt)+'</div>';
   const _regime = fopagRegimeDe(emp);
   const _disp = fopagDispensaNaObra(emp, oid, comp);   // v.179 (+ v.191: período): marca própria (todas ou só nesta obra; sem cascata)
   const _itensEmp = _disp ? [] : fopagItensEmpresa(emp);
@@ -4776,6 +4897,7 @@ function renderFopagDetalhe(){
 function fopagUpload(eid, oid, docId, funcId){
   const item = DB.fopagCatalogo.find(c=>c.id===docId); if(!item) return;
   const comp=_fopag.comp;
+  if(fopagAvisoBloqueio(eid, oid, comp)) return;   // v.218: atraso anterior na mesma obra
   const pj = funcId ? DB.funcionarios.find(f=>f.id===funcId) : null;
   const atual = fopagGetDoc(eid,oid,comp,docId,funcId||null);
   const jaTem = (atual && atual.arquivos && atual.arquivos.length) ? atual.arquivos.length : 0;
@@ -5623,6 +5745,7 @@ async function renderFopagRel(){
         <button class="btn ${_fopagRel.modo==='detalhe'?'btn-primary':'btn-secondary'}" onclick="_fopagRel.modo='detalhe';renderFopagRel()">🔍 Detalhado</button>
         <button class="btn btn-secondary" onclick="fopagRelRecarregar()">🔄 Atualizar</button>
         <button class="btn btn-secondary" onclick="fopagRelCsv()">📊 Excel (CSV)</button>
+        <button class="btn btn-secondary" title="Planilha do ano no modelo do DP: uma aba por obra, fornecedor por linha, meses nas colunas (OK, P, D, -)" onclick="fopagExcelPlanilha(_fopagRel.comp||fopagCompAtual())">⬇️ Excel (planilha)</button>
         <button class="btn btn-secondary" onclick="window.print()">🖨️ PDF / Imprimir</button>
       </div>
     </div>
@@ -5907,6 +6030,109 @@ function _baixarCsv(linhas, prefixo){
   a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
   a.download = prefixo + new Date().toISOString().slice(0,10) + '.csv';
   a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 4000);
+}
+
+/* ============================================================================
+   PLANILHA DO DP — EXCEL NO MODELO "Fornecedores"  (v.218, 04/12/2026)
+   ----------------------------------------------------------------------------
+   Mesmo formato da planilha que o DP mantinha à mão: uma aba por obra, linha 1
+   "OBRA <NOME>" (azul, negrito, mesclada), linha 2 FORNECEDORES + meses
+   (azul-claro), uma linha por fornecedor, células centralizadas com borda fina
+   e a cor pela letra (as mesmas do modelo):
+     OK verde 70AD47 = documentação completa (tudo exigido aprovado)
+     P  vermelho FF0000 = pendente ou parcial (falta enviar, recusado ou aguardando DP)
+     D  azul 5B9BD5 = dispensa registrada (empresa dispensada na obra, ou o mês
+        inteiro isento pelo DP)
+     -  bege C6AA80 = sem exigência de envio (fora do período da empresa na obra,
+        ou nenhum item exigido)
+   Em branco: competência ainda não cobrável (mês corrente/futuro) e meses
+   anteriores ao 1º registro de FOPAG do sistema (antes do controle aqui).
+   Sai TUDO (completos e dispensados incluídos), seja qual for o filtro de
+   situação, empresa ou busca da tela — só a obra selecionada limita.
+   Ano = o da competência aberta na tela. Fonte e regra: as mesmas da FOPAG
+   Mensal (fopagObrigacoes / _fopagVarre).
+   ============================================================================ */
+const _FOPAG_XL_MESES = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
+const _FOPAG_XL_LARG = [9.71, 11, 12.29, 9.71, 8.71, 10.57, 9.71, 9.14, 10.86, 10.43, 12, 11.43];
+const _FOPAG_XL_COR = {OK:'70AD47', P:'FF0000', D:'5B9BD5', '-':'C6AA80'};
+function _fopagPlanilhaCel(ob, comp){
+  const d = fopagDispensaNaObra(ob.empresa, ob.obra.id, comp);
+  if(d) return d.periodo ? '-' : 'D';
+  const n = {ok:0, aguardando:0, pendente:0, atraso:0, recusado:0, isento:0};
+  _fopagVarre(ob, comp, function(i, r, pj, s){ n[s]++; });
+  const total = n.ok+n.aguardando+n.pendente+n.atraso+n.recusado;
+  if(!total) return n.isento ? 'D' : '-';
+  return n.ok===total ? 'OK' : 'P';
+}
+function fopagPlanilhaDados(ano){
+  let piso = null;
+  (DB.fopagDocs||[]).forEach(function(r){ if(r.competencia && (!piso || r.competencia < piso)) piso = r.competencia; });
+  const comps = _FOPAG_XL_MESES.map(function(_, i){ return ano+'-'+String(i+1).padStart(2,'0'); });
+  const porObra = {};
+  fopagObrigacoes().forEach(function(ob){ (porObra[ob.obra.id] = porObra[ob.obra.id] || {obra:ob.obra, obs:[]}).obs.push(ob); });
+  return Object.keys(porObra).map(function(k){ return porObra[k]; })
+    .sort(function(a,b){ return String(a.obra.nome||'').localeCompare(String(b.obra.nome||''),'pt-BR'); })
+    .map(function(g){
+      const linhas = g.obs.map(function(ob){
+        const nome = String(ob.empresa.nomeFantasia || ob.empresa.razao || '').trim().toUpperCase();
+        return {nome:nome, cels:comps.map(function(c){
+          if(piso && c < piso) return '';
+          const v = _fopagPlanilhaCel(ob, c);
+          /* ainda não cobrável: só aparece o que já está resolvido */
+          return (c > fopagCompAtual() && v==='P') ? '' : v;
+        })};
+      }).sort(function(a,b){ return a.nome.localeCompare(b.nome,'pt-BR'); });
+      return {obra:g.obra, linhas:linhas};
+    });
+}
+async function fopagExcelPlanilha(comp, soBase64){
+  const ano = String(comp || _fopag.comp || fopagCompAtual()).slice(0,4);
+  toast('Montando a planilha de '+ano+'…');
+  const ok = await loadFopag(true);
+  if(!ok) return;
+  const abas = fopagPlanilhaDados(ano);
+  if(!abas.length){ toast('Nenhum fornecedor com FOPAG nas obras'+(_fopag.obraId?' desta obra':'')+'.','warn'); return; }
+  let X = await _efmLibXlsxCor(), comCor = !!X;
+  if(!X){ try{ if(!window.XLSX) await _efmLoad('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); X = window.XLSX; }catch(e){ X = null; } }
+  if(!X){ toast('Não consegui carregar o gerador de Excel (sem internet?)','err'); return; }
+  const fino = {style:'thin', color:{rgb:'000000'}}, medio = {style:'medium', color:{rgb:'000000'}};
+  const bordaFina = {top:fino, bottom:fino, left:fino, right:fino};
+  const fonte = {name:'Calibri', sz:11, color:{rgb:'000000'}};
+  const nCol = 13, usados = {};
+  const wb = X.utils.book_new();
+  abas.forEach(function(g){
+    const _nomeObra = String(g.obra.nome||'').trim().toUpperCase();
+    const aoa = [[(/^OBRA/.test(_nomeObra) ? '' : 'OBRA ')+_nomeObra], ['FORNECEDORES'].concat(_FOPAG_XL_MESES)];
+    g.linhas.forEach(function(l){ aoa.push([l.nome].concat(l.cels)); });
+    const ws = X.utils.aoa_to_sheet(aoa);
+    /* a lib soma ~0,83 de margem à largura: desconta para bater com o modelo */
+    ws['!cols'] = [{wch:35.88}].concat(_FOPAG_XL_LARG.map(function(w){ return {wch:Math.round((w-0.83)*100)/100}; }));
+    ws['!rows'] = [null, {hpt:20.25}];
+    ws['!merges'] = [{s:{r:0,c:0}, e:{r:0,c:nCol-1}}];
+    ws['!margins'] = {left:0.25, right:0.25, top:0.75, bottom:0.75, header:0.3, footer:0.3};
+    if(comCor){
+      const put = function(r, c, st){ const ref = X.utils.encode_cell({r:r, c:c}); if(!ws[ref]) ws[ref] = {t:'s', v:''}; ws[ref].s = st; };
+      for(let c=0; c<nCol; c++){
+        put(0, c, {font:Object.assign({}, fonte, {bold:true}), fill:{patternType:'solid', fgColor:{rgb:'5B9BD5'}}, alignment:{horizontal:'left'},
+                   border:{top:fino, left:c===0?medio:undefined, right:c===nCol-1?medio:undefined}});
+        put(1, c, {font:fonte, fill:{patternType:'solid', fgColor:{rgb:'DDEBF7'}}, alignment:{horizontal:'center'}, border:bordaFina});
+      }
+      for(let r=2; r<aoa.length; r++){
+        put(r, 0, {font:fonte, alignment:{horizontal:'left'}, border:bordaFina});
+        for(let c=1; c<nCol; c++){
+          const v = aoa[r][c], cor = _FOPAG_XL_COR[v];
+          put(r, c, {font:fonte, alignment:{horizontal:'center'}, border:bordaFina, fill: cor ? {patternType:'solid', fgColor:{rgb:cor}} : undefined});
+        }
+      }
+    }
+    let nome = String(g.obra.nome||'OBRA').toUpperCase().replace(/[\[\]:*?\/\\]/g,' ').trim().slice(0,31) || 'OBRA';
+    let k = 2; while(usados[nome]){ const suf = ' ('+(k++)+')'; nome = nome.slice(0, 31-suf.length)+suf; }
+    usados[nome] = 1;
+    X.utils.book_append_sheet(wb, ws, nome);
+  });
+  if(soBase64) return X.write(wb, {bookType:'xlsx', type:'base64'});   // teste/conferência
+  X.writeFile(wb, 'FOPAG Fornecedores '+ano+(_fopag.obraId?' - '+String(abas[0].obra.nome||'').replace(/[\\/:*?"<>|]/g,'-'):'')+'.xlsx');
+  toast('Planilha FOPAG '+ano+' gerada ('+abas.length+' obra(s))'+(comCor?'':' — sem cores (biblioteca de estilos indisponível)')+' ✓');
 }
 
 async function fopagBaixarZip(){
