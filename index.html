@@ -208,6 +208,47 @@ input.codigo{font-size:26px;font-weight:600;letter-spacing:10px;text-align:cente
 .copy-curto{display:none}
 .rodape .copy{color:var(--texto2);flex:1}
 
+/* ================ PRIVACIDADE / LGPD (04/12/2026) ================
+   Link discreto no pé do login e do portal; abre um aviso (não trava nada,
+   não pede aceite). O texto mora em abrirPrivacidade(); o canal em CLIENTE.privacidade. */
+.link-lgpd{background:none;border:0;padding:4px 2px;font:inherit;font-size:inherit;color:inherit;
+           text-decoration:underline;text-underline-offset:2px;cursor:pointer;white-space:nowrap}
+.link-lgpd:hover{color:var(--laranja)}
+.rodape .link-lgpd{color:var(--azul);font-size:12px}
+.versao .link-lgpd{padding:0 2px;line-height:inherit}
+dialog.lgpd{border:0;padding:0;margin:auto;border-radius:18px;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 24px);
+            max-height:calc(100dvh - 24px);color:var(--texto);box-shadow:0 24px 60px rgba(0,12,40,.35);overflow:hidden}
+dialog.lgpd[open]{display:flex;flex-direction:column}
+dialog.lgpd::backdrop{background:rgba(0,27,77,.55)}
+.lgpd-cab{display:flex;align-items:center;gap:12px;padding:18px 22px;background:var(--azul);color:#fff;flex:none}
+.lgpd-cab h2{flex:1;font-size:18px;font-weight:600;line-height:1.3}
+.lgpd-cab small{display:block;font-size:12px;font-weight:400;color:var(--azul-texto-claro)}
+.lgpd-fechar{width:40px;height:40px;border-radius:10px;border:0;background:rgba(255,255,255,.14);color:#fff;cursor:pointer;
+             display:flex;align-items:center;justify-content:center;flex:none}
+.lgpd-corpo{padding:20px 22px 8px;overflow-y:auto;font-size:14px;line-height:1.6}
+.lgpd-corpo p{margin:0 0 12px}
+.lgpd-corpo h3{font-size:15px;font-weight:600;color:var(--azul);margin:18px 0 8px}
+.lgpd-mods{display:grid;gap:10px;margin:0 0 6px}
+.lgpd-mod{border:1px solid var(--borda);border-left:4px solid var(--laranja);border-radius:12px;padding:12px 14px;background:var(--campo)}
+.lgpd-mod b{display:block;color:var(--azul);font-size:14px;margin-bottom:4px}
+.lgpd-mod dl{display:grid;grid-template-columns:104px minmax(0,1fr);gap:3px 10px;font-size:13px;line-height:1.5}
+.lgpd-mod dt{font-weight:600;color:var(--texto2)}
+.lgpd-mod dd{margin:0}
+.lgpd-corpo ul{margin:0 0 12px;padding-left:20px}
+.lgpd-corpo li{margin-bottom:4px}
+.lgpd-pe{padding:12px 22px 18px;border-top:1px solid var(--borda);display:flex;align-items:center;justify-content:space-between;
+         gap:12px;flex-wrap:wrap;flex:none;font-size:11.5px;color:var(--texto2)}
+.lgpd-pe .btn{height:40px}
+@media (max-width: 760px){
+  dialog.lgpd{width:100vw;max-width:100vw;max-height:100vh;max-height:100dvh;height:100dvh;border-radius:0;margin:0}
+  .lgpd-cab{padding:14px 16px}
+  .lgpd-cab h2{font-size:16px}
+  .lgpd-corpo{padding:16px 16px 6px;font-size:13.5px}
+  .lgpd-mod dl{grid-template-columns:1fr;gap:0}
+  .lgpd-mod dt{margin-top:4px}
+  .lgpd-pe{padding:10px 16px 14px}
+}
+
 /* ================ CONFIGURAÇÕES (30/09/2026) ================ */
 .cfg{max-width:1100px;margin:0 auto;padding:28px 20px 0}
 .cfg-cab{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -440,7 +481,9 @@ table.uso tr.sub td:first-child{padding-left:22px}
 
     <div class="pe-form">
       <img id="cliente-logo-login" alt="">
-      <span class="versao" id="versao-login"></span>
+      <!-- o link de privacidade fica na linha da versão: na linha do © ele quebrava
+           para uma linha a mais no celular (a tela de entrar tem que caber sem rolar) -->
+      <span class="versao"><span id="versao-login"></span> · <button type="button" class="link-lgpd" onclick="abrirPrivacidade()">Privacidade (LGPD)</button></span>
       <span class="copy"><span class="copy-longo">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados</span><span class="copy-curto">© 2026 Brandão &amp; Marmo · Todos os direitos reservados</span></span>
     </div>
   </section>
@@ -486,7 +529,7 @@ table.uso tr.sub td:first-child{padding-left:22px}
     <div id="cfg-conteudo"></div>
   </main>
 
-  <footer class="rodape"><b>Sua obra em ordem.</b><span class="copy">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados</span><span id="versao-portal"></span></footer>
+  <footer class="rodape"><b>Sua obra em ordem.</b><span class="copy">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados · <button type="button" class="link-lgpd" onclick="abrirPrivacidade()">Privacidade (LGPD)</button></span><span id="versao-portal"></span></footer>
 </div>
 
 <!-- ============ FORNECEDOR ============ -->
@@ -503,8 +546,21 @@ table.uso tr.sub td:first-child{padding-left:22px}
     <p>Os documentos da sua empresa ficam no <b>BeMer Docs</b>, com o mesmo e-mail e senha.</p>
     <p style="margin-top:14px"><a href="https://docs.brandaoemarmo.com.br/">Abrir o BeMer Docs</a></p>
   </div></div>
-  <footer class="rodape"><span class="copy">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados</span></footer>
+  <footer class="rodape"><span class="copy">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados · <button type="button" class="link-lgpd" onclick="abrirPrivacidade()">Privacidade (LGPD)</button></span></footer>
 </div>
+
+<!-- ============ PRIVACIDADE (LGPD) — 04/12/2026 ============
+     Aviso de leitura: não pede aceite e não trava o login. Conteúdo em abrirPrivacidade(). -->
+<dialog class="lgpd" id="dlg-lgpd" aria-labelledby="lgpd-titulo">
+  <div class="lgpd-cab">
+    <h2 id="lgpd-titulo">Privacidade e dados pessoais<small>Como a suíte BeMer trata os seus dados (LGPD)</small></h2>
+    <button type="button" class="lgpd-fechar" aria-label="Fechar" onclick="fecharPrivacidade()">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+    </button>
+  </div>
+  <div class="lgpd-corpo" id="lgpd-corpo"></div>
+  <div class="lgpd-pe"><span id="lgpd-data"></span><button type="button" class="btn forte" onclick="fecharPrivacidade()">Entendi</button></div>
+</dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
 <script>
@@ -519,7 +575,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.03.1';
+var VERSAO   = '2026.12.04.1';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -529,7 +585,15 @@ var AMBIENTE = 'homologação';   // '' em produção
 var CLIENTE = {
   nome:        'Brandão & Marmo',
   logoBranco:  'marca/cliente/bm-logo-branco.png',  // sobre o azul: login e faixa do celular
-  icone:       'marca/cliente/bm-icone.png'         // reservado (saiu do cabeçalho em 23/09/2026: "poluído")
+  icone:       'marca/cliente/bm-icone.png',        // reservado (saiu do cabeçalho em 23/09/2026: "poluído")
+  /* 04/12/2026: canal do titular no aviso "Privacidade (LGPD)". Quando houver
+     encarregado (DPO) nomeado, troque o texto e preencha o e-mail — o aviso
+     passa a mostrar o link sozinho. */
+  privacidade: {
+    canal:       'o RH / Departamento Pessoal da Brandão & Marmo',
+    email:       '',
+    atualizado:  '04/12/2026'
+  }
 };
 
 /* Os módulos da suíte. `url` nulo = ainda não conectado (card fica apagado).
@@ -642,6 +706,84 @@ function limparEndereco(){ history.replaceState(null, '', location.pathname + lo
   [['cliente-logo-login', CLIENTE.logoBranco], ['cliente-logo-faixa', CLIENTE.logoBranco]]
     .forEach(function(p){ var el = $(p[0]); el.src = p[1]; el.alt = CLIENTE.nome; });
 })();
+
+/* ---------- Privacidade (LGPD) — 04/12/2026 ----------
+   Pedido do dono: o aviso só existia no Docs. Este cobre a suíte, módulo a
+   módulo, e só afirma o que o banco de fato guarda (conferido nas migrações
+   0001–0130 e nas funções do servidor em 04/12/2026). Prazo: o sistema não
+   apaga dados sozinho, salvo os códigos de confirmação do login (2 dias) —
+   não prometer prazo que o sistema não aplica. Ao criar módulo ou campo
+   pessoal novo, atualize a lista abaixo e a data em CLIENTE.privacidade. */
+var LGPD_MODULOS = [
+  ['Portal e Cadastros',
+   'Nome, e-mail, cargo, setor, perfil de acesso e, se a pessoa quiser receber avisos, o número de WhatsApp. A senha é guardada cifrada pelo sistema de login — ninguém da empresa consegue lê-la.',
+   'Identificar quem entra, liberar só os módulos e as obras de cada um e enviar avisos.',
+   'Diretoria e TI, que administram os acessos.'],
+  ['Folha',
+   'Ficha do colaborador: documentos pessoais (CPF, RG, CTPS, PIS, CNH), endereço e contatos, filiação, raça/cor exigida pelo eSocial, admissão, cargo, salário, dados bancários, dependentes, benefícios, férias e as cópias dos documentos (incluindo ASO e ficha de EPI).',
+   'Admissão, folha de pagamento, férias, benefícios e obrigações trabalhistas e previdenciárias.',
+   'Só a diretoria e o Departamento Pessoal, com a permissão da Folha.'],
+  ['Docs',
+   'Documentos de segurança e saúde no trabalho dos colaboradores próprios e dos terceiros (exames ocupacionais, treinamentos, ficha de registro, identificação), documentação trabalhista mensal das empresas contratadas e o registro de entrada e saída no canteiro.',
+   'Conferir se quem entra na obra está com a documentação exigida pelas Normas Regulamentadoras e comprovar essa conferência.',
+   'A equipe de SESMT e de controle documental; cada empresa contratada vê só os próprios profissionais; a portaria vê o necessário para liberar a entrada.'],
+  ['Avaliações',
+   'Nome do candidato ou colaborador, a vaga, as respostas da avaliação e o parecer gerado a partir delas.',
+   'Apoiar o processo de recrutamento e seleção do RH.',
+   'O RH e quem tem a permissão do módulo. O candidato responde por um link próprio, que expira.'],
+  ['Manutenção',
+   'Nome, telefone e e-mail de quem abre o chamado, a unidade e as fotos do problema.',
+   'Atender o chamado de assistência técnica pós-obra e dar retorno a quem abriu.',
+   'A equipe de manutenção e o engenheiro responsável pela obra.'],
+  ['Custos',
+   'Dados de fornecedores e empreiteiras: contato, e-mail, telefone, endereço, dados bancários e representantes que assinam contratos. Também comentários e áudios gravados nas aprovações.',
+   'Compras, contratos, medições, pagamentos e aprovações.',
+   'Quem trabalha com suprimentos, financeiro e engenharia, conforme a permissão de cada um.'],
+  ['Flow',
+   'Pendências da obra com quem abriu, o responsável e os envolvidos, comentários e anexos (fotos e arquivos).',
+   'Acompanhar as atividades e avisar os responsáveis.',
+   'Quem participa de cada pendência e os gestores com permissão.'],
+  ['Patrimônio',
+   'Os bens da empresa, as fotos deles e quem está com cada bem.',
+   'Controle de ferramentas e equipamentos, movimentações e inventário.',
+   'O almoxarifado e quem tem a permissão do módulo.']
+];
+function abrirPrivacidade(){
+  var esc = function(s){ return String(s).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); };
+  var pv = CLIENTE.privacidade || {};
+  var canal = esc(pv.canal || ('a ' + CLIENTE.nome));
+  if(pv.email) canal += ' (<a href="mailto:' + esc(pv.email) + '">' + esc(pv.email) + '</a>)';
+  var mods = LGPD_MODULOS.map(function(m){
+    return '<div class="lgpd-mod"><b>' + esc(m[0]) + '</b><dl>' +
+      '<dt>O que guarda</dt><dd>' + esc(m[1]) + '</dd>' +
+      '<dt>Para quê</dt><dd>' + esc(m[2]) + '</dd>' +
+      '<dt>Quem vê</dt><dd>' + esc(m[3]) + '</dd></dl></div>';
+  }).join('');
+  $('lgpd-corpo').innerHTML =
+    '<p>A BeMer é o sistema de gestão de obras da <b>' + esc(CLIENTE.nome) + '</b>. Ele guarda apenas os dados pessoais ' +
+    'necessários para o trabalho de cada área, e cada pessoa vê somente o que o seu perfil e as suas obras permitem.</p>' +
+    '<h3>O que cada módulo guarda</h3><div class="lgpd-mods">' + mods + '</div>' +
+    '<h3>Onde ficam</h3>' +
+    '<p>Em servidor contratado na nuvem (Supabase), com acesso só por login individual. ' +
+    'Os dados não são vendidos, cedidos para fins comerciais nem usados em publicidade.</p>' +
+    '<p>Alguns serviços externos recebem só o necessário para a sua função: o WhatsApp e o e-mail, para os avisos; ' +
+    'a Clicksign, para a assinatura de contratos; e um serviço de inteligência artificial (Google Gemini), quando se pede ' +
+    'ao sistema para ler um documento ou nota fiscal, corrigir um texto ou redigir o parecer de uma avaliação.</p>' +
+    '<h3>Por quanto tempo</h3>' +
+    '<p>Enquanto durar a relação com a pessoa ou a empresa (vínculo de trabalho, contrato, garantia da obra) e, depois, ' +
+    'pelo tempo que as obrigações legais exigirem — documentos trabalhistas e de saúde e segurança no trabalho têm prazos de ' +
+    'guarda que podem chegar a 20 anos. Os códigos de confirmação do login são apagados em 2 dias.</p>' +
+    '<h3>Seus direitos</h3>' +
+    '<p>Você pode pedir para saber quais dados seus estão no sistema, corrigir o que estiver errado e pedir a exclusão ' +
+    'do que não precisar mais ser guardado. Para isso, fale com ' + canal + '.</p>';
+  $('lgpd-data').textContent = 'Atualizado em ' + (pv.atualizado || '') + '.';
+  var d = $('dlg-lgpd');
+  if(d.showModal){ if(!d.open) d.showModal(); } else d.setAttribute('open', '');
+  $('lgpd-corpo').scrollTop = 0;
+}
+function fecharPrivacidade(){ var d = $('dlg-lgpd'); if(d.close) d.close(); else d.removeAttribute('open'); }
+/* clique fora do quadro fecha */
+$('dlg-lgpd').addEventListener('click', function(e){ if(e.target === this) fecharPrivacidade(); });
 
 /* Um módulo pode devolver a pessoa para cá com um recado no endereço
    (sessão expirada, cadastro pendente). O módulo não tem login próprio:

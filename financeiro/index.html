@@ -6176,7 +6176,7 @@ function verificarTravaInsumos(){
   if(!aviso) return (excede.length+semFator.length)>0;
   if(excede.length||semFator.length){
     aviso.classList.remove("hidden");
-    aviso.innerHTML=(excede.length?`<b>⚠ Itens excedem o estimado (Insumos Sienge):</b><ul class="mt-2 list-disc ml-5">${excede.map(e=>`<li>${esc(e.insumo)} — ${e.uso} / ${e.limite} ${esc(e.unidade||"")} (já convertido p/ a unidade do controle)</li>`).join("")}</ul>`:"")+
+    aviso.innerHTML=(excede.length?`<b>⚠ Itens excedem o estimado (Controle Insumos):</b><ul class="mt-2 list-disc ml-5">${excede.map(e=>`<li>${esc(e.insumo)} — ${e.uso} / ${e.limite} ${esc(e.unidade||"")} (já convertido p/ a unidade do controle)</li>`).join("")}</ul>`:"")+
       (semFator.length?`<b>⚠ Unidade diferente do controle, sem equivalência cadastrada:</b><ul class="mt-2 list-disc ml-5">${semFator.map(s=>`<li>${esc(s.insumo)} — pedido em "${esc(s.un)}", controle em "${esc(s.unBase)}". Cadastre na obra → aba Insumos Sienge, coluna Equivalências (ex.: ${esc(s.un)}=0,02).</li>`).join("")}</ul>`:"")+
       `<p class="mt-2 text-xs">O pedido será enviado, mas exigirá aprovação da Diretoria.</p>`;
     return true;
@@ -6506,7 +6506,7 @@ window.renderRelatorios=function(){
       <option value="medicoes" ${tipo==="medicoes"||tipo==="medicoesCt"?"selected":""}>📐 Medições (saldo por contrato e por item)</option>
       <option value="pcs" ${tipo==="pcs"?"selected":""}>🧱 Pedidos de Compra por obra</option>
       <option value="consumoFat" ${tipo==="consumoFat"?"selected":""}>📋 Consumo por Tipo de Faturamento</option>
-      <option value="insumosConsumo" ${tipo==="insumosConsumo"?"selected":""}>📦 Consumo de Insumos Sienge (qtd)</option>
+      <option value="insumosConsumo" ${tipo==="insumosConsumo"?"selected":""}>📦 Consumo — Controle Insumos (qtd)</option>
     </select>
   </div>
   <div id="rel-content">${tipo?renderRelatorioConteudoTipo(tipo):`<p class="bg-white rounded-xl p-8 text-center text-slate-400">Selecione um relatório.</p>`}</div>`;
@@ -8904,9 +8904,9 @@ window.abrirFormObra=function(id){
       <button data-otab="endereco" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">📍 Endereço</button>
       <button data-otab="cliente" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">🏢 Cliente / Tomador</button>
       <button data-otab="fat" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">💰 Verba & Faturamento</button>
-      <button data-otab="sienge" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">💰 Orçamento — verba (${window._obraOrc.length})</button>
-      <button data-otab="insumos" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">📦 Insumos Sienge — qtd (${window._obraInsumos.length})</button>
+      <button data-otab="sienge" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">💰 Planilha de Custo (${window._obraOrc.length})</button>
       <button data-otab="venda" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">🧾 Planilha de venda (${window._obraVenda.itens.length})</button>
+      <button data-otab="insumos" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">📦 Controle Insumos — qtd (${window._obraInsumos.length})</button>
       <button data-otab="regras" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">💳 Faturamento e NF</button>
       <button data-otab="emails" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">📧 E-mails eng. (${window._obraEmails.length})</button>
       <button data-otab="docs" class="ot-tab px-3 py-2 rounded-t-lg font-semibold text-slate-600 hover:bg-slate-100">📎 Documentos padrão (${window._obraDocs.length})</button>
@@ -9411,7 +9411,7 @@ function renderRelInsumosConsumo(){
   const cons=insumo=>(S.pedidosCompra||[]).filter(p=>p.obraId===obraSel&&aprov.includes(p.status)).reduce((a,p)=>a+(p.itens||[]).filter(x=>{if(x.insumoKey&&typeof insKey==="function")return x.insumoKey===insKey(insumo);return x.descricao===insumo.descricao||(insumo.codigo&&x.codigoInsumo===insumo.codigo);}).reduce((b,x)=>b+(+x.qty||0),0),0);
   const rows=arr.map(ins=>{const est=+ins.qtdEstimada||0;const con=cons(ins);const sal=est-con;const pct=est>0?Math.min(100,con/est*100):(con>0?100:0);return {ins,est,con,sal,pct};});
   const fmtN=n=>{n=Math.round((+n||0)*100)/100;return n.toLocaleString("pt-BR");};
-  return sel+`<div class="bg-white rounded-xl border overflow-hidden">${!rows.length?`<p class="p-8 text-center text-slate-400">Obra sem insumos na aba "Insumos Sienge — qtd".</p>`:`
+  return sel+`<div class="bg-white rounded-xl border overflow-hidden">${!rows.length?`<p class="p-8 text-center text-slate-400">Obra sem insumos na aba "Controle Insumos — qtd".</p>`:`
     <table class="w-full text-sm"><thead class="bg-slate-50 border-b text-xs uppercase text-slate-500"><tr><th class="text-left p-3">Insumo (Cód · descrição)</th><th class="text-right p-3">Un</th><th class="text-right p-3">Estimado</th><th class="text-right p-3">Consumido</th><th class="text-right p-3">Saldo</th><th class="text-left p-3 w-40">Consumo</th></tr></thead><tbody>
     ${rows.map(({ins,est,con,sal,pct})=>`<tr class="border-b align-middle"><td class="p-3"><span class="font-mono text-slate-400">${esc(ins.codigo||"")}</span> ${esc(ins.descricao||"")} <button onclick="window.histInsumoQtd('${obraSel}','${esc(ins.codigo||"")}','${encodeURIComponent(ins.descricao||"")}')" class="text-indigo-600 underline text-xs ml-1">histórico</button></td><td class="text-right p-3">${esc(ins.unidade||"")}</td><td class="text-right p-3">${est?fmtN(est):"—"}</td><td class="text-right p-3 font-semibold">${fmtN(con)}</td><td class="text-right p-3 ${sal<0?"text-red-600 font-bold":"text-green-700"}">${est?fmtN(sal):"—"}</td><td class="p-3"><div class="w-full bg-slate-200 rounded-full h-3 overflow-hidden"><div style="width:${pct}%;background:${pct>=100?'#dc2626':pct>=80?'#f59e0b':'#10b981'}" class="h-3"></div></div><div class="text-xs text-slate-500 mt-1">${est?pct.toFixed(0)+'%':'sem limite'}</div></td></tr>`).join("")}
     </tbody></table>`}</div>`;
@@ -9498,7 +9498,7 @@ window.histInsumoQtd=function(obraId,cod,descEnc){
   });
   const cols=[{k:"num",t:"PC"},{k:"data",t:"Data"},{k:"forn",t:"Fornecedor"},{k:"qtd",t:"Pedido",r:1},{k:"conv",t:"Convertido",r:1},{k:"st",t:"Status"}];
   const head=`<p class="text-sm mb-3"><b>${esc(ins.codigo||"")}${ins.codigo?" · ":""}${esc(ins.descricao||"")}</b> — total consumido: <b>${r2(tot)} ${esc(ins.unidade||"")}</b></p>`;
-  _bmModal("Histórico de consumo — Insumos Sienge (qtd)",head+_histTabela(rows,cols));
+  _bmModal("Histórico de consumo — Controle Insumos (qtd)",head+_histTabela(rows,cols));
 };
 window.histVerba=function(obraId,itemId){
   const obra=getObra(obraId); if(!obra)return;
@@ -16136,7 +16136,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.04.1';
+var APP_VERSION = '2026.12.04.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -20178,6 +20178,9 @@ function bmAssuntoComObra(p){
     return antigos.filter(function(a){ return !usados[a.id]; });
   }
   function total(itens){ return r2((itens || []).reduce(function(a, it){ return a + (+it.valor || 0); }, 0)); }
+  /* 04/12/2026: material × mão de obra do item (guardados como unitários, mostrados como total) */
+  function temSplit(it){ return it && (it.mat != null || it.mo != null) && ((+it.mat || 0) + (+it.mo || 0)) > 0; }
+  function totSplit(itens, k){ return r2((itens || []).reduce(function(a, it){ return a + (temSplit(it) ? (+it[k] || 0) * (+it.qtd || 0) : 0); }, 0)); }
   /* R$ já medido do item (medições de receita lançadas) */
   function medido(obraId, itemId){
     return r2((S.contasReceber || []).filter(function(l){ return l.obraId === obraId; }).reduce(function(a, l){
@@ -20203,6 +20206,8 @@ function bmAssuntoComObra(p){
     function rotulo(){ var b = document.querySelector('[data-otab="venda"]'); if(b) b.textContent = "🧾 Planilha de venda (" + cr.itens.length + ")"; }
     function subtotais(){
       var f = el("of-venda-tot"); if(f) f.textContent = brl(total(cr.itens));
+      var fm = el("of-venda-tmat"); if(fm) fm.textContent = brl(totSplit(cr.itens, "mat"));
+      var fo = el("of-venda-tmo"); if(fo) fo.textContent = brl(totSplit(cr.itens, "mo"));
       P.arvore(cr.itens).forEach(function(r){
         if(r.tipo !== "g") return;
         var c = box.querySelector('[data-gt="' + r.key + '"]');
@@ -20211,7 +20216,10 @@ function bmAssuntoComObra(p){
     }
     function inp(v, val, cls, extra){ return '<input data-v="' + v + '" value="' + esc(val) + '" ' + (extra || "") + ' class="w-full border-0 text-xs bg-transparent outline-none ' + (cls || "") + '"/>'; }
     function desenha(){
-      var tem = cr.itens.length > 0, mm = P.temMatMo(cr.itens), med = obraId ? medidoMapa(obraId) : {};
+      /* 04/12/2026 (dono: "detalhar o valor do item: total de material e total de mão de obra"):
+         as colunas Material e Mão de obra aparecem sempre e mostram o TOTAL do item (R$),
+         não o unitário. Elas repartem o Total: digitar uma completa a outra. */
+      var tem = cr.itens.length > 0, mm = true, med = obraId ? medidoMapa(obraId) : {};
       var nCol = mm ? 10 : 8;
       var linhas = P.arvore(cr.itens).map(function(r){
         var anc = ' data-anc="' + r.anc.join(" ") + '"';
@@ -20230,9 +20238,9 @@ function bmAssuntoComObra(p){
           '<td class="border p-1"><div style="' + P.recuo(r.nivel) + '">' + inp("desc", it.descricao) + '</div></td>' +
           '<td class="border p-1">' + inp("un", it.unidade, "text-center") + '</td>' +
           '<td class="border p-1">' + inp("qtd", fq(it.qtd), "text-right", 'inputmode="decimal"') + '</td>' +
-          (mm ? '<td class="border p-1">' + inp("mat", fpu(it.mat || 0), "text-right", 'inputmode="decimal"') + '</td>' +
-                '<td class="border p-1">' + inp("mo", fpu(it.mo || 0), "text-right", 'inputmode="decimal"') + '</td>' : "") +
-          '<td class="border p-1">' + inp("vu", fpu(it.valorUnit), "text-right", 'inputmode="decimal"' + (mm && (it.mat != null || it.mo != null) ? ' readonly title="Material + mão de obra"' : "")) + '</td>' +
+          '<td class="border p-1">' + inp("mat", temSplit(it) ? fpu(r2(it.mat * it.qtd)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de material do item (R$)"') + '</td>' +
+          '<td class="border p-1">' + inp("mo", temSplit(it) ? fpu(r2(it.mo * it.qtd)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de mão de obra do item (R$)"') + '</td>' +
+          '<td class="border p-1">' + inp("vu", fpu(it.valorUnit), "text-right", 'inputmode="decimal"') + '</td>' +
           '<td class="border p-1 text-right text-xs font-semibold" data-vt>' + brl(it.valor) + '</td>' +
           '<td class="border p-1 text-right text-xs ' + (m > it.valor + 0.005 ? "text-red-600 font-semibold" : "text-slate-500") + '" title="Já lançado em medições de receita">' + (m ? brl(m) : "—") + '</td>' +
           '<td class="border p-1 text-center"><button type="button" data-v="del" class="text-red-500">✕</button></td></tr>';
@@ -20257,10 +20265,12 @@ function bmAssuntoComObra(p){
         (tem ? (P.temGrupos(cr.itens) ? P.barraFech("of-venda-fech") : "") +
             '<div class="overflow-x-auto"><table class="w-full text-sm border"><thead class="bg-slate-100 text-xs"><tr>' +
             '<th class="border p-1 w-20">Item</th><th class="border p-1">Descrição</th><th class="border p-1 w-14">Un</th><th class="border p-1 w-24">Qtd</th>' +
-            (mm ? '<th class="border p-1 w-24">Material</th><th class="border p-1 w-24">Mão de obra</th>' : "") +
+            '<th class="border p-1 w-28">Material (total)</th><th class="border p-1 w-28">Mão de obra (total)</th>' +
             '<th class="border p-1 w-28">Preço unit.</th><th class="border p-1 w-32">Total</th><th class="border p-1 w-28">Medido</th><th class="border p-1 w-8"></th>' +
             '</tr></thead><tbody id="of-venda-corpo">' + linhas + '</tbody>' +
-            '<tfoot class="bg-slate-50 text-sm"><tr><td colspan="' + (nCol - 3) + '" class="border p-1 text-right font-semibold">Total da planilha de venda:</td><td id="of-venda-tot" class="border p-1 text-right font-bold text-indigo-700">' + brl(total(cr.itens)) + '</td><td colspan="2" class="border"></td></tr></tfoot></table></div>'
+            '<tfoot class="bg-slate-50 text-sm"><tr><td colspan="4" class="border p-1 text-right font-semibold">Total da planilha de venda:</td>' +
+              '<td id="of-venda-tmat" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mat")) + '</td><td id="of-venda-tmo" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mo")) + '</td><td class="border"></td>' +
+              '<td id="of-venda-tot" class="border p-1 text-right font-bold text-indigo-700">' + brl(total(cr.itens)) + '</td><td colspan="2" class="border"></td></tr></tfoot></table></div>'
              : '<p class="text-sm text-slate-400 text-center p-4">Sem itens. Importe o Excel da planilha de venda, cole as linhas ou use "+ Linha".</p>');
       var va = el("of-venda-val");
       if(va){ maskBRLOnInput(va); va.addEventListener("input", function(){ cr.valor = parseBRL(va.value); }); }
@@ -20300,11 +20310,32 @@ function bmAssuntoComObra(p){
       if(k2 === "ref") it.referencia = t.value;
       else if(k2 === "desc") it.descricao = t.value;
       else if(k2 === "un") it.unidade = t.value;
-      else if(k2 === "qtd") it.qtd = num(t.value);
-      else if(k2 === "vu") it.valorUnit = num(t.value);
+      else if(k2 === "qtd" || k2 === "vu"){
+        /* qtd/preço mudou: a divisão material × MO acompanha, na mesma proporção */
+        var sh = temSplit(it) ? (+it.mat || 0) / ((+it.mat || 0) + (+it.mo || 0)) : null;
+        if(k2 === "qtd") it.qtd = num(t.value); else it.valorUnit = num(t.value);
+        if(sh != null){
+          it.mat = it.valorUnit * sh; it.mo = it.valorUnit - it.mat;
+          var q = +it.qtd || 0, cm = tr.querySelector('[data-v="mat"]'), co = tr.querySelector('[data-v="mo"]');
+          if(cm) cm.value = fpu(r2(it.mat * q)); if(co) co.value = fpu(r2(it.mo * q));
+        }
+      }
       else if(k2 === "mat" || k2 === "mo"){
-        it[k2] = num(t.value); it.valorUnit = r2((it.mat || 0) + (it.mo || 0)) || it.valorUnit;
-        var cv = tr.querySelector('[data-v="vu"]'); if(cv) cv.value = fpu(it.valorUnit);
+        /* 04/12/2026: digita o TOTAL de um lado; o outro completa o total do item.
+           Item ainda sem valor: o total passa a ser material + mão de obra. */
+        var outro = k2 === "mat" ? "mo" : "mat", T = num(t.value);
+        if(!(+it.qtd > 0)){ it.qtd = 1; var cq = tr.querySelector('[data-v="qtd"]'); if(cq) cq.value = fq(1); }
+        var vt = r2(it.qtd * it.valorUnit);
+        if(vt > 0){
+          var resto = r2(vt - T);
+          it[k2] = T / it.qtd; it[outro] = Math.max(0, resto) / it.qtd;
+          t.classList.toggle("text-red-600", resto < 0); t.title = resto < 0 ? "Passa do total do item (" + brl(vt) + ")" : "";
+        } else {
+          it[k2] = T / it.qtd; it[outro] = +it[outro] || 0;
+          it.valorUnit = it.mat + it.mo;
+          var cv = tr.querySelector('[data-v="vu"]'); if(cv) cv.value = fpu(it.valorUnit);
+        }
+        var co2 = tr.querySelector('[data-v="' + outro + '"]'); if(co2) co2.value = fpu(r2((+it[outro] || 0) * it.qtd));
       }
       if(k2 === "qtd" || k2 === "vu" || k2 === "mat" || k2 === "mo"){
         it.valor = Math.round(it.qtd * it.valorUnit * 1e6) / 1e6;
@@ -20319,8 +20350,8 @@ function bmAssuntoComObra(p){
       var it = cr.itens[+tr.dataset.vi]; if(!it) return;
       if(t.dataset.v === "qtd") t.value = fq(it.qtd);
       if(t.dataset.v === "vu") t.value = fpu(it.valorUnit);
-      if(t.dataset.v === "mat") t.value = fpu(it.mat || 0);
-      if(t.dataset.v === "mo") t.value = fpu(it.mo || 0);
+      if(t.dataset.v === "mat") t.value = temSplit(it) ? fpu(r2((it.mat || 0) * it.qtd)) : "";
+      if(t.dataset.v === "mo") t.value = temSplit(it) ? fpu(r2((it.mo || 0) * it.qtd)) : "";
     });
     box.addEventListener("click", function(e){
       var t = e.target;
@@ -20442,7 +20473,7 @@ function bmAssuntoComObra(p){
             '<td class="px-2 py-1 text-right">' + brl(gv) + '</td>' +
             '<td class="px-2 py-1 text-right text-slate-500">' + (gm ? brl(gm) : "—") + ' <span class="text-[11px]">(' + gpct.toFixed(1).replace(".", ",") + '%)</span></td>' +
             '<td class="px-2 py-1 text-right">' + brl(gsd) + '</td>' +
-            (podeL ? '<td class="px-2 py-1 text-right text-indigo-700" data-gmed="' + r.key + '"></td><td></td>' : "") +
+            (podeL ? '<td class="px-2 py-1 text-right text-indigo-700" data-gmed="' + r.key + '"></td><td></td><td></td>' : "") +
           '</tr>';
         }
         var it = r.it, med = mapaMed[it.id] || 0, sd = r2(it.valor - med), acabou = sd <= 0.005;
@@ -20455,6 +20486,8 @@ function bmAssuntoComObra(p){
           '<td class="px-2 py-1 text-right text-slate-500">' + (med ? brl(med) : "—") + ' <span class="text-[11px]">(' + pct.toFixed(1).replace(".", ",") + '%)</span></td>' +
           '<td class="px-2 py-1 text-right font-semibold ' + (sd < -0.005 ? "text-red-600" : acabou ? "" : "text-green-700") + '">' + brl(sd) + '</td>' +
           (podeL ? '<td class="px-2 py-1">' + (acabou ? '<span class="text-xs">medido 100%</span>' : '<input data-recv="' + it.id + '" data-anc="' + r.anc.join(" ") + '" placeholder="R$ 0,00" class="w-28 border rounded px-2 py-1 text-right text-sm"/>') + '</td>' +
+                   /* 04/12/2026 (dono: "não consigo especificar a porcentagem medida"): % do item nesta medição — preenche o R$ */
+                   '<td class="px-2 py-1">' + (acabou ? "" : '<input data-recp="' + it.id + '" placeholder="%" inputmode="decimal" class="w-16 border rounded px-2 py-1 text-right text-sm"/>') + '</td>' +
                    '<td class="px-2 py-1 text-right text-xs text-slate-500" data-recq="' + it.id + '">—</td>' : "") +
           '</tr>';
       }).join("");
@@ -20482,9 +20515,9 @@ function bmAssuntoComObra(p){
       var tabela = temItens ?
         (P.temGrupos(cr.itens) ? P.barraFech("rec-fech") : "") + '<div class="overflow-x-auto"><table class="w-full border rounded-lg overflow-hidden">' +
           '<thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Item</th><th class="px-2 py-1.5 w-12">Un</th><th class="px-2 py-1.5 text-right w-20">Qtd</th><th class="px-2 py-1.5 text-right w-32">Valor do item</th><th class="px-2 py-1.5 text-right w-40">Já medido</th><th class="px-2 py-1.5 text-right w-32">Saldo</th>' +
-          (podeL ? '<th class="px-2 py-1.5 w-32">R$ nesta medição</th><th class="px-2 py-1.5 text-right w-24">Qtd</th>' : "") + '</tr></thead>' +
+          (podeL ? '<th class="px-2 py-1.5 w-32">R$ nesta medição</th><th class="px-2 py-1.5 w-20">% do item</th><th class="px-2 py-1.5 text-right w-24">Qtd</th>' : "") + '</tr></thead>' +
           '<tbody id="rec-corpo">' + linhasItens + '</tbody>' +
-          (podeL ? '<tfoot class="bg-slate-50"><tr><td colspan="6" class="px-2 py-1.5 text-right font-semibold">Total desta medição:</td><td id="rec-med-tot" class="px-2 py-1.5 text-right font-bold text-indigo-700">R$ 0,00</td><td></td></tr></tfoot>' : "") +
+          (podeL ? '<tfoot class="bg-slate-50"><tr><td colspan="6" class="px-2 py-1.5 text-right font-semibold">Total desta medição:</td><td id="rec-med-tot" class="px-2 py-1.5 text-right font-bold text-indigo-700">R$ 0,00</td><td></td><td></td></tr></tfoot>' : "") +
         '</table></div>' : "";
       corpo = '' +
   '<div class="bg-white rounded-xl border p-5 mb-4">' +
@@ -20587,7 +20620,23 @@ function bmAssuntoComObra(p){
       document.querySelectorAll("[data-gmed]").forEach(function(c){ var v = porGrupo[c.dataset.gmed]; c.textContent = v ? brl(v) : ""; });
       var tt = el("rec-med-tot"); if(tt) tt.textContent = brl(tot);
     }
-    document.querySelectorAll("[data-recv]").forEach(function(inp){ maskBRLOnInput(inp); inp.addEventListener("input", recalc); });
+    document.querySelectorAll("[data-recv]").forEach(function(inp){
+      maskBRLOnInput(inp); inp.addEventListener("input", recalc);
+      /* R$ digitado: mostra o % equivalente */
+      inp.addEventListener("input", function(){
+        var it = item(inp.dataset.recv), p = document.querySelector('[data-recp="' + inp.dataset.recv + '"]'); if(!it || !p) return;
+        var v = parseBRL(inp.value); p.value = v && it.valor ? (Math.round(v / it.valor * 10000) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) : "";
+      });
+    });
+    /* 04/12/2026: % digitado → R$ = % × valor do item */
+    document.querySelectorAll("[data-recp]").forEach(function(p){
+      p.addEventListener("input", function(){
+        var it = item(p.dataset.recp), rv = document.querySelector('[data-recv="' + p.dataset.recp + '"]'); if(!it || !rv) return;
+        var pc = num(p.value), v = pc > 0 ? r2(it.valor * pc / 100) : 0;
+        rv.value = v ? fmtBRLInput(String(Math.round(v * 100))) : "";
+        recalc({ target: rv });
+      });
+    });
     window.bmPlanilha.ligaFech(el("rec-corpo"), window.bmPlanilha.fechados("rec:" + o.id, cr.itens), el("rec-fech"));
     var ba = el("rec-add");
     if(ba) ba.onclick = function(){

@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.03.216">
+<meta name="app-version" content="2026.12.04.217">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -3167,6 +3167,9 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.04.217', d:'04/12/2026', t:'Indicadores SESMT: mensal lançado na semana conta',
+   txt:'Na semana que vira o mês (ex.: 30/11 a 06/12), APR, LV de extintores e LV de bebedouro lançados nos primeiros dias do mês novo apareciam como pendentes. Agora contam na semana em que foram lançados.',
+   perfis:['sesmt','coord_sesmt','diretoria','ti']},
   {v:'2026.12.03.215', d:'03/12/2026', t:'Biometria vale como assinatura',
    txt:'Ficha de EPI, OS, certificados e demais documentos assinados pelo colaborador por biometria (digital ou facial, com o selo/código do sistema) passam a ser aceitos como assinados. Documento recusado antes por isso pode ser reenviado.',
    perfis:['sesmt','coord_sesmt','diretoria','ti','dp','tst','empresa']},
@@ -18566,7 +18569,15 @@ function _kpiFeitos(obraId, meta){
   if(meta.per === 'unico'){
     return _kpiUnicos.filter(function(r){ return r.obra_id===obraId && _kpiBate(r.tipo, meta); }).length;
   }
-  return meta.per==='semana' ? _kpiFeitosEntre(obraId, meta, f.sIni, f.sFim) : _kpiFeitosEntre(obraId, meta, f.mIni, f.mFim);
+  if(meta.per === 'semana') return _kpiFeitosEntre(obraId, meta, f.sIni, f.sFim);
+  /* v.217 (04/12/2026, "não está contabilizando documentos inseridos"): na
+     visão SEMANA, numa semana que atravessa a virada (30/11 a 06/12) o mensal
+     é cobrado de novembro — e o APR/extintor/bebedouro lançado em 01/12, DENTRO
+     da semana na tela, não contava: a obra aparecia pendente com o documento
+     lá. Agora o mensal vale do início do mês da segunda-feira até o FIM DA
+     SEMANA. A visão Mês continua só com o próprio mês. */
+  const fimMes = (f.modo === 'semana' && f.sFim > f.mFim) ? f.sFim : f.mFim;
+  return _kpiFeitosEntre(obraId, meta, f.mIni, fimMes);
 }
 /* v.210: uma célula da tabela. Na semana, igual a antes (1 exigência). No mês,
    o semanal vira N exigências (uma por semana); `okN` de `totN` atendidas. */
