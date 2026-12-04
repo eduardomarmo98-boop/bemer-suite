@@ -4401,7 +4401,7 @@ ${anexos.length?`<ul>${anexos.map(li).join("")}</ul>`:`<p>Conforme projetos e me
 <p><b>A engenharia fiscal de obras da Contratante, não tem alçada e autorização de aprovação para qualquer serviço adicional e complementar a este contrato.</b></p>
 
 <h2>12. Multa:</h2>
-<p>Para casos de atraso na entrega dos serviços, a Contratante cobrará multa de 0,10% (dez décimos por cento) ao dia, podendo ser cobrado um teto máximo de 10% (dez por cento) no valor total do contrato, conforme descrito na cláusula 3.</p>
+<p>Obriga-se a Contratada a cumprir rigorosamente as datas especificadas no item nº 3 deste contrato. Para os casos de atraso na entrega dos serviços, sofrerá a Contratada multa diária de 1% (um por cento) do valor do contrato.</p>
 
 <h2>13. Responsabilidades da Contratada:</h2>
 <p>Antes de iniciar qualquer atividade na obra, a Contratada tem um <b>prazo de até 7(sete) dias</b>, após a contratação, para regularizar e apresentar ao SESMT da Contratante, as seguintes documentações mínimas obrigatórias para liberação e realização de integração na obra:</p>
@@ -4423,6 +4423,7 @@ ${(function(){let r="",i=0;while(i<docsObrig.length){r+="<tr>";for(let k=0;k<3;k
 <p>13.13. - Deverá a Contratada sempre emitir e recolher Anotação de Responsabilidade Técnica (ART) dos serviços inerentes ao contrato, e doravante serem encaminhados à Contratante.</p>
 <p>13.14. - Zelar e manter a guarda de seus equipamentos, ferramentas e materiais utilizados para a execução dos serviços. Fica entendido e acordado que é de inteira responsabilidade da Contratada todo e qualquer dano, perda, furto ou roubo envolvendo seus equipamentos e ferramentas, quer seja dentro do local da obra, ou fora do local da obra.</p>
 
+<p>13.15. - A Contratada declara que os profissionais cujas documentações sejam entregues à Contratante — empregados, prestadores pessoa jurídica ou subcontratados — atuam sob sua responsabilidade, e responde pela licitude da coleta desses dados pessoais, pela veracidade das informações e por tê-los informado previamente de que tal documentação será compartilhada com a Contratante para fins de fiscalização documental, comprovação perante órgãos públicos e apuração de responsabilidade trabalhista e previdenciária, nos termos da Lei nº 13.709/2018. A Contratada obriga-se a estender as obrigações desta cláusula aos seus subcontratados, respondendo por eles. As credenciais de acesso ao sistema são pessoais e intransferíveis; a Contratada responde por todo ato praticado com o seu login e comunicará imediatamente o desligamento de qualquer pessoa que as detenha, bem como qualquer suspeita de uso indevido. A Contratada responde pelas perdas e danos, inclusive por sanções administrativas aplicadas à Contratante, decorrentes do descumprimento desta cláusula.</p>
 ${window.bmSegurosContrato?window.bmSegurosContrato(s):""}
 
 <h2>14. Responsabilidades da Contratante:</h2>
@@ -16136,7 +16137,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.04.2';
+var APP_VERSION = '2026.12.04.3';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -22282,7 +22283,7 @@ window.finCarregarAcoes = async function(cli){
   /* cláusula do contrato — só os marcados; sem seguro, a cláusula não aparece */
   window.bmSegurosContrato=function(s){
     var l=segDe(s); if(!l.length) return "";
-    return '<p>13.15. - Seguros: a Contratada deverá contratar e apresentar à Contratante, antes do início dos serviços, as apólices abaixo:</p><ul>'+
+    return '<p>13.16. - Seguros: a Contratada deverá contratar e apresentar à Contratante, antes do início dos serviços, as apólices abaixo:</p><ul>'+
       l.map(function(x){
         var g=SEG.filter(function(k){ return k.id===x.id; })[0];
         return '<li><b>'+esq(g.titulo)+':</b> '+esq(textoSeg(g,x.valor))+'</li>';
