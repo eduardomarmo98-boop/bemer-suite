@@ -6178,7 +6178,7 @@ function verificarTravaInsumos(){
   if(excede.length||semFator.length){
     aviso.classList.remove("hidden");
     aviso.innerHTML=(excede.length?`<b>⚠ Itens excedem o estimado (Controle Insumos):</b><ul class="mt-2 list-disc ml-5">${excede.map(e=>`<li>${esc(e.insumo)} — ${e.uso} / ${e.limite} ${esc(e.unidade||"")} (já convertido p/ a unidade do controle)</li>`).join("")}</ul>`:"")+
-      (semFator.length?`<b>⚠ Unidade diferente do controle, sem equivalência cadastrada:</b><ul class="mt-2 list-disc ml-5">${semFator.map(s=>`<li>${esc(s.insumo)} — pedido em "${esc(s.un)}", controle em "${esc(s.unBase)}". Cadastre na obra → aba Insumos Sienge, coluna Equivalências (ex.: ${esc(s.un)}=0,02).</li>`).join("")}</ul>`:"")+
+      (semFator.length?`<b>⚠ Unidade diferente do controle, sem equivalência cadastrada:</b><ul class="mt-2 list-disc ml-5">${semFator.map(s=>`<li>${esc(s.insumo)} — pedido em "${esc(s.un)}", controle em "${esc(s.unBase)}". Informe o fator de conversão no pedido.</li>`).join("")}</ul>`:"")+
       `<p class="mt-2 text-xs">O pedido será enviado, mas exigirá aprovação da Diretoria.</p>`;
     return true;
   } else { aviso.classList.add("hidden"); return false; }
@@ -8973,8 +8973,8 @@ window.abrirFormObra=function(id){
         <div class="flex gap-2 mb-2 flex-wrap">
           <button id="btn-add-orc" class="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg">+ Linha</button>
           <button id="btn-colar-orc" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">📋 Colar do Excel</button>
-          <button id="btn-imp-orc" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">⬆ Importar CSV</button>
-          <input id="of-orc-file" type="file" accept=".csv" class="hidden"/>
+          <button id="btn-imp-orc" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">📥 Importar Excel (.xlsx / .csv)</button>
+          <input id="of-orc-file" type="file" accept=".xlsx,.csv,.txt" class="hidden"/>
         </div>
         <textarea id="of-orc-paste" rows="4" placeholder="Cole do Excel (TAB): Nº item | Descrição | Verba — a planilha completa do Sienge também funciona (Un/Qtde ignoradas)" class="w-full border rounded-lg px-3 py-2 text-xs hidden mb-2"></textarea>
         <div id="of-orc-list"></div>
@@ -8985,10 +8985,10 @@ window.abrirFormObra=function(id){
         <div class="flex gap-2 mb-2 flex-wrap">
           <button id="btn-add-ins" class="text-xs bg-indigo-600 text-white px-3 py-1.5 rounded-lg">+ Linha</button>
           <button id="btn-colar-ins" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">📋 Colar do Excel (Item, Un, Qtd)</button>
-          <button id="btn-csv-ins" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">⬆ Importar CSV</button>
-          <input id="of-ins-file" type="file" accept=".csv" class="hidden"/>
+          <button id="btn-csv-ins" class="text-xs bg-slate-200 px-3 py-1.5 rounded-lg">📥 Importar Excel (.xlsx / .csv)</button>
+          <input id="of-ins-file" type="file" accept=".xlsx,.csv,.txt" class="hidden"/>
         </div>
-        <textarea id="of-ins-paste" rows="4" placeholder="Cole aqui (TAB-separado): Item	Unidade	Qtd" class="w-full border rounded-lg px-3 py-2 text-xs hidden mb-2"></textarea>
+        <textarea id="of-ins-paste" rows="4" placeholder="Cole do Excel: Nº item | Descrição | Un | Qtd (ou Descrição | Un | Qtd)" class="w-full border rounded-lg px-3 py-2 text-xs hidden mb-2"></textarea>
         <div id="of-ins-list"></div>
       </div>
 
@@ -9043,7 +9043,7 @@ window.abrirFormObra=function(id){
       <td class="border p-1 text-center text-xs text-slate-500">vb</td>
       <td class="border p-1"><input data-orc="vp" data-i="${i}" value="${it.valorPrevisto?fmtBRLInput(Math.round(it.valorPrevisto*100).toString()):""}" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
       <td class="border p-1 text-center whitespace-nowrap">${(it.historicoVerba&&it.historicoVerba.length)?`<button type="button" data-orc="hist" data-i="${i}" title="Histórico de alterações da verba" class="text-indigo-500 mr-1 text-xs">🕘${it.historicoVerba.length}</button>`:""}<button data-orc="del" data-i="${i}" class="text-red-500">✕</button></td>
-    </tr>`).join("")}</tbody></table></div>`:`<p class="text-sm text-slate-400 text-center p-4">Sem itens.</p>`;
+    </tr>`).join("")}</tbody><tfoot class="bg-slate-50"><tr><td colspan="3" class="border p-1 text-right text-xs font-semibold">Total da planilha de custo <span class="font-normal text-slate-500" title="Item cujo código é prefixo de outro (ex.: 01.02 com 01.02.01) é título de grupo e não entra na soma">(sem os títulos de grupo)</span>:</td><td id="of-orc-tot" class="border p-1 text-xs font-bold text-indigo-700">${fmtBRL(window.bmPlanilha.somaFolhas(window._obraOrc,"referencia","valorPrevisto"))||"R$ 0,00"}</td><td class="border"></td></tr></tfoot></table></div>`:`<p class="text-sm text-slate-400 text-center p-4">Sem itens.</p>`;
     c.querySelectorAll('[data-orc="vp"]').forEach(maskBRLOnInput);
   }
   renderOrc();
@@ -9055,41 +9055,20 @@ window.abrirFormObra=function(id){
     if(t.dataset.orc==="desc")it.descricao=t.value;
     if(t.dataset.orc==="un")it.unidade=t.value;
     if(t.dataset.orc==="qt")it.qtde=+t.value||0;
-    if(t.dataset.orc==="vp")it.valorPrevisto=parseBRL(t.value);
+    if(t.dataset.orc==="vp"){it.valorPrevisto=parseBRL(t.value);const _t=document.getElementById("of-orc-tot");if(_t)_t.textContent=fmtBRL(window.bmPlanilha.somaFolhas(window._obraOrc,"referencia","valorPrevisto"))||"R$ 0,00";}
   });
   document.getElementById("of-orc-list").addEventListener("click",e=>{
     const _h=e.target.closest&&e.target.closest('[data-orc="hist"]');
     if(_h){const it=window._obraOrc[+_h.dataset.i];if(it&&it.historicoVerba&&it.historicoVerba.length){alert("Histórico da verba — "+(it.descricao||it.referencia||"item")+":\n\n"+it.historicoVerba.map(x=>`${new Date(x.em).toLocaleString("pt-BR")} · ${x.por||"—"}: ${fmtBRL(x.de)} → ${fmtBRL(x.para)}`).join("\n"));}return;}
     if(e.target.dataset.orc==="del"){window._obraOrc.splice(+e.target.dataset.i,1);renderOrc();}
   });
-  function parseOrcPaste(text){
-    const out=[];
-    const br=v=>{let x=String(v||"").replace(/[^0-9.,-]/g,"").replace(/\./g,"").replace(",",".");return parseFloat(x)||0;};
-    String(text||"").split(/\r?\n/).forEach(line=>{
-      if(!line.trim())return;
-      const sep=line.indexOf("\t")>=0?"\t":(line.indexOf(";")>=0?";":",");
-      let cells=line.split(sep).map(x=>String(x||"").replace(/^"|"$/g,"").trim());
-      while(cells.length&&cells[0]==="")cells.shift();
-      while(cells.length&&cells[cells.length-1]==="")cells.pop();
-      if(cells.length<2)return;
-      const ref=cells[0],desc=cells[1];
-      if(!desc)return;
-      if(/descri/i.test(desc)&&/^(sienge|item|n[ºo°]|c[óo]d|ref)/i.test(ref))return;
-      const un=cells[2]||"";
-      const qtde=br(cells[3]);
-      let total=0;for(let k=cells.length-1;k>=2;k--){const v=br(cells[k]);if(v){total=v;break;}}
-      out.push({id:uid(),referencia:ref,descricao:desc,unidade:"vb",qtde:0,valorPrevisto:total});
-    });
-    return out;
-  }
+  function parseOrcPaste(text){ return window.bmPlanilha.obraOrc(window.bmPlanilha.gradeTexto(text)); }
   document.getElementById("btn-imp-orc").onclick=()=>document.getElementById("of-orc-file").click();
-  document.getElementById("of-orc-file").onchange=e=>{
-    const f=e.target.files[0];if(!f)return;
-    const r=new FileReader();r.onload=()=>{
-      const add=parseOrcPaste(r.result);
-      add.forEach(x=>window._obraOrc.push(x));
-      renderOrc();if(add.length&&typeof showToast==="function")showToast(`✅ ${add.length} itens importados`,"green");
-    };r.readAsText(f,"windows-1252");
+  document.getElementById("of-orc-file").onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;e.target.value="";
+    let add;try{add=window.bmPlanilha.obraOrc(await window.bmPlanilha.gradeArquivo(f));}catch(er){return alert("Não consegui ler a planilha: "+(er&&er.message||er));}
+    add.forEach(x=>window._obraOrc.push(x));
+    renderOrc();if(typeof showToast==="function")showToast(add.length?`✅ ${add.length} itens importados`:"Nenhum item encontrado na planilha",add.length?"green":"red");
   };
   const _bColarOrc=document.getElementById("btn-colar-orc");
   if(_bColarOrc)_bColarOrc.onclick=()=>{const ta=document.getElementById("of-orc-paste");ta.classList.toggle("hidden");if(!ta.classList.contains("hidden")){ta.focus();ta.onblur=()=>{const add=parseOrcPaste(ta.value);if(add.length){add.forEach(x=>window._obraOrc.push(x));renderOrc();ta.value="";ta.classList.add("hidden");if(typeof showToast==="function")showToast(`✅ ${add.length} itens colados`,"green");}};}};
@@ -9097,12 +9076,11 @@ window.abrirFormObra=function(id){
   // Insumos estimados
   function renderIns(){
     const c=document.getElementById("of-ins-list");if(!c)return;
-    c.innerHTML=window._obraInsumos.length?`<div class="overflow-x-auto"><table class="w-full text-sm border"><thead class="bg-slate-100 text-xs"><tr><th class="border p-1 w-20">Nº item</th><th class="border p-1">Descrição</th><th class="border p-1 w-16">Un</th><th class="border p-1 w-24">Qtd estimada</th><th class="border p-1 w-44">Equivalências (un=fator)</th><th class="border p-1 w-8"></th></tr></thead><tbody>${window._obraInsumos.map((it,i)=>`<tr>
+    c.innerHTML=window._obraInsumos.length?`<div class="overflow-x-auto"><table class="w-full text-sm border"><thead class="bg-slate-100 text-xs"><tr><th class="border p-1 w-20">Nº item</th><th class="border p-1">Descrição</th><th class="border p-1 w-16">Un</th><th class="border p-1 w-24">Qtd estimada</th><th class="border p-1 w-8"></th></tr></thead><tbody>${window._obraInsumos.map((it,i)=>`<tr>
       <td class="border p-1"><input data-ins="c" data-i="${i}" value="${esc(it.codigo||"")}" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
       <td class="border p-1"><input data-ins="d" data-i="${i}" value="${esc(it.descricao||"")}" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
       <td class="border p-1"><input data-ins="u" data-i="${i}" value="${esc(it.unidade||"")}" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
       <td class="border p-1"><input data-ins="q" data-i="${i}" type="number" step="any" value="${it.qtdEstimada||""}" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
-      <td class="border p-1"><input data-ins="e" data-i="${i}" value="${esc(it.equiv||"")}" placeholder="saco=0,02; lata=0,018" title="Quanto 1 unidade alternativa vale na unidade do insumo. Ex.: controle em m³ e compra em saco de 20kg → saco=0,02" class="w-full border-0 text-xs bg-transparent outline-none"/></td>
       <td class="border p-1 text-center"><button data-ins="del" data-i="${i}" class="text-red-500">✕</button></td>
     </tr>`).join("")}</tbody></table></div>`:`<p class="text-sm text-slate-400 text-center p-4">Sem insumos estimados.</p>`;
   }
@@ -9121,26 +9099,16 @@ window.abrirFormObra=function(id){
     if(e.target.dataset.ins==="del"){window._obraInsumos.splice(+e.target.dataset.i,1);renderIns();}
   });
   document.getElementById("btn-colar-ins").onclick=()=>{const ta=document.getElementById("of-ins-paste");ta.classList.toggle("hidden");if(!ta.classList.contains("hidden")){ta.focus();ta.onblur=()=>{
-    const rows=ta.value.split(/\r?\n/).map(l=>l.split(/\t|;|,/));
-    let n=0;
-    rows.forEach(r=>{if(r.length<2)return;const br=v=>parseFloat(String(v||"0").replace(/\./g,"").replace(",","."))||0;let cod="",d,u,q,vu,vt;if(r.length>=4){cod=String(r[0]||"").trim();d=String(r[1]||"").trim();u=String(r[2]||"").trim();q=br(r[3]);vu=br(r[4]);vt=br(r[5]);}else{d=String(r[0]||"").trim();u=String(r[1]||"").trim();q=br(r[2]);vu=0;vt=0;}if(/^(item|n[ºo°]|c[óo]d|descri)/i.test(cod||d))return;if(d){window._obraInsumos.push({codigo:cod,descricao:d,unidade:u,qtdEstimada:q,valorUnit:vu,valorTotal:vt});n++;}});
+    const _add=window.bmPlanilha.obraIns(window.bmPlanilha.gradeTexto(ta.value));
+    _add.forEach(x=>window._obraInsumos.push(x));const n=_add.length;
     if(n){renderIns();ta.value="";ta.classList.add("hidden");showToast(`✅ ${n} insumos colados`,"green");}
   };}};
   document.getElementById("btn-csv-ins").onclick=()=>document.getElementById("of-ins-file").click();
-  document.getElementById("of-ins-file").onchange=e=>{
-    const f=e.target.files[0];if(!f)return;
-    const r=new FileReader();r.onload=()=>{
-      const br=v=>parseFloat(String(v||"0").replace(/[^0-9.,-]/g,"").replace(/\./g,"").replace(",","."))||0;
-      String(r.result||"").split(/\r?\n/).forEach(line=>{
-        if(!line.trim())return;
-        const sep=line.indexOf("\t")>=0?"\t":(line.indexOf(";")>=0?";":",");
-        const c=line.split(sep).map(x=>String(x||"").replace(/^"|"$/g,"").trim());
-        if(c.length<2)return;
-        if(/item|descri|c[óo]d|n[ºo°]/i.test((c[0]||"")+(c[1]||"")))return;
-        window._obraInsumos.push(c.length>=4?{codigo:c[0]||"",descricao:c[1]||"",unidade:c[2]||"",qtdEstimada:br(c[3]),valorUnit:br(c[4]),valorTotal:br(c[5])}:{codigo:"",descricao:c[0]||"",unidade:c[1]||"",qtdEstimada:br(c[2]),valorUnit:0,valorTotal:0});
-      });
-      renderIns();
-    };r.readAsText(f,"windows-1252");
+  document.getElementById("of-ins-file").onchange=async e=>{
+    const f=e.target.files[0];if(!f)return;e.target.value="";
+    let add;try{add=window.bmPlanilha.obraIns(await window.bmPlanilha.gradeArquivo(f));}catch(er){return alert("Não consegui ler a planilha: "+(er&&er.message||er));}
+    add.forEach(x=>window._obraInsumos.push(x));
+    renderIns();if(typeof showToast==="function")showToast(add.length?`✅ ${add.length} insumos importados`:"Nenhum insumo encontrado na planilha",add.length?"green":"red");
   };
 
   // Emails
@@ -16137,7 +16105,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.04.4';
+var APP_VERSION = '2026.12.07.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -19892,7 +19860,7 @@ function bmAssuntoComObra(p){
       if(m.mat != null || m.mo != null){ it.mat = mat; it.mo = mo; }
       return it;
     }
-    if(!un && !qtd) return { tipo: "g", nome: desc, valor: tot > 0 ? tot : 0 };
+    if(!un && !qtd) return { tipo: "g", nome: desc, valor: tot > 0 ? tot : 0, cod: cod };
     return { tipo: "x" };   // tem unidade/quantidade mas não tem preço: fica de fora
   }
   /* níveis pelos subtotais: um grupo com valor entra no de cima se cabe no
@@ -19925,6 +19893,15 @@ function bmAssuntoComObra(p){
     });
     return lin;
   }
+  /* 07/12/2026: célula "vazia" (texto em branco ou número 0, ex.: fórmula zerada) */
+  function vazio(v){ return v == null || v === false || (typeof v === "number" ? v === 0 : !txt(v)); }
+  /* linha só com texto na coluna da descrição (planilha com coluna de código) → o texto; senão null */
+  function continuacao(cel, m){
+    if(m.item == null || m.desc == null) return null;
+    var d = txt(cel[m.desc]); if(!d || typeof cel[m.desc] === "number") return null;
+    for(var k = 0; k < cel.length; k++) if(k !== m.desc && !vazio(cel[k])) return null;
+    return d;
+  }
   /* grade (linhas × colunas) → { lin, cols, ignoradas, totalPlanilha } */
   function lerGrade(grade, posicional){
     var m = null, ini = 0;
@@ -19943,9 +19920,19 @@ function bmAssuntoComObra(p){
       if(cs.length === 1 && typeof cs[0] === "string" && !/:/.test(cs[0]) && /[A-Za-zÀ-ú]{3}/.test(cs[0])) lin.push({ tipo: "g", nome: txt(cs[0]), valor: 0, parte: true });
       break;
     }
+    var ant = null;
     for(var r = ini; r < grade.length; r++){
+      /* 07/12/2026: descrição longa que continua na linha de baixo (sem código, un, qtd
+         nem valor — só texto na descrição) junta ao item de cima. Antes virava grupo. */
+      var cont = continuacao(grade[r] || [], m);
+      if(cont && ant){
+        if(ant.tipo === "i" && ant.referencia){ ant.descricao += " " + cont; continue; }
+        if(ant.tipo === "g" && ant.cod){ ant.nome += " " + cont; continue; }
+        if(ant.tipo === "x") continue;
+      }
       var x = classifica(grade[r] || [], m);
       if(!x) continue;
+      ant = x;
       if(x.tipo === "x"){ ign++; continue; }
       if(x.tipo === "t"){ if(x.valor > totPl) totPl = x.valor; continue; }
       lin.push(x);
@@ -19957,8 +19944,8 @@ function bmAssuntoComObra(p){
   /* 17/11/2026: o Excel põe entre aspas a célula com quebra de linha, TAB ou
      aspas (ex.: TUBO 2.1/2" com Enter no meio) e dobra as aspas de dentro.
      Antes cada Enter virava linha nova e as colunas andavam. */
-  function separarColado(texto){
-    var s = String(texto || "").replace(/\r\n?/g, "\n"), sep = s.indexOf("\t") >= 0 ? "\t" : ";";
+  function separarColado(texto, sepFixo){
+    var s = String(texto || "").replace(/\r\n?/g, "\n"), sep = sepFixo || (s.indexOf("\t") >= 0 ? "\t" : ";");
     var linhas = [], lin = [], cel = "", i = 0, n = s.length;
     while(i < n){
       var ch = s[i];
@@ -20102,8 +20089,120 @@ function bmAssuntoComObra(p){
     return true;
   }
 
+  /* =====================================================================
+     07/12/2026 — IMPORTAR / COLAR na Planilha de Custo e no Controle Insumos
+     (cadastro da obra). Antes: o "Colar" dos insumos separava por TAB, ; e
+     VÍRGULA ("0,70mm" virava duas colunas) e linha a linha (célula com
+     Enter quebrava o item); o arquivo era só CSV, cortado por linha.
+     Agora: .xlsx lido célula a célula (lerXlsx), CSV/colado respeitando
+     aspas (separarColado), linha vazia ignorada e a linha de continuação
+     (só texto na descrição, sem código/un/qtd/valor) junta ao item de cima.
+     ===================================================================== */
+  function mapaObra(lin){
+    var m = {};
+    (lin || []).forEach(function(v, i){
+      var s = semAcento(v); if(!s || typeof v === "number") return;
+      if(m.desc == null && /DESCRI|DISCRIMINA/.test(s)) m.desc = i;
+      else if(m.item == null && /^(ITEM|COD|REF|SIENGE|N[O°º.]?(\s|$))/.test(s)) m.item = i;
+      else if(m.un == null && /^UN(D|ID|\.|$)/.test(s)) m.un = i;
+      else if(m.qtd == null && /^(QT|QUANT)/.test(s)) m.qtd = i;
+      else if(m.unit == null && (/UNIT/.test(s) || (/PRECO|^P\.? ?U\.?$/.test(s) && !/TOTAL/.test(s)))) m.unit = i;
+      else if(m.total == null && /TOTAL|VALOR|VERBA/.test(s)) m.total = i;
+    });
+    return (m.desc != null && (m.item != null || m.un != null || m.qtd != null || m.total != null)) ? m : null;
+  }
+  function soNumero(v){ return typeof v === "number" || /^[\sR$\d.,-]+$/.test(String(v == null ? "" : v)) && /\d/.test(String(v)); }
+  function ehCodigo(v){ var s = txt(v); return !!s && s.length <= 24 && !/\s/.test(s) && /\d/.test(s); }
+  /* grade → [{cod, desc, un, qtd, unit, total, ultimo}] já com as continuações juntas.
+     Sem cabeçalho: posicional, como antes (tipo "orc": Nº | Descrição | ... | Verba no último
+     número; tipo "ins": Nº | Descrição | Un | Qtd [| Unit | Total] ou Descrição | Un | Qtd). */
+  function linhasObra(grade, tipo){
+    var m = null, ini = 0;
+    for(var i = 0; i < Math.min(grade.length, 40); i++){ var mm = mapaObra(grade[i]); if(mm){ m = mm; ini = i + 1; break; } }
+    var out = [];
+    function ult(){ return out[out.length - 1]; }
+    for(var r = ini; r < grade.length; r++){
+      var cel = []; var lin = grade[r] || [];
+      for(var k = 0; k < lin.length; k++) cel[k] = lin[k];
+      if(!cel.some(function(v){ return !vazio(v); })) continue;                     // linha vazia
+      var L;
+      if(m){
+        if(mapaObra(cel)) continue;                                                 // cabeçalho repetido
+        var d = txt(cel[m.desc]);
+        if(d && continuacao(cel, m)){ if(ult() && ult().cod) ult().desc += " " + d; continue; }
+        L = { cod: m.item != null ? txt(cel[m.item]) : "", desc: d, un: m.un != null ? txt(cel[m.un]) : "",
+              qtd: m.qtd != null ? numero(cel[m.qtd]) : 0, unit: m.unit != null ? numero(cel[m.unit]) : 0, total: m.total != null ? numero(cel[m.total]) : 0, ultimo: 0, hdr: true };
+        for(var k2 = cel.length - 1; k2 > m.desc; k2--){ if(soNumero(cel[k2]) && numero(cel[k2])){ L.ultimo = numero(cel[k2]); break; } }
+      } else {
+        var c = cel.map(function(v){ return v == null ? "" : (typeof v === "number" ? v : txt(v)); });
+        while(c.length && vazio(c[0]) && c[0] !== 0) c.shift();
+        while(c.length && c[c.length - 1] === "") c.pop();
+        var cheias = c.filter(function(v){ return !vazio(v); });
+        if(cheias.length === 1 && typeof cheias[0] === "string" && !soNumero(cheias[0])){
+          if(ult() && ult().cod) ult().desc += " " + cheias[0];                     // continuação
+          continue;
+        }
+        if(c.length < 2) continue;
+        if(tipo === "ins" && c.length < 4) L = { cod: "", desc: txt(c[0]), un: txt(c[1]), qtd: numero(c[2]), unit: 0, total: 0 };
+        else L = { cod: txt(c[0]), desc: txt(c[1]), un: txt(c[2]), qtd: numero(c[3]), unit: numero(c[4]), total: numero(c[5]) };
+        L.ultimo = 0; for(var k3 = c.length - 1; k3 >= 2; k3--){ var nv = numero(c[k3]); if(nv){ L.ultimo = nv; break; } }
+        /* cabeçalho sem as palavras do mapa */
+        if(/^(ITEM|N[O°º]|COD|REF|SIENGE|DESCRI)/.test(semAcento(L.cod || L.desc)) && /DESCRI|UN|ITEM/.test(semAcento(L.desc + " " + L.un))) continue;
+      }
+      if(/^(SUB)?TOTAL\b/.test(semAcento(L.desc || L.cod))) continue;
+      if(!L.desc) continue;
+      out.push(L);
+    }
+    return out;
+  }
+  function gradeTexto(texto, sep){ return separarColado(texto, sep); }
+  /* arquivo (.xlsx / .csv / .txt) → grade da aba com mais linhas preenchidas */
+  async function gradeArquivo(file){
+    var nome = String(file && file.name || "");
+    if(/\.xls$/i.test(nome)) throw new Error("Arquivo .xls (Excel antigo): abra no Excel e salve como .xlsx.");
+    var buf = await file.arrayBuffer();
+    if(/\.xlsx$/i.test(nome)){
+      var abas = await lerXlsx(buf), melhor = null, nMelhor = -1;
+      abas.forEach(function(a){
+        var n = a.grade.filter(function(l){ return l && l.some(function(v){ return !vazio(v); }); }).length;
+        if(a.oculta) n = n / 1000;
+        if(n > nMelhor){ nMelhor = n; melhor = a; }
+      });
+      return melhor ? melhor.grade : [];
+    }
+    var texto;
+    try { texto = new TextDecoder("utf-8", { fatal: true }).decode(buf); } catch(e){ texto = new TextDecoder("windows-1252").decode(buf); }
+    texto = texto.replace(/^﻿/, "");
+    var l1 = (texto.split(/\r?\n/).find(function(x){ return x.trim(); }) || "");
+    return separarColado(texto, l1.indexOf("\t") >= 0 ? "\t" : l1.indexOf(";") >= 0 ? ";" : ",");
+  }
+  /* Planilha de Custo: verba por item */
+  function obraOrc(grade){
+    return linhasObra(grade, "orc").map(function(L){
+      return { id: uid(), referencia: L.cod, descricao: L.desc, unidade: "vb", qtde: 0, valorPrevisto: (L.hdr ? (L.total || L.ultimo) : L.ultimo) || 0 };
+    });
+  }
+  /* Controle Insumos: quantidade estimada */
+  function obraIns(grade){
+    return linhasObra(grade, "ins").map(function(L){
+      return { codigo: L.cod, descricao: L.desc, unidade: L.un, qtdEstimada: L.qtd, valorUnit: L.unit, valorTotal: L.total };
+    });
+  }
+
+  /* 07/12/2026: soma só as folhas — item cujo código é prefixo do código de outro
+     (ex.: "01.02" com "01.02.01") é título de grupo e fica fora do total */
+  function somaFolhas(itens, kCod, kVal){
+    var cods = (itens || []).map(function(it){ return txt(it && it[kCod]).replace(/\.+$/, ""); });
+    return (itens || []).reduce(function(s, it, i){
+      var c = cods[i];
+      if(c && cods.some(function(o, j){ return j !== i && o.indexOf(c + ".") === 0; })) return s;
+      return s + (+(it && it[kVal]) || 0);
+    }, 0);
+  }
+
   window.bmPlanilha = { arvore: arvore, temGrupos: temGrupos, temMatMo: temMatMo, fechados: fechados, aplicaFech: aplicaFech, ligaFech: ligaFech,
     barraFech: barraFech, corGrupo: corGrupo, recuo: recuo, importarArquivo: importarArquivo, previaColado: previaColado,
+    somaFolhas: somaFolhas, gradeTexto: gradeTexto, gradeArquivo: gradeArquivo, obraOrc: obraOrc, obraIns: obraIns,
     /* para os testes */ _lerXlsx: lerXlsx, _lerGrade: lerGrade, _lerColado: lerColado, _paraItens: paraItens, _semAcento: semAcento };
 })();
 
@@ -20148,13 +20247,20 @@ function bmAssuntoComObra(p){
   function norm(it){
     it = it || {};
     var x = { id: it.id || uid(), referencia: String(it.referencia || ""), descricao: String(it.descricao || ""), unidade: String(it.unidade || "vb") };
-    if(it.qtd == null && it.valorUnit == null){ x.qtd = 1; x.valorUnit = r2(it.valor); }
-    else { x.qtd = +it.qtd || 0; x.valorUnit = +it.valorUnit || 0; }
-    /* 17/11/2026: grupos (caminho) e material / mão de obra (unitários) */
-    if(it.mat != null || it.mo != null){ x.mat = +it.mat || 0; x.mo = +it.mo || 0; }
-    if(Array.isArray(it.grupo) && it.grupo.length) x.grupo = it.grupo.map(String);
+    var q, vu;
+    if(it.qtd == null && it.valorUnit == null){ q = 1; vu = r2(it.valor); }
+    else { q = +it.qtd || 0; vu = +it.valorUnit || 0; }
     /* 17/11/2026: sem arredondar o item (como o Excel): a soma bate com o total da planilha; a tela arredonda */
-    x.valor = Math.round(x.qtd * x.valorUnit * 1e6) / 1e6;
+    var v = Math.round(q * vu * 1e6) / 1e6;
+    /* 07/12/2026 (dono): sem as colunas Un e Qtd — cada item é um VALOR TOTAL.
+       Item antigo com qtd ≠ 1 vira 1 × total (mesmo total); material e mão de obra
+       passam a ser os totais do item (unitário × qtd). qtd = 1 e valorUnit = valor
+       continuam gravados para quem ainda lê qtd × valorUnit. */
+    x.qtd = 1; x.valorUnit = v; x.valor = v;
+    if(q !== 1) x.unidade = "vb";
+    /* 17/11/2026: grupos (caminho) e material / mão de obra */
+    if(it.mat != null || it.mo != null){ x.mat = Math.round((+it.mat || 0) * q * 1e6) / 1e6; x.mo = Math.round((+it.mo || 0) * q * 1e6) / 1e6; }
+    if(Array.isArray(it.grupo) && it.grupo.length) x.grupo = it.grupo.map(String);
     return x;
   }
   /* R$ medido de cada item da obra, de uma vez (planilha grande: medido() por item ficava lento) */
@@ -20179,9 +20285,9 @@ function bmAssuntoComObra(p){
     return antigos.filter(function(a){ return !usados[a.id]; });
   }
   function total(itens){ return r2((itens || []).reduce(function(a, it){ return a + (+it.valor || 0); }, 0)); }
-  /* 04/12/2026: material × mão de obra do item (guardados como unitários, mostrados como total) */
+  /* 04/12/2026: material × mão de obra do item (07/12: guardados já como TOTAL do item — qtd = 1) */
   function temSplit(it){ return it && (it.mat != null || it.mo != null) && ((+it.mat || 0) + (+it.mo || 0)) > 0; }
-  function totSplit(itens, k){ return r2((itens || []).reduce(function(a, it){ return a + (temSplit(it) ? (+it[k] || 0) * (+it.qtd || 0) : 0); }, 0)); }
+  function totSplit(itens, k){ return r2((itens || []).reduce(function(a, it){ return a + (temSplit(it) ? (+it[k] || 0) : 0); }, 0)); }
   /* R$ já medido do item (medições de receita lançadas) */
   function medido(obraId, itemId){
     return r2((S.contasReceber || []).filter(function(l){ return l.obraId === obraId; }).reduce(function(a, l){
@@ -20221,14 +20327,13 @@ function bmAssuntoComObra(p){
          as colunas Material e Mão de obra aparecem sempre e mostram o TOTAL do item (R$),
          não o unitário. Elas repartem o Total: digitar uma completa a outra. */
       var tem = cr.itens.length > 0, mm = true, med = obraId ? medidoMapa(obraId) : {};
-      var nCol = mm ? 10 : 8;
       var linhas = P.arvore(cr.itens).map(function(r){
         var anc = ' data-anc="' + r.anc.join(" ") + '"';
         if(r.tipo === "g"){
           var sub = r.itens.reduce(function(a, i){ return a + (+cr.itens[i].valor || 0); }, 0);
           return '<tr data-gk="' + r.key + '"' + anc + ' style="' + P.corGrupo(r.nivel) + '">' +
             '<td class="border p-1 text-xs whitespace-nowrap"><button type="button" data-tg class="w-4 text-slate-500">▾</button>' + esc(r.codigo) + '</td>' +
-            '<td class="border p-1" colspan="' + (mm ? 6 : 4) + '"><div style="' + P.recuo(r.nivel) + ';display:flex;gap:6px;align-items:center">' +
+            '<td class="border p-1" colspan="3"><div style="' + P.recuo(r.nivel) + ';display:flex;gap:6px;align-items:center">' +
               '<input data-gn="' + r.itens[0] + '" data-gnv="' + r.nivel + '" value="' + esc(r.nome) + '" title="Nome do grupo" class="flex-1 border-0 text-xs bg-transparent outline-none font-semibold"/>' +
               '<button type="button" data-gadd="' + r.itens[r.itens.length - 1] + '" data-gnv="' + r.nivel + '" class="text-[11px] text-indigo-600 whitespace-nowrap">+ item</button></div></td>' +
             '<td class="border p-1 text-right text-xs font-bold" data-gt="' + r.key + '">' + brl(sub) + '</td><td class="border p-1" colspan="2"></td></tr>';
@@ -20237,17 +20342,14 @@ function bmAssuntoComObra(p){
         return '<tr data-vi="' + i + '"' + anc + '>' +
           '<td class="border p-1">' + inp("ref", it.referencia, "", 'placeholder="' + esc(r.codigo) + '"') + '</td>' +
           '<td class="border p-1"><div style="' + P.recuo(r.nivel) + '">' + inp("desc", it.descricao) + '</div></td>' +
-          '<td class="border p-1">' + inp("un", it.unidade, "text-center") + '</td>' +
-          '<td class="border p-1">' + inp("qtd", fq(it.qtd), "text-right", 'inputmode="decimal"') + '</td>' +
-          '<td class="border p-1">' + inp("mat", temSplit(it) ? fpu(r2(it.mat * it.qtd)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de material do item (R$)"') + '</td>' +
-          '<td class="border p-1">' + inp("mo", temSplit(it) ? fpu(r2(it.mo * it.qtd)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de mão de obra do item (R$)"') + '</td>' +
-          '<td class="border p-1">' + inp("vu", fpu(it.valorUnit), "text-right", 'inputmode="decimal"') + '</td>' +
-          '<td class="border p-1 text-right text-xs font-semibold" data-vt>' + brl(it.valor) + '</td>' +
+          '<td class="border p-1">' + inp("mat", temSplit(it) ? fpu(r2(it.mat)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de material do item (R$)"') + '</td>' +
+          '<td class="border p-1">' + inp("mo", temSplit(it) ? fpu(r2(it.mo)) : "", "text-right", 'inputmode="decimal" placeholder="—" title="Total de mão de obra do item (R$)"') + '</td>' +
+          '<td class="border p-1">' + inp("vt", fpu(r2(it.valor)), "text-right font-semibold", 'inputmode="decimal" title="Total do item (R$) = material + mão de obra"') + '</td>' +
           '<td class="border p-1 text-right text-xs ' + (m > it.valor + 0.005 ? "text-red-600 font-semibold" : "text-slate-500") + '" title="Já lançado em medições de receita">' + (m ? brl(m) : "—") + '</td>' +
           '<td class="border p-1 text-center"><button type="button" data-v="del" class="text-red-500">✕</button></td></tr>';
       }).join("");
       box.innerHTML =
-        '<p class="text-sm text-slate-600 mb-2">Planilha contratada com o cliente (venda). É a base do <b>Contas a Receber</b>: cada medição de receita lança <b>R$ por item</b>, a quantidade é calculada e o item trava quando o saldo acaba.</p>' +
+        '<p class="text-sm text-slate-600 mb-2">Planilha contratada com o cliente (venda). É a base do <b>Contas a Receber</b>: cada medição de receita lança <b>R$ ou % por item</b> e o item trava quando o saldo acaba. Cada item é um valor total (material + mão de obra).</p>' +
         '<div class="grid sm:grid-cols-2 gap-3 mb-3">' +
           '<div><label class="text-xs font-semibold uppercase text-slate-600">Arquivo da planilha de venda (PDF/Excel)</label>' +
             '<div class="text-xs mt-1">' + (cr.anexo ? '<button type="button" id="of-venda-anx-ver" class="text-indigo-600 underline">📎 ' + esc(cr.anexo.nome || "anexo") + '</button> · <button type="button" id="of-venda-anx-del" class="text-red-500">remover</button>' : '<span class="text-slate-400">sem arquivo</span>') + '</div>' +
@@ -20265,12 +20367,12 @@ function bmAssuntoComObra(p){
         '<textarea id="of-venda-paste" rows="4" placeholder="Cole aqui as linhas do Excel, com a linha do cabeçalho (ITEM, DESCRIÇÃO, UN, QTDE, MAT, MO, UNIT, VALOR) — os títulos de grupo viram grupos. Sem cabeçalho: Item | Descrição | Un | Qtd | Preço unit. [| Total]." class="w-full border rounded-lg px-3 py-2 text-xs hidden mb-2"></textarea>' +
         (tem ? (P.temGrupos(cr.itens) ? P.barraFech("of-venda-fech") : "") +
             '<div class="overflow-x-auto"><table class="w-full text-sm border"><thead class="bg-slate-100 text-xs"><tr>' +
-            '<th class="border p-1 w-20">Item</th><th class="border p-1">Descrição</th><th class="border p-1 w-14">Un</th><th class="border p-1 w-24">Qtd</th>' +
+            '<th class="border p-1 w-20">Item</th><th class="border p-1">Descrição</th>' +
             '<th class="border p-1 w-28">Material (total)</th><th class="border p-1 w-28">Mão de obra (total)</th>' +
-            '<th class="border p-1 w-28">Preço unit.</th><th class="border p-1 w-32">Total</th><th class="border p-1 w-28">Medido</th><th class="border p-1 w-8"></th>' +
+            '<th class="border p-1 w-32">Total</th><th class="border p-1 w-28">Medido</th><th class="border p-1 w-8"></th>' +
             '</tr></thead><tbody id="of-venda-corpo">' + linhas + '</tbody>' +
-            '<tfoot class="bg-slate-50 text-sm"><tr><td colspan="4" class="border p-1 text-right font-semibold">Total da planilha de venda:</td>' +
-              '<td id="of-venda-tmat" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mat")) + '</td><td id="of-venda-tmo" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mo")) + '</td><td class="border"></td>' +
+            '<tfoot class="bg-slate-50 text-sm"><tr><td colspan="2" class="border p-1 text-right font-semibold">Total da planilha de venda:</td>' +
+              '<td id="of-venda-tmat" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mat")) + '</td><td id="of-venda-tmo" class="border p-1 text-right text-xs font-semibold">' + brl(totSplit(cr.itens, "mo")) + '</td>' +
               '<td id="of-venda-tot" class="border p-1 text-right font-bold text-indigo-700">' + brl(total(cr.itens)) + '</td><td colspan="2" class="border"></td></tr></tfoot></table></div>'
              : '<p class="text-sm text-slate-400 text-center p-4">Sem itens. Importe o Excel da planilha de venda, cole as linhas ou use "+ Linha".</p>');
       var va = el("of-venda-val");
@@ -20310,37 +20412,35 @@ function bmAssuntoComObra(p){
       var k2 = t.dataset.v;
       if(k2 === "ref") it.referencia = t.value;
       else if(k2 === "desc") it.descricao = t.value;
-      else if(k2 === "un") it.unidade = t.value;
-      else if(k2 === "qtd" || k2 === "vu"){
-        /* qtd/preço mudou: a divisão material × MO acompanha, na mesma proporção */
+      else if(k2 === "vt"){
+        /* 07/12/2026: total do item digitado; material × MO acompanha, na mesma proporção */
         var sh = temSplit(it) ? (+it.mat || 0) / ((+it.mat || 0) + (+it.mo || 0)) : null;
-        if(k2 === "qtd") it.qtd = num(t.value); else it.valorUnit = num(t.value);
+        it.valor = num(t.value);
         if(sh != null){
-          it.mat = it.valorUnit * sh; it.mo = it.valorUnit - it.mat;
-          var q = +it.qtd || 0, cm = tr.querySelector('[data-v="mat"]'), co = tr.querySelector('[data-v="mo"]');
-          if(cm) cm.value = fpu(r2(it.mat * q)); if(co) co.value = fpu(r2(it.mo * q));
+          it.mat = it.valor * sh; it.mo = it.valor - it.mat;
+          var cm = tr.querySelector('[data-v="mat"]'), co = tr.querySelector('[data-v="mo"]');
+          if(cm) cm.value = fpu(r2(it.mat)); if(co) co.value = fpu(r2(it.mo));
         }
       }
       else if(k2 === "mat" || k2 === "mo"){
-        /* 04/12/2026: digita o TOTAL de um lado; o outro completa o total do item.
-           Item ainda sem valor: o total passa a ser material + mão de obra. */
+        /* 07/12/2026: Total = material + mão de obra. Só quando o item tem total e
+           ainda não tem a divisão (ex.: importado só com valor), o 1º lado digitado
+           reparte o total (o outro completa). O modo vale do 1º ao último dígito. */
         var outro = k2 === "mat" ? "mo" : "mat", T = num(t.value);
-        if(!(+it.qtd > 0)){ it.qtd = 1; var cq = tr.querySelector('[data-v="qtd"]'); if(cq) cq.value = fq(1); }
-        var vt = r2(it.qtd * it.valorUnit);
-        if(vt > 0){
-          var resto = r2(vt - T);
-          it[k2] = T / it.qtd; it[outro] = Math.max(0, resto) / it.qtd;
+        if(!t.dataset.modo) t.dataset.modo = (r2(it.valor) > 0 && !temSplit(it)) ? "completa" : "soma";
+        if(t.dataset.modo === "completa"){
+          var vt = r2(it.valor), resto = r2(vt - T);
+          it[k2] = T; it[outro] = Math.max(0, resto);
           t.classList.toggle("text-red-600", resto < 0); t.title = resto < 0 ? "Passa do total do item (" + brl(vt) + ")" : "";
         } else {
-          it[k2] = T / it.qtd; it[outro] = +it[outro] || 0;
-          it.valorUnit = it.mat + it.mo;
-          var cv = tr.querySelector('[data-v="vu"]'); if(cv) cv.value = fpu(it.valorUnit);
+          it[k2] = T; it[outro] = +it[outro] || 0;
+          it.valor = it.mat + it.mo;
+          var cv = tr.querySelector('[data-v="vt"]'); if(cv) cv.value = fpu(r2(it.valor));
         }
-        var co2 = tr.querySelector('[data-v="' + outro + '"]'); if(co2) co2.value = fpu(r2((+it[outro] || 0) * it.qtd));
+        var co2 = tr.querySelector('[data-v="' + outro + '"]'); if(co2) co2.value = fpu(r2(+it[outro] || 0));
       }
-      if(k2 === "qtd" || k2 === "vu" || k2 === "mat" || k2 === "mo"){
-        it.valor = Math.round(it.qtd * it.valorUnit * 1e6) / 1e6;
-        var c = tr.querySelector("[data-vt]"); if(c) c.textContent = brl(it.valor);
+      if(k2 === "vt" || k2 === "mat" || k2 === "mo"){
+        it.valor = Math.round((+it.valor || 0) * 1e6) / 1e6; it.qtd = 1; it.valorUnit = it.valor;
         subtotais();
       }
     });
@@ -20349,10 +20449,10 @@ function bmAssuntoComObra(p){
       if(t.dataset && t.dataset.gn != null){ desenha(); return; }   // nome novo: refaz as chaves dos grupos
       var tr = t.closest && t.closest("[data-vi]"); if(!tr) return;
       var it = cr.itens[+tr.dataset.vi]; if(!it) return;
-      if(t.dataset.v === "qtd") t.value = fq(it.qtd);
-      if(t.dataset.v === "vu") t.value = fpu(it.valorUnit);
-      if(t.dataset.v === "mat") t.value = temSplit(it) ? fpu(r2((it.mat || 0) * it.qtd)) : "";
-      if(t.dataset.v === "mo") t.value = temSplit(it) ? fpu(r2((it.mo || 0) * it.qtd)) : "";
+      delete t.dataset.modo;
+      if(t.dataset.v === "vt") t.value = fpu(r2(it.valor));
+      if(t.dataset.v === "mat") t.value = temSplit(it) ? fpu(r2(it.mat || 0)) : "";
+      if(t.dataset.v === "mo") t.value = temSplit(it) ? fpu(r2(it.mo || 0)) : "";
     });
     box.addEventListener("click", function(e){
       var t = e.target;
@@ -20364,7 +20464,7 @@ function bmAssuntoComObra(p){
       }
       if(t.dataset && t.dataset.gadd != null){   // + item no fim do grupo
         var ult = cr.itens[+t.dataset.gadd], nv = +t.dataset.gnv;
-        var novo = norm({ unidade: "un", qtd: 0, valorUnit: 0, grupo: ult && ult.grupo ? ult.grupo.slice(0, nv + 1) : [] });
+        var novo = norm({ unidade: "vb", qtd: 1, valorUnit: 0, grupo: ult && ult.grupo ? ult.grupo.slice(0, nv + 1) : [] });
         if(P.temMatMo(cr.itens)){ novo.mat = 0; novo.mo = 0; }
         cr.itens.splice(+t.dataset.gadd + 1, 0, novo); desenha();
         var tr = box.querySelector('[data-vi="' + (+t.dataset.gadd + 1) + '"] [data-v="desc"]'); if(tr) tr.focus();
@@ -20372,7 +20472,7 @@ function bmAssuntoComObra(p){
       }
       if(t.id === "of-venda-add"){
         var ultimo = cr.itens[cr.itens.length - 1];
-        var nv2 = norm({ unidade: "un", qtd: 0, valorUnit: 0, grupo: ultimo && ultimo.grupo ? ultimo.grupo.slice() : [] });
+        var nv2 = norm({ unidade: "vb", qtd: 1, valorUnit: 0, grupo: ultimo && ultimo.grupo ? ultimo.grupo.slice() : [] });
         if(P.temMatMo(cr.itens)){ nv2.mat = 0; nv2.mo = 0; }
         cr.itens.push(nv2); desenha();
         var ds = box.querySelectorAll('[data-v="desc"]'); if(ds.length) ds[ds.length - 1].focus(); return;
@@ -20470,7 +20570,6 @@ function bmAssuntoComObra(p){
           var gsd = r2(gv - gm), gpct = gv ? gm / gv * 100 : 0;
           return '<tr data-gk="' + r.key + '"' + anc + ' class="border-b text-sm" style="' + P.corGrupo(r.nivel) + '">' +
             '<td class="px-2 py-1"><div style="' + P.recuo(r.nivel) + '"><button type="button" data-tg class="w-4 text-slate-500">▾</button> <span class="text-xs text-slate-500">' + esc(r.codigo) + '</span> ' + esc(r.nome) + '</div></td>' +
-            '<td></td><td></td>' +
             '<td class="px-2 py-1 text-right">' + brl(gv) + '</td>' +
             '<td class="px-2 py-1 text-right text-slate-500">' + (gm ? brl(gm) : "—") + ' <span class="text-[11px]">(' + gpct.toFixed(1).replace(".", ",") + '%)</span></td>' +
             '<td class="px-2 py-1 text-right">' + brl(gsd) + '</td>' +
@@ -20481,15 +20580,13 @@ function bmAssuntoComObra(p){
         var pct = it.valor ? (med / it.valor * 100) : 0;
         return '<tr' + anc + ' class="border-b text-sm ' + (acabou ? "bg-slate-50 text-slate-400" : "") + '">' +
           '<td class="px-2 py-1"><div style="' + P.recuo(r.nivel) + '">' + nomeItem(it) + '</div></td>' +
-          '<td class="px-2 py-1 text-center text-xs">' + esc(it.unidade) + '</td>' +
-          '<td class="px-2 py-1 text-right text-xs">' + fq(it.qtd) + '</td>' +
           '<td class="px-2 py-1 text-right">' + brl(it.valor) + '</td>' +
           '<td class="px-2 py-1 text-right text-slate-500">' + (med ? brl(med) : "—") + ' <span class="text-[11px]">(' + pct.toFixed(1).replace(".", ",") + '%)</span></td>' +
           '<td class="px-2 py-1 text-right font-semibold ' + (sd < -0.005 ? "text-red-600" : acabou ? "" : "text-green-700") + '">' + brl(sd) + '</td>' +
           (podeL ? '<td class="px-2 py-1">' + (acabou ? '<span class="text-xs">medido 100%</span>' : '<input data-recv="' + it.id + '" data-anc="' + r.anc.join(" ") + '" placeholder="R$ 0,00" class="w-28 border rounded px-2 py-1 text-right text-sm"/>') + '</td>' +
                    /* 04/12/2026 (dono: "não consigo especificar a porcentagem medida"): % do item nesta medição — preenche o R$ */
                    '<td class="px-2 py-1">' + (acabou ? "" : '<input data-recp="' + it.id + '" placeholder="%" inputmode="decimal" class="w-16 border rounded px-2 py-1 text-right text-sm"/>') + '</td>' +
-                   '<td class="px-2 py-1 text-right text-xs text-slate-500" data-recq="' + it.id + '">—</td>' : "") +
+                   '<td class="px-2 py-1 text-right text-xs text-slate-500" data-recq="' + it.id + '"></td>' : "") +
           '</tr>';
       }).join("");
       /* 23/11/2026 (pedido do dono): filtro de período na lista (os cards continuam com o total da obra) */
@@ -20515,10 +20612,10 @@ function bmAssuntoComObra(p){
         '</div>'; }).join("");
       var tabela = temItens ?
         (P.temGrupos(cr.itens) ? P.barraFech("rec-fech") : "") + '<div class="overflow-x-auto"><table class="w-full border rounded-lg overflow-hidden">' +
-          '<thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Item</th><th class="px-2 py-1.5 w-12">Un</th><th class="px-2 py-1.5 text-right w-20">Qtd</th><th class="px-2 py-1.5 text-right w-32">Valor do item</th><th class="px-2 py-1.5 text-right w-40">Já medido</th><th class="px-2 py-1.5 text-right w-32">Saldo</th>' +
-          (podeL ? '<th class="px-2 py-1.5 w-32">R$ nesta medição</th><th class="px-2 py-1.5 w-20">% do item</th><th class="px-2 py-1.5 text-right w-24">Qtd</th>' : "") + '</tr></thead>' +
+          '<thead class="bg-slate-50 text-xs uppercase text-slate-500"><tr><th class="px-2 py-1.5 text-left">Item</th><th class="px-2 py-1.5 text-right w-32">Valor do item</th><th class="px-2 py-1.5 text-right w-40">Já medido</th><th class="px-2 py-1.5 text-right w-32">Saldo</th>' +
+          (podeL ? '<th class="px-2 py-1.5 w-32">R$ nesta medição</th><th class="px-2 py-1.5 w-20">% do item</th><th class="px-2 py-1.5 w-24"></th>' : "") + '</tr></thead>' +
           '<tbody id="rec-corpo">' + linhasItens + '</tbody>' +
-          (podeL ? '<tfoot class="bg-slate-50"><tr><td colspan="6" class="px-2 py-1.5 text-right font-semibold">Total desta medição:</td><td id="rec-med-tot" class="px-2 py-1.5 text-right font-bold text-indigo-700">R$ 0,00</td><td></td><td></td></tr></tfoot>' : "") +
+          (podeL ? '<tfoot class="bg-slate-50"><tr><td colspan="4" class="px-2 py-1.5 text-right font-semibold">Total desta medição:</td><td id="rec-med-tot" class="px-2 py-1.5 text-right font-bold text-indigo-700">R$ 0,00</td><td></td><td></td></tr></tfoot>' : "") +
         '</table></div>' : "";
       corpo = '' +
   '<div class="bg-white rounded-xl border p-5 mb-4">' +
@@ -20539,7 +20636,7 @@ function bmAssuntoComObra(p){
   '<div class="bg-white rounded-xl border p-5 mb-4">' +
     '<h3 class="font-semibold text-indigo-700 mb-1">➕ Nova medição de receita</h3>' +
     (temItens ?
-      '<p class="text-xs text-slate-500 mb-3">Informe o <b>valor (R$) executado nesta medição</b> em cada item — a quantidade é calculada pelo preço unitário. O item trava quando o saldo acaba.</p>' + tabela +
+      '<p class="text-xs text-slate-500 mb-3">Informe o <b>valor (R$) ou o % executado nesta medição</b> em cada item. O item trava quando o saldo acaba.</p>' + tabela +
       '<div class="grid sm:grid-cols-3 gap-3 mt-3">' +
         '<div class="sm:col-span-2"><label class="text-xs font-semibold uppercase text-slate-600">Descrição *</label><input id="rec-desc" placeholder="Ex.: Medição 03 — maio/2026" class="w-full border rounded-lg px-3 py-2 mt-1"/></div>' +
         '<div><label class="text-xs font-semibold uppercase text-slate-600">Anexo (medição)</label><input id="rec-file" type="file" class="block mt-2 text-xs"/></div>' +
@@ -20607,7 +20704,7 @@ function bmAssuntoComObra(p){
       var v = parseBRL(inp.value), passou = v > saldoDe(it) + 0.005;
       inp.classList.toggle("ring-2", passou); inp.classList.toggle("ring-red-400", passou);
       var q = document.querySelector('[data-recq="' + inp.dataset.recv + '"]');
-      if(q) q.innerHTML = passou ? '<span class="text-red-600 font-semibold">passa do saldo</span>' : (v && it.valorUnit ? fq(r2(v / it.valorUnit * 10000) / 10000) + " " + esc(it.unidade) : "—");
+      if(q) q.innerHTML = passou ? '<span class="text-red-600 font-semibold">passa do saldo</span>' : "";   /* 07/12/2026: sem Qtd — mede por R$ ou % */
     }
     /* total da medição e o subtotal de cada grupo */
     function recalc(e){
