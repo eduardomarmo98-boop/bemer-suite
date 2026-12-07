@@ -16102,7 +16102,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.07.3';
+var APP_VERSION = '2026.12.07.4';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -16484,6 +16484,320 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     window._bemerPulled=true;try{localStorage.setItem('bemer_cloud_cache',JSON.stringify({em:Date.now(),env:ENVN}));}catch(e){}
   }
 
+  /* =====================================================================
+     07/12/2026 — DUAS PESSOAS NO MESMO REGISTRO (migração 0133)
+     Entra DENTRO do v25_cloud (montar.js, parte 6z), logo antes do pushAll:
+     usa sb, T, snap, S, KEYOF, byId, maxNum, _semAssinantes do próprio fecho.
+
+     · Versão: cada registro carrega `_v` (= atualizado_em do banco) e a tela
+       manda essa versão junto. Se outra pessoa gravou antes, o banco recusa
+       (P0409 'registro_alterado'). As outras linhas do mesmo lote gravam
+       normalmente; a que conflitou é recarregada e a pessoa recebe o aviso.
+     · Falso conflito (a versão mudou mas o conteúdo que eu vi é o mesmo — ex.:
+       função do banco como pc_assumir, que eu já espelhei): grava de novo
+       com a versão nova, sem aviso. Uma vez só (sem laço).
+     · Formulário aberto: a versão fica PRESA na de quando abriu (o tempo real
+       atualiza o resto da tela, mas não "perdoa" quem salva um formulário
+       velho). Se o registro mudar enquanto está aberto: faixa "Recarregar".
+     · Configurações: só as chaves alteradas (financeiro.config_mesclar).
+     ===================================================================== */
+  const BM_VER={obras:1,fornecedores:1,saes:1,solicitacoes:1,contratos:1,medicoes:1,
+    pedidos_compra:1,financeiro:1,custos_indiretos:1,contas_receber:1};
+  const _bmMeus={};          /* id|versão gravados por mim (não é "outra pessoa") */
+  let _bmConflitos=[];       /* conflitos do pushAll em curso */
+  let _bmFixo=null;          /* {chave,tab,id,v,vNovo} — registro aberto em formulário */
+  let _bmFormCache={em:0,f:null};
+  const _bmBase={};          /* tabela|id → retrato de QUANDO o formulário abriu (o snap passa a ser o do banco) */
+
+  /* versão comparável: o banco (PostgREST) e o tempo real escrevem a hora de jeitos diferentes */
+  function bmVerKey(v){
+    if(!v)return '';
+    const s=String(v).replace(' ','T');
+    const m=s.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(.*)$/);
+    if(!m)return s;
+    let tz=(m[3]||'Z').trim(); if(/^[+-]\d\d$/.test(tz))tz+=':00'; if(/^[+-]\d{4}$/.test(tz))tz=tz.slice(0,3)+':'+tz.slice(3);
+    const ms=Date.parse(m[1]+(tz||'Z'));
+    return (isNaN(ms)?m[1]:String(ms))+'.'+((m[2]||'')+'000000').slice(0,6);
+  }
+  function bmMeu(id,v){ if(id&&v)_bmMeus[id+'|'+bmVerKey(v)]=1; }
+  window.bmVerIgual=function(a,b){ return bmVerKey(a)===bmVerKey(b); };
+
+  /* ---- qual registro está aberto em formulário ---- */
+  function bmFormAberto(){
+    const agora=Date.now(); if(agora-_bmFormCache.em<80)return _bmFormCache.f;
+    let f=null;
+    try{
+      const rn=(typeof R!=='undefined'&&R)?R.name:'', rp=(typeof R!=='undefined'&&R&&R.params)||{};
+      if(rn==='medicaoForm'&&window.__medEdit) f={tab:'medicoes',id:window.__medEdit};
+      else if(rn==='pedidoForm'&&rp.id) f={tab:'pedidos_compra',id:rp.id};
+      else if(rn==='saeForm'&&rp.id) f={tab:'saes',id:rp.id};
+      else if(rn==='editar'&&rp.id) f={tab:'solicitacoes',id:rp.id};
+      else if(window._bmObraForm&&document.getElementById('of-save')) f={tab:'obras',id:window._bmObraForm};
+      else if(window._bmFornForm&&document.getElementById('ff-nome')) f={tab:'fornecedores',id:window._bmFornForm};
+    }catch(e){ f=null; }
+    _bmFormCache={em:agora,f:f};
+    return f;
+  }
+  /* o formulário de obra e o de fornecedor abrem na própria lista (sem rota): guarda o id */
+  function bmEnvolveForms(){
+    [['abrirFormObra','_bmObraForm'],['abrirFormForn','_bmFornForm']].forEach(function(p){
+      const fn=window[p[0]]; if(typeof fn!=='function'||fn._bmPin)return;
+      const novo=function(id){ window[p[1]]=id||null; _bmFormCache.em=0; return fn.apply(this,arguments); };
+      novo._bmPin=true; window[p[0]]=novo;
+    });
+  }
+  window.addEventListener('load',bmEnvolveForms);
+  setTimeout(bmEnvolveForms,0);
+
+  /* chamado pelo T.from: versão presa se o registro está aberto em formulário */
+  function bmFixoDe(t,id,vServ){
+    const f=bmFormAberto();
+    if(!f){ _bmFixo=null; return null; }
+    const chave=f.tab+'|'+f.id;
+    if(!_bmFixo||_bmFixo.chave!==chave){
+      const o=byId(S[KEYOF[f.tab]],f.id);
+      _bmFixo={chave:chave,tab:f.tab,id:f.id,v:o?(o._v||null):null,vNovo:null};
+      _bmBase[chave]=(snap[f.tab]||{})[f.id];
+    }
+    if(t!==_bmFixo.tab||id!==_bmFixo.id||!_bmFixo.v)return null;
+    _bmFixo.vNovo=vServ||null;
+    if(vServ&&bmVerKey(vServ)!==bmVerKey(_bmFixo.v)&&!_bmMeus[id+'|'+bmVerKey(vServ)]) setTimeout(bmFaixa,0);
+    return _bmFixo;
+  }
+
+  /* ---- versão no T (to/from) das tabelas que a tela grava ---- */
+  Object.keys(BM_VER).forEach(function(t){
+    if(!T[t]||T[t]._from0)return;
+    const to0=T[t].to, from0=T[t].from;
+    T[t]._from0=from0;
+    T[t].to=function(o){ const r=to0(o); r.atualizado_em=(o&&o._v)||null; return r; };
+    T[t].from=function(r){
+      const o=from0(r); const vs=(r&&r.atualizado_em)||null;
+      const fx=(r&&r.id)?bmFixoDe(t,r.id,vs):null;
+      o._v=fx?fx.v:vs;
+      return o;
+    };
+  });
+
+  function bmEhConflito(e){ return !!e&&(e.code==='P0409'||/registro_alterado/.test(e.message||'')); }
+  function bmDetalhe(e){ try{ return JSON.parse((e&&e.details)||'{}')||{}; }catch(_){ return {}; } }
+  const _bmJ=x=>JSON.stringify(x===undefined?null:x);
+
+  /* conflito "de mentira": o que mudou no banco eu já tenho (ou não mudou nada que a tela grava) */
+  async function bmFalsoConflito(t,rr){
+    try{
+      const r=await sb.from(t).select('*').eq('id',rr.id).maybeSingle();
+      if(r.error||!r.data||!r.data.atualizado_em)return null;
+      const o=T[t]._from0(r.data); o._v=null;
+      const srv=T[t].to(o);
+      let base={}; try{ base=JSON.parse(_bmBase[t+'|'+rr.id]||(snap[t]||{})[rr.id]||'{}')||{}; }catch(_){}
+      const ks={}; [srv,base,rr].forEach(x=>Object.keys(x).forEach(k=>{ ks[k]=1; }));
+      delete ks.atualizado_em;
+      for(const k in ks){
+        const s=_bmJ(srv[k]);
+        if(s!==_bmJ(base[k])&&s!==_bmJ(rr[k]))return null;   /* outra pessoa mudou algo que eu não tenho */
+      }
+      return r.data.atualizado_em;
+    }catch(e){ return null; }
+  }
+
+  /* o lote caiu por conflito: grava linha a linha; só a que conflita fica de fora */
+  async function bmLinhaALinha(t,_b,_sel){
+    const ok=[],data=[]; let error=null;
+    for(const rr of _b){
+      let r=await sb.from(t).upsert([rr],{onConflict:'id'}).select(_sel);
+      if(r.error&&bmEhConflito(r.error)){
+        const v=await bmFalsoConflito(t,rr);
+        if(v){ rr.atualizado_em=v; r=await sb.from(t).upsert([rr],{onConflict:'id'}).select(_sel); }
+      }
+      if(r.error&&bmEhConflito(r.error)){ _bmConflitos.push({t:t,id:rr.id,det:bmDetalhe(r.error)}); continue; }
+      if(r.error){ error=error||r.error; continue; }
+      ok.push(rr); (r.data||[]).forEach(d=>data.push(d));
+    }
+    return {ok:ok,data:data,error:error};
+  }
+
+  /* depois de gravar: número, versão nova e o retrato (snap) do que foi gravado */
+  function bmMarcaGravados(t,rows,enviados,data){
+    const dd={}; (data||[]).forEach(d=>{ if(d&&d.id)dd[d.id]=d; });
+    const sn=snap[t]=snap[t]||{};
+    enviados.forEach(rr=>{
+      const o=byId(rows,rr.id), d=dd[rr.id];
+      if(d&&d.numero){ if(o&&!o.numero)o.numero=d.numero; if(!rr.numero)rr.numero=d.numero; }
+      if(BM_VER[t]){
+        const v=(d&&d.atualizado_em)||null;
+        rr.atualizado_em=v; if(o)o._v=v; bmMeu(rr.id,v); delete _bmBase[t+'|'+rr.id];
+        if(_bmFixo&&_bmFixo.tab===t&&_bmFixo.id===rr.id){ _bmFixo.v=v; _bmFixo.vNovo=v; }
+      }
+      sn[rr.id]=JSON.stringify(rr);   /* se o objeto mudou durante a gravação, a diferença sobe na próxima */
+    });
+  }
+
+  /* grava as linhas alteradas de uma tabela (antes: dentro do pushAll) */
+  async function bmGravaTabela(t,key,rows,mudados){
+    const _temNum=(t==='saes'||t==='solicitacoes'||t==='contratos'||t==='medicoes'||t==='pedidos_compra'||t==='contas_receber');
+    const _sel=(_temNum?'id,numero':'id')+(BM_VER[t]?',atualizado_em':'');
+    const _pf={saes:'SAE',solicitacoes:'SC',contratos:'CT',medicoes:'MED',pedidos_compra:'PC',contas_receber:'REC'}[t];
+    let error=null;
+    for(let _i=0;_i<mudados.length;_i+=400){
+      const _b=mudados.slice(_i,_i+400);
+      let r=await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel);
+      if(r.error&&/assinantes/i.test(r.error.message||'')){
+        /* coluna nova ainda nao criada no banco (migration 0013): grava sem ela */
+        _semAssinantes=true;
+        _b.forEach(function(rr){ delete rr.assinantes; });
+        r=await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel);
+      }
+      if(r.error&&_temNum&&!bmEhConflito(r.error)&&/duplicate key|numero/i.test(r.error.message||'')){
+        _b.forEach(rr=>{const o=byId(rows,rr.id);if(o){o.numero=maxNum(key,_pf);rr.numero=o.numero;}});
+        r=await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel);
+      }
+      if(r.error&&t==='financeiro'&&/uq_fin_/.test(r.error.message||'')){
+        /* 29/10/2026 (0085): um lançamento vivo por medição/compra — o repetido local é descartado */
+        const _ex=await sb.from('financeiro').select('id,medicao_id,pedido_compra_id').is('deleted_at',null).neq('status','cancelada');
+        const _nb={}; (_ex.data||[]).forEach(x=>{ if(x.medicao_id)_nb['m'+x.medicao_id]=x.id; if(x.pedido_compra_id)_nb['p'+x.pedido_compra_id]=x.id; });
+        const _rep=rr=>(rr.medicao_id&&_nb['m'+rr.medicao_id]&&_nb['m'+rr.medicao_id]!==rr.id)||(rr.pedido_compra_id&&_nb['p'+rr.pedido_compra_id]&&_nb['p'+rr.pedido_compra_id]!==rr.id);
+        const _fora=_b.filter(_rep).map(rr=>rr.id);
+        if(_fora.length){
+          S.financeiro=(S.financeiro||[]).filter(x=>_fora.indexOf(x.id)<0);
+          _b.splice(0,_b.length,..._b.filter(rr=>_fora.indexOf(rr.id)<0));
+          r=_b.length?await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel):{data:[],error:null};
+        }
+      }
+      if(r.error&&bmEhConflito(r.error)){
+        const rl=await bmLinhaALinha(t,_b,_sel);
+        bmMarcaGravados(t,rows,rl.ok,rl.data);
+        if(rl.error){ error=rl.error; break; }
+        continue;
+      }
+      if(r.error){ error=r.error; break; }
+      bmMarcaGravados(t,rows,_b,r.data);
+    }
+    if(error) throw new Error(t+': '+error.message);
+  }
+
+  /* configurações: só as chaves que mudaram (0133: financeiro.config_mesclar) */
+  async function bmGravaConfig(){
+    const atual=S.config||{};
+    if(JSON.stringify(atual)===snapCfg)return;
+    let base={}; try{ base=JSON.parse(snapCfg||'{}')||{}; }catch(_){}
+    const set={},del=[];
+    Object.keys(atual).forEach(k=>{ if(_bmJ(atual[k])!==_bmJ(base[k]))set[k]=atual[k]; });
+    Object.keys(base).forEach(k=>{ if(!(k in atual))del.push(k); });
+    if(!Object.keys(set).length&&!del.length){ snapCfg=JSON.stringify(atual); return; }
+    const enviado=JSON.parse(JSON.stringify(set));
+    const r=await sb.rpc('config_mesclar',{p_set:set,p_del:del});
+    if(r.error){
+      if(r.error.code==='PGRST202'||/config_mesclar/.test(r.error.message||'')){
+        /* banco ainda sem a 0133: grava como antes (linha inteira) */
+        const r2=await sb.from('config').upsert({id:1,dados:S.config},{onConflict:'id'});
+        if(!r2.error)snapCfg=JSON.stringify(S.config);
+      } else console.warn('config:',r.error.message);
+      return;
+    }
+    const srv=(r.data&&typeof r.data==='object')?r.data:{};
+    Object.keys(srv).forEach(k=>{
+      const mexeuDepois=(k in set)?_bmJ(S.config[k])!==_bmJ(enviado[k]):_bmJ(S.config[k])!==_bmJ(base[k]);
+      if(!mexeuDepois)S.config[k]=srv[k];   /* chave que outra pessoa mudou chega aqui também */
+    });
+    const novoSnap={};
+    Object.keys(S.config).forEach(k=>{ novoSnap[k]=(k in srv)?srv[k]:((k in set)?enviado[k]:base[k]); });
+    snapCfg=JSON.stringify(novoSnap);
+  }
+
+  /* ---- aviso + recarregar só o que conflitou ---- */
+  function bmRotulo(t,id,det){
+    const o=byId(S[KEYOF[t]],id)||{}; const r=(det&&det.rotulo)||'';
+    switch(t){
+      case 'obras': return 'a obra '+(o.nome||r);
+      case 'fornecedores': return 'o fornecedor '+(o.nome||o.razaoSocial||r);
+      case 'pedidos_compra': return 'o pedido de compra '+(o.numero||r);
+      case 'medicoes': return 'a medição '+(o.numero||r);
+      case 'contratos': return 'o contrato '+(o.numero||r);
+      case 'solicitacoes': return 'a solicitação '+(o.numero||r);
+      case 'saes': return 'a SAE '+(o.numero||r);
+      case 'financeiro': { let ref=''; try{ ref=window.bmRefLancamento?window.bmRefLancamento(o):''; }catch(_){} return 'o lançamento financeiro'+(ref?' '+ref:''); }
+      case 'custos_indiretos': return 'o custo indireto '+(o.descricao||r);
+      case 'contas_receber': return 'a conta a receber '+(o.numero||r);
+    }
+    return 'um registro';
+  }
+  function bmEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+  function bmAvisoConflito(lista){
+    const linhas=lista.map(c=>'<li style="margin:4px 0"><b>'+bmEsc(bmRotulo(c.t,c.id,c.det))+'</b>'+
+      (c.det&&c.det.quem?' <span style="color:#475569">— alterado por '+bmEsc(c.det.quem)+'</span>':'')+'</li>').join('');
+    const um=lista.length===1, c0=lista[0];
+    const ant=document.getElementById('bm-conflito'); if(ant)ant.remove();
+    const ov=document.createElement('div'); ov.id='bm-conflito';
+    ov.style.cssText='position:fixed;inset:0;z-index:10000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center;padding:16px;font-family:Poppins,system-ui,sans-serif';
+    ov.innerHTML='<div role="alertdialog" style="background:#fff;border-radius:14px;max-width:520px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.25);overflow:hidden">'+
+      '<div style="background:#00296B;color:#fff;padding:12px 18px;font-weight:700">Alteração não salva</div>'+
+      '<div style="padding:16px 18px;color:#0f172a;font-size:14px;line-height:1.5">'+
+      (um?'<p style="margin:0 0 8px">Outra pessoa'+(c0.det&&c0.det.quem?' (<b>'+bmEsc(c0.det.quem)+'</b>)':'')+' alterou <b>'+bmEsc(bmRotulo(c0.t,c0.id,c0.det))+'</b> enquanto você editava.</p>'
+          :'<p style="margin:0 0 8px">Outra pessoa alterou estes registros enquanto você editava:</p><ul style="margin:0 0 8px 18px;padding:0">'+linhas+'</ul>')+
+      '<p style="margin:0">A tela foi atualizada com o que está gravado. <b>Refaça sua alteração.</b></p>'+
+      '<p style="margin:8px 0 0;font-size:12px;color:#64748b">O resto do que você salvou foi gravado normalmente.</p></div>'+
+      '<div style="padding:0 18px 16px;text-align:right"><button type="button" id="bm-conflito-ok" style="background:#FE9400;color:#fff;border:0;border-radius:8px;padding:8px 18px;font-weight:700;cursor:pointer">Entendi</button></div></div>';
+    document.body.appendChild(ov);
+    ov.querySelector('#bm-conflito-ok').onclick=()=>ov.remove();
+  }
+  async function bmTrataConflitos(){
+    if(!_bmConflitos.length)return;
+    const lista=_bmConflitos; _bmConflitos=[];
+    for(const c of lista){
+      try{
+        const r=await sb.from(c.t).select('*').eq('id',c.id).maybeSingle();
+        if(r.error)continue;
+        const arr=S[KEYOF[c.t]]=S[KEYOF[c.t]]||[];
+        if(!r.data||r.data.deleted_at){ S[KEYOF[c.t]]=arr.filter(x=>!(x&&x.id===c.id)); if(snap[c.t])delete snap[c.t][c.id]; continue; }
+        const n=T[c.t]._from0(r.data); n._v=r.data.atualizado_em||null;
+        let o=byId(arr,c.id);
+        if(o){ Object.keys(o).forEach(k=>{ if(!(k in n))delete o[k]; }); Object.assign(o,n); } else { arr.push(n); o=n; }
+        snap[c.t]=snap[c.t]||{}; snap[c.t][c.id]=JSON.stringify(T[c.t].to(o));
+        if(_bmFixo&&_bmFixo.tab===c.t&&_bmFixo.id===c.id)_bmFixo=null;
+        delete _bmBase[c.t+'|'+c.id];
+      }catch(e){ console.warn('conflito (recarregar):',e); }
+    }
+    if(window.__medEdit&&lista.some(c=>c.t==='medicoes'&&c.id===window.__medEdit))window.__medEdit=null;
+    bmFaixaFora();
+    bmAvisoConflito(lista);
+    try{ render(); }catch(e){}
+    setTimeout(()=>{ try{ window._lastRefresh=0; if(window.bemerRefresh)window.bemerRefresh(); }catch(_){} },1500);
+  }
+
+  /* ---- faixa: o registro do formulário aberto mudou ---- */
+  function bmFaixaFora(){ const f=document.getElementById('bm-faixa-alterado'); if(f)f.remove(); }
+  function bmFaixa(){
+    if(!_bmFixo||document.getElementById('bm-faixa-alterado'))return;
+    const d=document.createElement('div'); d.id='bm-faixa-alterado'; d.dataset.chave=_bmFixo.chave;
+    d.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9998;background:#FFF4E0;border:1px solid #FE9400;color:#00296B;border-radius:10px;padding:8px 10px 8px 14px;font-size:13px;font-weight:600;box-shadow:0 6px 18px rgba(0,0,0,.15);display:flex;align-items:center;gap:10px;max-width:94vw;font-family:Poppins,system-ui,sans-serif';
+    d.innerHTML='<span>⚠ Este registro foi alterado por outra pessoa enquanto você editava.</span>'+
+      '<button type="button" data-bm-rec style="background:#00296B;color:#fff;border:0;border-radius:7px;padding:5px 12px;font-weight:700;cursor:pointer">Recarregar</button>'+
+      '<button type="button" data-bm-x title="Continuar editando (ao salvar, você recebe o aviso)" style="background:none;border:0;color:#64748b;font-size:16px;cursor:pointer">×</button>';
+    document.body.appendChild(d);
+    d.querySelector('[data-bm-x]').onclick=()=>d.remove();
+    d.querySelector('[data-bm-rec]').onclick=bmRecarregarForm;
+  }
+  function bmRecarregarForm(){
+    bmFaixaFora();
+    const p=_bmFixo; _bmFixo=null; _bmFormCache.em=0;
+    if(p)delete _bmBase[p.chave];
+    if(!p){ try{ render(); }catch(_){} return; }
+    const o=byId(S[KEYOF[p.tab]],p.id);
+    if(o&&p.vNovo){ o._v=p.vNovo; snap[p.tab]=snap[p.tab]||{}; snap[p.tab][p.id]=JSON.stringify(T[p.tab].to(o)); }
+    try{
+      if(p.tab==='obras'&&typeof window.abrirFormObra==='function')window.abrirFormObra(p.id);
+      else render();
+    }catch(e){ console.warn('recarregar formulário:',e); }
+  }
+  /* saiu do formulário: a faixa some */
+  setInterval(function(){
+    const fx=document.getElementById('bm-faixa-alterado'); if(!fx)return;
+    const f=bmFormAberto(); if(!f||(f.tab+'|'+f.id)!==fx.dataset.chave)fx.remove();
+  },1000);
+  window.bmSoltarFixo=function(){ if(_bmFixo)delete _bmBase[_bmFixo.chave]; _bmFixo=null; _bmFormCache.em=0; bmFaixaFora(); };
+
+
   /* ---------- PUSH: app → banco (diferenças) ---------- */
   async function pushAll(){
     let _piDirty=false;
@@ -16498,42 +16812,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
         if(snap[t][o.id]!==j){ mudados.push(row); }
       }
       if(mudados.length){
-        const _temNum=(t==='saes'||t==='solicitacoes'||t==='contratos'||t==='medicoes'||t==='pedidos_compra'||t==='contas_receber');
-        const _sel=_temNum?'id,numero':'id';const _pf={saes:'SAE',solicitacoes:'SC',contratos:'CT',medicoes:'MED',pedidos_compra:'PC',contas_receber:'REC'}[t];
-        let data=[],error=null;
-        for(let _i=0;_i<mudados.length;_i+=400){
-          const _b=mudados.slice(_i,_i+400);
-          let r=await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel);
-          if(r.error&&/assinantes/i.test(r.error.message||'')){
-            /* coluna nova ainda nao criada no banco (migration 0013): grava sem ela */
-            _semAssinantes=true;
-            _b.forEach(function(rr){ delete rr.assinantes; });
-            r=await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel);
-          }
-          if(r.error&&_temNum&&/duplicate key|numero/i.test(r.error.message||'')){
-            _b.forEach(rr=>{const o=byId(rows,rr.id);if(o){o.numero=maxNum(key,_pf);rr.numero=o.numero;}});
-            r=await sb.from(t).upsert(_b,{onConflict:'id'}).select('id,numero');
-          }
-          if(r.error&&t==='financeiro'&&/uq_fin_/.test(r.error.message||'')){
-            const _ex=await sb.from('financeiro').select('id,medicao_id,pedido_compra_id').is('deleted_at',null).neq('status','cancelada');
-            const _nb={}; (_ex.data||[]).forEach(x=>{ if(x.medicao_id)_nb['m'+x.medicao_id]=x.id; if(x.pedido_compra_id)_nb['p'+x.pedido_compra_id]=x.id; });
-            const _rep=rr=>(rr.medicao_id&&_nb['m'+rr.medicao_id]&&_nb['m'+rr.medicao_id]!==rr.id)||(rr.pedido_compra_id&&_nb['p'+rr.pedido_compra_id]&&_nb['p'+rr.pedido_compra_id]!==rr.id);
-            const _fora=_b.filter(_rep).map(rr=>rr.id);
-            if(_fora.length){
-              S.financeiro=(S.financeiro||[]).filter(x=>_fora.indexOf(x.id)<0);
-              _b.splice(0,_b.length,..._b.filter(rr=>_fora.indexOf(rr.id)<0));
-              r=_b.length?await sb.from(t).upsert(_b,{onConflict:'id'}).select(_sel):{data:[],error:null};
-            }
-          }
-          if(r.error){error=r.error;break;}
-          data=data.concat(r.data||[]);
-        }
-        if(error) throw new Error(t+': '+error.message);
-        (data||[]).forEach(d=>{
-          const o=byId(rows,d.id);
-          if(o&&d.numero&&!o.numero){o.numero=d.numero;}
-        });
-        for(const o of rows){ if(o&&vivos[o.id]){ snap[t][o.id]=JSON.stringify(T[t].to(o)); } }
+        await bmGravaTabela(t,key,rows,mudados);   /* 07/12/2026: custos-concorrencia.js (versão + conflito por linha) */
         if(t==='planilha_insumos')_piDirty=true;
       }
     }
@@ -16554,10 +16833,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       }
     }
     if(_piDirty){try{const _r=(S.planilhaInsumosGlobal||[]).filter(x=>x&&UUIDRX.test(String(x.id))).map(x=>({id:x.id,item:x.item||'',subitem:x.subitem||'',descricao:x.descricao||'',unidade:x.unidade||'',equiv:x.equiv||''}));localStorage.setItem('bemer_pl2_'+ENVN,JSON.stringify({n:_r.length,rows:_r}));}catch(e){}}
-    if(JSON.stringify(S.config)!==snapCfg){
-      const {error}=await sb.from('config').upsert({id:1,dados:S.config},{onConflict:'id'});
-      if(!error) snapCfg=JSON.stringify(S.config);
-    }
+    await bmGravaConfig();   /* 07/12/2026: só as chaves alteradas (0133) */
     /* 28/09/2026: nome, perfil, WhatsApp e ativo são do PORTAL (Cadastros) e
        não se gravam daqui. Daqui sai só o que é do Financeiro: as obras que a
        pessoa vê (só a diretoria grava — o banco confere) e o webhook. */
@@ -16607,8 +16883,10 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     syncing=true;pendente=false;
     try{ await pushAll(); setStatus('ok'); }
     catch(e){ console.warn('v25 push:',e); setStatus('erro',e.message); }
+    try{ await bmTrataConflitos(); }catch(e){ console.warn('conflito:',e); }
     syncing=false;
     if(pendente) runPush();
+    else if(window._bmRtDepois){ window._bmRtDepois=false; if(window.bmRtPuxar) window.bmRtPuxar(); }
   }
   const _save25=window.save;
   window.save=function(){
@@ -16745,8 +17023,8 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     try{
       canal=sb.channel('financeiro-rt').on('postgres_changes',{event:'*',schema:'financeiro'},()=>{
         clearTimeout(pullTimer);
-        pullTimer=setTimeout(async()=>{
-          if(syncing||pendente)return;
+        pullTimer=setTimeout(window.bmRtPuxar=async()=>{
+          if(syncing||pendente){ window._bmRtDepois=true; return; }   /* 07/12/2026: não descarta — puxa ao fim do salvamento */
           var _rtb=(typeof _sig==="function")?_sig():null; try{ await pullAll(); }catch(e){console.warn('v25 rt:',e);return;}
           if(_rtb!=null&&_sig()===_rtb)return;
           var _ae=document.activeElement, foco=_ae&&/^(INPUT|TEXTAREA|SELECT)$/.test(_ae.tagName);
@@ -19541,6 +19819,46 @@ function bmAssuntoComObra(p){
       e.preventDefault(); e.stopImmediatePropagation();
       alert("Para enviar a medição, falta:\n\n• " + faltam.join("\n• "));
     }
+  }, true);
+
+  /* ---- 07/12/2026 (0133): antes de salvar a EDIÇÃO, confere no banco ----
+     Se outra pessoa aprovou (ou mudou) a medição enquanto esta tela estava
+     aberta, a edição não sobe — antes a medição aprovada voltava para
+     "aguardando o coordenador". O banco também recusa (versão e status). */
+  var ROT = { aprovada:"aprovada", reprovada:"reprovada", cancelada:"cancelada" };
+  async function conferirEdicao(ed){
+    if(EDITAVEL.indexOf(ed.status) < 0)
+      return "Esta medição já está " + (ROT[ed.status] || ed.status) + " — não dá mais para editar.";
+    var sb = null; try { sb = window.finSb && window.finSb(); } catch(e){}
+    if(!sb) return null;
+    var r = await sb.from("medicoes").select("status,atualizado_em").eq("id", ed.id).maybeSingle();
+    if(r.error || !r.data) return null;   // sem resposta: quem confere é o banco, na gravação
+    if(EDITAVEL.indexOf(r.data.status) < 0)
+      return "Outra pessoa deixou esta medição " + (ROT[r.data.status] || r.data.status) + " enquanto você editava.\n\nSua edição NÃO foi salva. A tela será atualizada.";
+    if(ed._v && window.bmVerIgual && !window.bmVerIgual(ed._v, r.data.atualizado_em))
+      return "Outra pessoa alterou esta medição enquanto você editava.\n\nSua edição NÃO foi salva. A tela será atualizada; refaça sua alteração.";
+    return null;
+  }
+  document.addEventListener("click", function(e){
+    var b = e.target && e.target.closest ? e.target.closest("#btn-salvar-m") : null;
+    if(!b || b._bmConferido) return;
+    var ed = medEditada(); if(!ed) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if(b._bmConferindo) return;
+    b._bmConferindo = true;
+    conferirEdicao(ed).then(function(msg){
+      b._bmConferindo = false;
+      if(msg){
+        alert(msg);
+        window.__medEdit = null; window._medAnx = null;
+        try { if(window.bmSoltarFixo) window.bmSoltarFixo(); } catch(_){}
+        try { window._lastRefresh = 0; if(window.bemerRefresh) window.bemerRefresh(); } catch(_){}
+        go("medicaoDet", { id: ed.id });
+        return;
+      }
+      b._bmConferido = true;
+      try { b.click(); } finally { b._bmConferido = false; }
+    }, function(){ b._bmConferindo = false; b._bmConferido = true; try { b.click(); } finally { b._bmConferido = false; } });
   }, true);
 
   /* erro escondido no salvar (exceção no meio do clique) vira mensagem */

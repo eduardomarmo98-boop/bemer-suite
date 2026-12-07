@@ -214,7 +214,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.11.18.1';
+var APP_VERSION = '2026.12.07.1';
 var AMBIENTE    = 'homologação';
 /* Edge function que cria o acesso (auth + core.pessoas + e-mail de senha). */
 var FUNCAO_CRIAR_PESSOA = 'core-criar-usuario';   // NUNCA 'criar-usuario': é a edge do Docs no mesmo projeto
@@ -758,7 +758,15 @@ function abrirPessoa(id){
             function(lista){ return sb.schema('financeiro').rpc('definir_obras_da_pessoa', { p_pessoa: p.id, p_obras: lista }).then(ok); })
         : null;
       var mudouDocs = !!planoDocs, mudouFin = !!planoFin;
-      var passo = Object.keys(dados).length ? core('pessoas').update(dados).eq('id', p.id).then(ok) : Promise.resolve();
+      /* 07/12/2026: as obras se gravam trocando a lista INTEIRA. Antes de gravar
+         qualquer coisa, confere se a lista no banco ainda é a que esta tela
+         leu; se outra pessoa mexeu no meio, avisa em vez de sobrescrever. */
+      var conferir = (mudouObras || planoDocs || planoFin)
+        ? conferirObrasLidas(p, { flow: mudouObras ? { lista: marc } : null,
+                                  docs: planoDocs ? { lista: marcDocs, todas: eraTodasDocs } : null,
+                                  fin:  planoFin  ? { lista: marcFin,  todas: eraTodasFin }  : null })
+        : Promise.resolve();
+      var passo = conferir.then(function(){ return Object.keys(dados).length ? core('pessoas').update(dados).eq('id', p.id).then(ok) : null; });
       return passo.then(function(){ return mudouObras ? definirObras(p.id, marc, novas) : null; })
         .then(function(){ return planoDocs ? planoDocs() : null; })
         .then(function(){ return planoFin ? planoFin() : null; })
@@ -894,6 +902,41 @@ function criarAcesso(corpo){
       throw new Error(m);
     }
     return d;
+  });
+}
+
+/* 07/12/2026: a lista de obras que está no banco agora é a mesma que a tela
+   leu ao abrir? (lista e marca "Todas" da 0053). Diferente = outra pessoa
+   gravou no meio: fecha o modal e avisa (o modal recarrega a tela). */
+function mesmaLista(a, b){
+  a = (a || []).map(String).sort(); b = (b || []).map(String).sort();
+  return a.length === b.length && a.every(function(x, i){ return x === b[i]; });
+}
+function conferirObrasLidas(p, q){
+  var temTodas = (q.docs || q.fin) && D.obrasTodas;
+  return Promise.all([
+    q.flow ? core('pessoa_obras').select('obra_id').eq('pessoa_id', p.id).then(ok) : null,
+    q.docs ? sb.schema('core').rpc('obras_docs_para_cadastro').then(ok) : null,
+    q.fin  ? sb.schema('financeiro').rpc('obras_para_cadastro').then(ok) : null,
+    temTodas ? sb.schema('core').rpc('obras_todas_para_cadastro').then(ok) : null
+  ]).then(function(rs){
+    var todas = rs[3] && Array.isArray(rs[3].data) ? rs[3].data : null;
+    var marca = function(modulo){ return todas.some(function(x){ return x.pessoa_id === p.id && x.modulo === modulo; }); };
+    var mudou = [];
+    if(q.flow && !mesmaLista((rs[0].data || []).map(function(x){ return x.obra_id; }), q.flow.lista)) mudou.push('Flow');
+    if(q.docs){
+      var md = ((rs[1].data && rs[1].data.marcadas) || []).find(function(x){ return x.pessoa_id === p.id; });
+      if(!mesmaLista(md ? (md.obra_ids || []).map(Number) : [], q.docs.lista) || (todas && marca('docs') !== !!q.docs.todas)) mudou.push('Docs');
+    }
+    if(q.fin){
+      var mf = ((rs[2].data && rs[2].data.marcadas) || []).filter(function(x){ return x.pessoa_id === p.id; }).map(function(x){ return x.obra_id; });
+      if(!mesmaLista(mf, q.fin.lista) || (todas && marca('financeiro') !== !!q.fin.todas)) mudou.push('Custos');
+    }
+    if(mudou.length){
+      fecharModal();
+      throw new Error('Outra pessoa alterou o cadastro de ' + (p.nome || p.email) + ' (obras do ' + mudou.join(', ')
+        + ') enquanto você editava. Atualizei a tela; refaça sua alteração.');
+    }
   });
 }
 

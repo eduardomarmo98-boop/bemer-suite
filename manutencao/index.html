@@ -285,7 +285,7 @@ td.n,th.n{text-align:right}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.11.26.1';
+var APP_VERSION = '2026.12.07.1';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -821,8 +821,16 @@ async function salvarChamado(c){
   if(erro){ $('c-erro').textContent = erro; return false; }
   var p = { obra_id:v['c-obra'], descricao:v['c-desc'].trim(), solicitante:v['c-solic'],
             categoria:v['c-cat'] || 'Outros', categoria_outro:v['c-cat'] === 'Outros' ? v['c-cat-outro'].trim() : '',
-            urgente:!!v['c-urg'], responsavel_id:v['c-resp'] || '', prazo:v['c-prazo'] || '' };
+            urgente:!!v['c-urg'], responsavel_id:v['c-resp'] || '', prazo:v['c-prazo'] || '',
+            /* 07/12/2026 (0136): versão lida; se outro atendente salvou no meio, o banco recusa */
+            versao:c.atualizado_em || '' };
   var e = await M().rpc('editar_chamado', { p_id:c.id, p:p });
+  if(e.error && (e.error.code === 'P0409' || /registro_alterado/.test(e.error.message || ''))){
+    toast('Outra pessoa alterou o chamado #' + c.numero + ' enquanto você editava. Atualizei a tela; refaça sua alteração.', 'err');
+    await recarregarChamado(c.id).catch(function(){});
+    desenhar(); abrirChamado(c.id);
+    return 'manter';
+  }
   if(e.error) throw e.error;
   await recarregarChamado(c.id);
   toast('Chamado salvo.');

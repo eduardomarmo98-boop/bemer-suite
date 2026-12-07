@@ -228,7 +228,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.01.1';
+var APP_VERSION = '2026.12.07.1';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
@@ -601,7 +601,7 @@ async function _otimizarParaUpload(file){
    (tabelas folha_*), carregados sob demanda e gravados direto no Supabase
    (não passam pelo sync diferencial). Fases seguintes: folha/cálculos, férias, rescisão.
    ============================================================================ */
-let _folha = {loaded:false, busca:'', deps:[]};
+let _folha = {loaded:false, busca:'', deps:[], aberta:null, minhasVersoes:{}, salvandoId:null, rt:null};
 function folhaPode(){ return !!(session && PODE.ver); }   // módulo Folha: o banco decide no boot (eh_visual_folha / eh_folha)
 /* Quem ABRE a folha não é quem MEXE nela. `folhaEdita` separa os dois — e é o
    que o guarda de leitura abaixo usa para não deixar botão de escrita agir. */
@@ -711,6 +711,7 @@ async function folhaLoad(force){
     _folhaTemCustos = !!(rub && !rub.error && rat && !rat.error);
     DB.rubricas = _folhaTemCustos ? (rub.data||[]) : []; DB.rateios = _folhaTemCustos ? (rat.data||[]) : [];
     _folha.loaded = true;
+    folhaRtLigar();   // 07/12/2026 (0135): aviso de ficha alterada por outra pessoa
     if(!DB.folhaFuncs.length) _conferirSessao();   // módulo: vazio pode ser 2FA vencido
     return true;
   }catch(e){
@@ -888,6 +889,9 @@ function folhaFuncForm(id){
   const soLeitura = !folhaEdita();
   if(soLeitura && !id){ toast('Seu perfil é somente leitura — esta ação é do Departamento Pessoal.','warn'); return; }
   const f = id ? DB.folhaFuncs.find(x=>x.id===id) : null;
+  /* 07/12/2026 (0135): fotografia do que a pessoa VIU ao abrir — o salvar manda
+     só o que mudou em relação a ela, com a versão lida (atualizado_em). */
+  _folha.aberta = f ? {id:f.id, versao:f.atualizado_em==null?null:f.atualizado_em, snap:Object.assign({}, f), nome:f.nome||''} : null;
   const g = (k,def)=> f ? (f[k]==null?def:f[k]) : def;
   _folha.deps = id ? DB.folhaDeps.filter(d=>d.funcionario_id===id).map(d=>({nome:d.nome||'',cpf:d.cpf||'',nascimento:d.nascimento||'',parentesco:d.parentesco||'',dep_ir:!!d.dep_ir,dep_salario_familia:!!d.dep_salario_familia})) : [];
   const _curCC = g('centro_custo_id',null);
@@ -899,6 +903,7 @@ function folhaFuncForm(id){
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:8px">
       ${tabBtn('pessoal','Pessoal')}${tabBtn('docs','Documentos pessoais')}${tabBtn('endereco','Endereço')}${tabBtn('contratual','Contratual')}${tabBtn('beneficios','Benefícios')}${tabBtn('dependentes','Dependentes')}
     </div>
+    ${id?`<div id="folha_rt_aviso" style="display:none;margin:-4px 0 12px;padding:9px 12px;border-radius:8px;background:#FFF4E0;border:1px solid #FE9400;color:#7a4a00;font-size:13px">Esta ficha foi alterada por outra pessoa enquanto você está com ela aberta. <button type="button" class="btn btn-sm btn-secondary" style="margin-left:6px" onclick="folhaFichaRecarregar(${id})">Recarregar</button></div>`:''}
     <div class="folha-tabpane" id="ftp_pessoal">
       <div class="grid-2">
         <div class="form-group"><label>Nome completo *</label><input id="fi_nome" value="${escapeHtml(g('nome',''))}"></div>
@@ -1022,8 +1027,8 @@ async function folhaFuncSave(id){
     salario_base:num('fi_sal'), tipo_pagamento:val('fi_pgto'),
     banco:val('fi_banco'), agencia:val('fi_ag'), conta:val('fi_conta'),
     ben_vt:chk('fi_ben_vt'), ben_vr:chk('fi_ben_vr'), ben_va:chk('fi_ben_va'), ben_conv_medico:chk('fi_ben_conv_medico'),
-    ben_conv_odonto:chk('fi_ben_conv_odonto'), ben_seguro_vida:chk('fi_ben_seguro_vida'), ben_ajuda_custo:chk('fi_ben_ajuda_custo'),
-    atualizado_em:new Date().toISOString()
+    ben_conv_odonto:chk('fi_ben_conv_odonto'), ben_seguro_vida:chk('fi_ben_seguro_vida'), ben_ajuda_custo:chk('fi_ben_ajuda_custo')
+    /* atualizado_em: o banco carimba (0135); na edição vai a versão LIDA, abaixo */
   };
   /* Só manda as colunas novas se a migration já rodou — senão o upsert inteiro
      falha (mesma armadilha do foto_ajuste no crachá). Guarda também o NOME do
@@ -1047,7 +1052,10 @@ async function folhaFuncSave(id){
   toast('Salvando...');
   let funcId=id; const alteracoes=[];
   if(id){
-    const old=DB.folhaFuncs.find(x=>x.id===id)||{};
+    /* 07/12/2026 (0135): compara com o que a pessoa VIU ao abrir a ficha (não
+       com o DB de agora, que pode ter sido relido no meio) */
+    const ab=(_folha.aberta && _folha.aberta.id===id) ? _folha.aberta : null;
+    const old=(ab && ab.snap) || DB.folhaFuncs.find(x=>x.id===id) || {};
     const motivo=val('fi_motivo');
     [['salario_base','salario','Salário',true],['cargo','cargo','Cargo',false],['centro_custo_id','centro_custo','Centro de custo',false],['turno','turno','Turno',false]].forEach(function(t){
       const col=t[0], isNum=t[3]; const a=old[col], b=payload[col];
@@ -1057,8 +1065,21 @@ async function folhaFuncSave(id){
         alteracoes.push({funcionario_id:id, tipo:t[1], campo:t[2], valor_anterior:fmtV(a), valor_novo:fmtV(b), motivo:motivo, usuario_id:session.id, usuario_nome:session.nome||''});
       }
     });
-    const {error}=await sb.from('folha_funcionarios').update(payload).eq('id',id);
-    if(error){ toast('Erro ao salvar: '+error.message,'err'); return false; }
+    /* só os campos que mudaram + a versão lida: o banco recusa (P0409) se outra
+       pessoa salvou esta ficha depois que ela foi aberta aqui */
+    const mud={};
+    Object.keys(payload).forEach(function(k){ if(!_folhaMesmoValor(old[k], payload[k])) mud[k]=payload[k]; });
+    mud.atualizado_em = ab ? ab.versao : (old.atualizado_em==null?null:old.atualizado_em);
+    _folha.salvandoId=id;
+    const {data:_vs, error}=await sb.from('folha_funcionarios').update(mud).eq('id',id).select('id,atualizado_em');
+    _folha.salvandoId=null;
+    if(error){
+      if(folhaEhConflito(error)){ await folhaConflitoFicha(id, old.nome||nome); return false; }
+      toast('Erro ao salvar: '+error.message,'err'); return false;
+    }
+    /* versão nova já na memória: salvar de novo não dá conflito falso */
+    const _nv=(_vs&&_vs[0]) ? _vs[0].atualizado_em : null;
+    if(_nv){ _folha.minhasVersoes[id+'|'+_folhaVer(_nv)]=1; const fm=DB.folhaFuncs.find(x=>x.id===id); if(fm) fm.atualizado_em=_nv; if(ab){ ab.versao=_nv; Object.assign(ab.snap, mud, {atualizado_em:_nv}); } }
   } else {
     payload.ativo=true; payload.criado_em=new Date().toISOString();
     const {data,error}=await sb.from('folha_funcionarios').insert(payload).select().single();
@@ -1073,6 +1094,60 @@ async function folhaFuncSave(id){
   toast(id?'Funcionário atualizado':'Funcionário cadastrado');
   if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash();
   return true;
+}
+
+/* ============================================================================
+   CONCORRÊNCIA (07/12/2026, migração 0135)
+   ----------------------------------------------------------------------------
+   Antes: duas pessoas na mesma ficha → quem salvava por último apagava, sem
+   aviso, o que a outra gravou. Agora a tela manda só o que mudou + a versão
+   lida (atualizado_em); o banco recusa versão velha (P0409 registro_alterado).
+   Realtime: com a ficha aberta, se outra pessoa salvar, aparece a faixa
+   "alterada por outra pessoa — Recarregar".
+   ============================================================================ */
+function _folhaMesmoValor(a, b){
+  const vazio = v => v==null || v==='';
+  if(vazio(a) && vazio(b)) return true;
+  if(typeof b==='boolean' || typeof a==='boolean') return !!a===!!b;
+  if(typeof b==='number' && !vazio(a) && !isNaN(Number(a))) return Math.abs(Number(a)-b) < 0.000001;
+  if(b && typeof b==='object') return JSON.stringify(a==null?null:a)===JSON.stringify(b);
+  return String(a==null?'':a)===String(b==null?'':b);
+}
+/* a mesma versão chega com formatos diferentes (PostgREST × realtime): compara em microssegundos */
+function _folhaVer(v){ if(v==null||v==='') return ''; const t=Date.parse(v); if(isNaN(t)) return String(v); const m=String(v).match(/\.(\d+)/); return t+'.'+((m?m[1]:'')+'000000').slice(3,6); }
+function folhaEhConflito(e){ return !!e && (e.code==='P0409' || /registro_alterado/.test(e.message||'')); }
+async function folhaConflitoFicha(id, nome){
+  toast('Outra pessoa alterou o cadastro de '+(nome||'este funcionário')+' enquanto você editava. Atualizei a tela; refaça sua alteração.','err');
+  await folhaLoad(true);
+  if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash();
+  if(DB.folhaFuncs.some(x=>x.id===id)) folhaFuncForm(id); else closeModal();
+}
+async function folhaFichaRecarregar(id){
+  await folhaLoad(true);
+  if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash();
+  if(DB.folhaFuncs.some(x=>x.id===id)){ folhaFuncForm(id); toast('Ficha recarregada com o que está gravado agora.'); }
+  else { closeModal(); toast('Esta ficha não está mais na lista (excluída?).','warn'); }
+}
+let _folhaRtTimer=null;
+function folhaRtLigar(){
+  if(_folha.rt || !sb || !sb.channel) return;
+  try{
+    _folha.rt = sb.channel('folha_funcionarios_rt')
+      .on('postgres_changes', {event:'UPDATE', schema:'public', table:'folha_funcionarios'}, function(ev){
+        const n = ev && ev.new; if(!n || n.id==null) return;
+        if(_folha.minhasVersoes[n.id+'|'+_folhaVer(n.atualizado_em)]) return;          // fui eu que salvei
+        if(_folha.salvandoId===n.id) return;                                 // eu, ainda sem a resposta
+        const ab=_folha.aberta, aberto=$('modal').classList.contains('show') && $('folha_rt_aviso');
+        if(ab && ab.id===n.id && aberto){
+          if(n.atualizado_em && _folhaVer(n.atualizado_em)!==_folhaVer(ab.versao)){ const el=$('folha_rt_aviso'); if(el) el.style.display=''; }
+          return;
+        }
+        /* ficha fechada: só refresca os dados (sem redesenhar a tela) para a próxima abertura vir certa */
+        if($('modal').classList.contains('show')) return;
+        clearTimeout(_folhaRtTimer); _folhaRtTimer=setTimeout(function(){ folhaLoad(true); }, 1500);
+      })
+      .subscribe();
+  }catch(e){ console.warn('[folha] realtime', e); }
 }
 
 /* ============================================================================
@@ -1286,9 +1361,9 @@ function folhaFichaImprimir(id){
 async function folhaArquivar(id){
   const f=DB.folhaFuncs.find(x=>x.id===id); if(!f) return;
   if(!confirm('Arquivar (desligar) '+f.nome+'?\nSai da lista principal; histórico e documentos ficam guardados.')) return;
-  const {error}=await sb.from('folha_funcionarios').update({ativo:false, data_demissao:hoje(), atualizado_em:new Date().toISOString()}).eq('id',id);
+  const {data:_v, error}=await sb.from('folha_funcionarios').update({ativo:false, data_demissao:hoje()}).eq('id',id).select('atualizado_em');
   if(error){ toast('Erro: '+error.message,'err'); return; }
-  f.ativo=false; f.data_demissao=hoje();
+  f.ativo=false; f.data_demissao=hoje(); if(_v&&_v[0]){ f.atualizado_em=_v[0].atualizado_em; _folha.minhasVersoes[id+'|'+_folhaVer(f.atualizado_em)]=1; }
   const _falta = folhaDeslFaltando(f);
   toast(f.nome+' arquivado'+(_falta.length?' — faltam '+_falta.length+' documento(s) de desligamento':''), _falta.length?'warn':'');
   if(_falta.length){
@@ -1409,9 +1484,9 @@ function folhaReadmitir(id){
 async function folhaReativar(id){
   const f=DB.folhaFuncs.find(x=>x.id===id); if(!f) return;
   if(!confirm('Desfazer o desligamento de '+f.nome+'?\nUse só se o desligamento foi lançado por engano — a data de demissão é apagada.\nPara um contrato novo, use Readmitir.')) return;
-  const {error}=await sb.from('folha_funcionarios').update({ativo:true, data_demissao:null, atualizado_em:new Date().toISOString()}).eq('id',id);
+  const {data:_v, error}=await sb.from('folha_funcionarios').update({ativo:true, data_demissao:null}).eq('id',id).select('atualizado_em');
   if(error){ toast('Erro: '+error.message,'err'); return; }
-  f.ativo=true; f.data_demissao=null; toast(f.nome+' reativado'); folhaFuncFilter();
+  f.ativo=true; f.data_demissao=null; if(_v&&_v[0]){ f.atualizado_em=_v[0].atualizado_em; _folha.minhasVersoes[id+'|'+_folhaVer(f.atualizado_em)]=1; } toast(f.nome+' reativado'); folhaFuncFilter();
 }
 
 /* ============================================================================
@@ -3228,24 +3303,52 @@ function benefDiferencas(){
 async function benefSalvar(){
   const difs = benefDiferencas();
   if(!difs.length){ toast('Nada mudou — nenhuma linha para salvar'); return; }
-  const agora = new Date().toISOString();
   /* `liberacao` FICA DE FORA: é coluna calculada no banco. Mandar faz o
-     PostgREST recusar a linha inteira. */
-  const linhas = difs.map(function(d){
-    return {funcionario_id:d.fid, competencia:_benef.comp,
+     PostgREST recusar a linha inteira.
+     07/12/2026 (0135): linha que já existia vai com a versão LIDA
+     (atualizado_em) — se outra pessoa salvou a mesma linha depois, o banco
+     recusa (P0409) em vez de sobrescrever. Linha nova vai por INSERT: se outra
+     pessoa criou a mesma linha no meio, dá chave duplicada (= conflito). */
+  const linha = function(d){ return {funcionario_id:d.fid, competencia:_benef.comp,
             vale_cafe:d.valores.vale_cafe, va_vr:d.valores.va_vr,
-            vale_transporte:d.valores.vale_transporte, passagem:d.valores.passagem,
-            atualizado_em:agora};
-  });
-  toast('Salvando '+linhas.length+' linha(s)…');
-  const {error} = await sb.from('folha_beneficios')
-    .upsert(linhas, {onConflict:'funcionario_id,competencia'});
-  if(error){ console.error('benefSalvar', error); toast('Erro ao salvar: '+error.message,'err'); return; }
+            vale_transporte:d.valores.vale_transporte, passagem:d.valores.passagem}; };
+  const exist = difs.filter(d=>_benef.linhas[d.fid]).map(function(d){ const l=linha(d); const v=_benef.linhas[d.fid].atualizado_em; l.atualizado_em = v==null?null:v; return l; });
+  const novas = difs.filter(d=>!_benef.linhas[d.fid]).map(linha);
+  toast('Salvando '+difs.length+' linha(s)…');
+  let error = null, salvos = [];
+  if(exist.length){ const r = await sb.from('folha_beneficios').upsert(exist, {onConflict:'funcionario_id,competencia'}); error = r.error; if(!error) salvos = exist.map(l=>String(l.funcionario_id)); }
+  if(!error && novas.length){ const r = await sb.from('folha_beneficios').insert(novas); error = r.error; }
+  if(error){
+    console.error('benefSalvar', error);
+    if(folhaEhConflito(error) || error.code==='23505'){ await benefConflito(salvos); return; }
+    toast('Erro ao salvar: '+error.message,'err'); return;
+  }
   const r = await benefLoad(_benef.comp);
   if(r.erro){ toast('Salvou, mas não consegui reler: '+r.erro.message,'warn'); return; }
   _benef.linhas = r.linhas; _benef.pend = {};
-  toast(linhas.length+' linha(s) salva(s) ✓');
+  toast(difs.length+' linha(s) salva(s) ✓');
   benefDesenhar();
+}
+/* conflito: relê o mês; quem foi alterado por outra pessoa perde o que foi
+   digitado aqui (refazer olhando o valor novo); o resto continua na tela */
+async function benefConflito(salvos){
+  const antes = _benef.linhas;
+  const r = await benefLoad(_benef.comp);
+  if(r.erro){ toast('Outra pessoa alterou os benefícios enquanto você editava, e não consegui reler: '+r.erro.message,'err'); return; }
+  const nomes = [];
+  Object.keys(_benef.pend).forEach(function(fid){
+    if((salvos||[]).indexOf(String(fid))>=0){ delete _benef.pend[fid]; return; }   // estas foram gravadas antes do conflito
+    const a = antes[fid], b = r.linhas[fid];
+    if(_folhaVer(a ? a.atualizado_em : null) !== _folhaVer(b ? b.atualizado_em : null)){
+      delete _benef.pend[fid];
+      const f = DB.folhaFuncs.find(x=>String(x.id)===String(fid)); nomes.push(f ? f.nome : ('#'+fid));
+    }
+  });
+  _benef.linhas = r.linhas;
+  benefDesenhar();
+  const resto = Object.keys(_benef.pend).length;
+  toast('Outra pessoa alterou os benefícios de '+(nomes.length ? nomes.join(', ') : 'alguém desta lista')+' enquanto você editava. Atualizei a tela; refaça sua alteração.'
+        + (resto ? ' As outras '+resto+' linha(s) digitadas continuam na tela: clique em Salvar de novo.' : ''), 'err');
 }
 
 async function benefCopiarMesAnterior(){
@@ -4292,7 +4395,8 @@ async function folhaImportGravar(){
     if(!_folhaTemExpRegra) delete p.exp_regra; else if(L.expManual) p.exp_manual=true;
     if(completo){ if(!p.tipo_contrato) p.tipo_contrato='clt'; p.ativo=!p.data_demissao; p.criado_em=agora; }
     else if(p.data_demissao) p.ativo=false;
-    p.atualizado_em=agora;
+    /* 0135: na atualização vai a versão lida ao montar a importação (o banco recusa se a ficha mudou depois); na inclusão o banco carimba */
+    if(!completo && L.existente) p.atualizado_em = L.existente.atualizado_em==null ? null : L.existente.atualizado_em;
     return p;
   }
   const idPorLinha={};
@@ -4320,7 +4424,7 @@ async function folhaImportGravar(){
       alt.push({funcionario_id:old.id, tipo:t[1], campo:t[2], valor_anterior:f(a), valor_novo:f(b), motivo:motivo, usuario_id:session.id, usuario_nome:session.nome||''});
     });
     const r=await sb.from('folha_funcionarios').update(p).eq('id',old.id).select('id');
-    if(r.error || !(r.data||[]).length) rel.push(['Funcionários',L.n,L.dados.nome,'FALHOU', r.error?r.error.message:'nada foi alterado (sem permissão?)']);
+    if(r.error || !(r.data||[]).length) rel.push(['Funcionários',L.n,L.dados.nome,'FALHOU', r.error?(folhaEhConflito(r.error)?'outra pessoa alterou esta ficha depois que a planilha foi lida — importe de novo':r.error.message):'nada foi alterado (sem permissão?)']);
     else {
       idPorLinha[L.n]=old.id;
       if(alt.length){ const ae=await sb.from('folha_alteracoes').insert(alt); if(ae.error) console.warn('alt', ae.error); }

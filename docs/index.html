@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.04.218">
+<meta name="app-version" content="2026.12.07.219">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -908,7 +908,8 @@ function _mapEmpresa(r, obraIds, fopagDispObras){
     docsExtras:_isentos(r.docs_extras),
     /* v.165: aviso ao DP. FORA do _rowEmpresa de propósito (como docs_por_obra): só o
        Salvar da ficha grava, e só depois do SQL — chave ausente = coluna intocada. */
-    avisaDp:(function(){ if(Object.prototype.hasOwnProperty.call(r,'avisa_dp_aprovacao')) _temColAvisaDp = true; return r.avisa_dp_aprovacao===true; })()};
+    avisaDp:(function(){ if(Object.prototype.hasOwnProperty.call(r,'avisa_dp_aprovacao')) _temColAvisaDp = true; return r.avisa_dp_aprovacao===true; })(),
+    _ver:_verDe(r)};   // 07/12 (0134): versão da linha — ver _gravarComVersao
 }
 let _temColAvisaDp = false;
 let _temColEoDispF = false;   // v.178: empresa_obras.fopag_dispensa existe (SQL rodado)?
@@ -943,7 +944,8 @@ function _mapFuncionario(f){
           /* 23/09 — datas do VÍNCULO. `null` quer dizer "não sabemos", e é
              assim que o relatório de cruzamento trata: manda para revisão em
              vez de chutar. Ver `vinculo-e-cruzamento-2026-09-23.sql`. */
-          admitidoEm:f.admitido_em||null, desligadoEm:f.desligado_em||null};
+          admitidoEm:f.admitido_em||null, desligadoEm:f.desligado_em||null,
+          _ver:_verDe(f)};
 }
 function _rowFuncionario(f){
   const r = {empresa_id:f.empresaId,obra_id:f.obraId||null,nome:f.nome,cpf:f.cpf,funcao_id:f.funcaoId||null,ativo:f.ativo!==false,socio_proprietario:f.socio===true,vinculo:f.vinculo||'clt',docs_isentos:_isentos(f.docsIsentos),cracha_enviado_em:f.crachaEnviadoEm||null};
@@ -970,7 +972,8 @@ function _mapObra(o){
           engenheiroId:o.engenheiro_id, tstId:o.tst_id, sesmtId:o.sesmt_id,
           docsEmpresa:o.docs_empresa||[], docsFuncionarioBase:o.docs_funcionario_base||[],
           docsMaquina:o.docs_maquina||[], whatsappGrupo:o.whatsapp_grupo, cno:o.cno||'',
-          efetivoEmail:(o.efetivo_email && typeof o.efetivo_email==='object') ? o.efetivo_email : null};
+          efetivoEmail:(o.efetivo_email && typeof o.efetivo_email==='object') ? o.efetivo_email : null,
+          _ver:_verDe(o)};
 }
 function _mapMaquina(m){
   /* v.132: maquina passa a ter isencao, como empresa e colaborador. `_rowMaquina`
@@ -979,7 +982,7 @@ function _mapMaquina(m){
      da retroescavadeira apagaria as dispensas. Mesmo padrao de empresa. */
   return {id:m.id, empresaId:m.empresa_id, obraId:m.obra_id, descricao:m.descricao,
           tipo:m.tipo||'', modelo:m.modelo||'', patrimonio:m.patrimonio,
-          docsIsentos:_isentos(m.docs_isentos)};
+          docsIsentos:_isentos(m.docs_isentos), _ver:_verDe(m)};
 }
 /* 16/09 — mapeador ÚNICO de documento. Existiam DUAS montagens à mão (a da
    carga e a do `_acharDocNoBanco`), o mesmo arranjo que fez o nome fantasia
@@ -1000,7 +1003,7 @@ function _mapDocumento(d){
              seleciona a coluna só quando ela existe (`_selDocumentosCarga`, depois da
              migration `datas-conferidas-2026-11-09.sql`) e `_rowDocumento` não a envia —
              senão o upsert do sync quebraria antes da migration. Quem grava é `editarDataDoc`. */
-          datasConferidasPor:d.datas_conferidas_por};
+          datasConferidasPor:d.datas_conferidas_por, _ver:_verDe(d)};
 }
 function _rowDocumento(d){
   const r = {ref_tipo:d.refTipo,ref_id:d.refId,obra_id:d.obraId||null,doc_id:d.docId,arquivo:d.arquivo||'',arquivo_path:d.arquivoPath||'',emitido_em:d.emitidoEm||null,validade:d.validade||null,ia_status:d.iaStatus||'pendente',sesmt_status:d.sesmtStatus||'pendente',sesmt_motivo:d.sesmtMotivo||'',sesmt_por:d.sesmtPor||null};
@@ -1040,6 +1043,240 @@ function _fotografarDB(){
     (DB.maquinas||[]).forEach(m=>{ if(_idReal(m.id)) _snapSet('mq',m.id,_rowMaquina(m)); });
     (DB.documentos||[]).forEach(d=>{ if(_idReal(d.id)) _snapSet('doc',d.id,_rowDocumento(d)); });
   }catch(e){ console.error('fotografarDB',e); _snap={}; }
+}
+
+/* ============================================================================
+   CONCORRÊNCIA: QUEM SALVA POR ÚLTIMO NÃO APAGA MAIS O OUTRO  (07/12/2026, 0134)
+   ----------------------------------------------------------------------------
+   Antes: o sync mandava a LINHA INTEIRA (upsert) e o eco do tempo real era
+   ignorado quando havia alteração local — dois usuários no mesmo registro, o
+   último a salvar ganhava sem aviso (inclusive dois aprovadores no mesmo
+   documento).
+   Agora, em obras, empresas, funcionarios, maquinas e documentos:
+   · cada linha tem versão (`atualizado_em`, guardada em `obj._ver`);
+   · o sync manda SÓ AS COLUNAS ALTERADAS (local × fotografia) + a versão lida,
+     num `update` (não upsert);
+   · o gatilho `zz_docs_versao` recusa (PT409 'registro_alterado') se a versão
+     do banco for outra. Aí a tela relê a linha e compara três estados — o que
+     tínhamos lido (fotografia), o que tentamos gravar e o que está no banco:
+       - a outra pessoa mexeu em coluna que nós também mudamos (em documento:
+         em QUALQUER coluna) e com valor diferente → CONFLITO: a tela fica com
+         a versão do banco e avisa "refaça sua alteração";
+       - senão (ex.: versão velha porque o eco do tempo real se perdeu, ou ela
+         mudou outro campo do cadastro) → regrava só as nossas colunas com a
+         versão nova, sem incomodar ninguém (sem conflito falso).
+   · Antes da 0134 (sem a coluna) tudo funciona como antes, só que gravando
+     apenas as colunas alteradas.
+   ============================================================================ */
+var _TAB_VER = {ob:'obras', em:'empresas', fu:'funcionarios', mq:'maquinas', doc:'documentos'};
+var _temColVersao = null;       // a coluna `atualizado_em` existe? (sonda em _selDocumentosCarga)
+var _emVoo = {};              // 'doc:12' → true enquanto o UPDATE daquela linha viaja
+var _rtAdiado = {};           // eventos do tempo real que chegaram com a linha em voo
+function _verDe(r){ if(r && r.atualizado_em){ _temColVersao = true; return r.atualizado_em; } return null; }
+/* número comparável (microssegundos) — Date.parse perderia os µs do Postgres */
+function _verNum(s){
+  const m = /^(.*?T?\d\d:\d\d:\d\d)(\.\d+)?(.*)$/.exec(String(s||'').replace(' ','T'));
+  if(!m) return 0;
+  let tz = m[3] || 'Z'; if(/^[+-]\d\d$/.test(tz)) tz += ':00';
+  const ms = Date.parse(m[1] + tz);
+  return isNaN(ms) ? 0 : ms*1000 + Math.round(parseFloat('0'+(m[2]||'.0'))*1e6);
+}
+function _listaDaTab(t){ return t==='ob'?DB.obras : t==='em'?DB.empresas : t==='fu'?DB.funcionarios : t==='mq'?DB.maquinas : DB.documentos; }
+function _rowDaTab(t, o){ return t==='ob'?_rowObra(o) : t==='em'?_rowEmpresa(o) : t==='fu'?_rowFuncionario(o) : t==='mq'?_rowMaquina(o) : _rowDocumento(o); }
+/* linha do banco → objeto da tela, guardando o que não vem na linha (vínculos
+   de obra da empresa; a nota da IA só se a local já estava carregada) */
+function _mapDaTab(t, r, local){
+  if(t==='ob') return _mapObra(r);
+  if(t==='fu') return _mapFuncionario(r);
+  if(t==='mq') return _mapMaquina(r);
+  if(t==='em') return _mapEmpresa(r, local ? (local.obraIds||[]) : [], local ? (local.fopagDispObras||[]) : []);
+  const d = _mapDocumento(r);
+  if(local && local.iaNota !== undefined && r.ia_nota !== undefined) d.iaNota = r.ia_nota || '';
+  return d;
+}
+function _snapRow(t, id){ try{ return JSON.parse(_snap[t+':'+id] || 'null'); }catch(e){ return null; } }
+function _colsMudadas(base, row){
+  const m = {}, S = JSON.stringify;
+  Object.keys(row).forEach(function(k){ if(!base || S(row[k]) !== S(base[k])) m[k] = row[k]; });
+  return m;
+}
+function _ehConflitoVersao(err){ return !!err && (err.code==='PT409' || err.code==='P0409' || /registro_alterado/.test(String(err.message||''))); }
+/* "o documento “ASO — Fulano”", "a empresa “X”"… — para o aviso */
+function _rotuloRegistro(t, o){
+  try{
+    if(t==='ob') return 'a obra “'+(o.nome||'')+'”';
+    if(t==='em') return 'a empresa “'+(o.nomeFantasia||o.razao||'')+'”';
+    if(t==='fu') return 'o colaborador “'+(o.nome||'')+'”';
+    if(t==='mq') return 'a máquina “'+(o.descricao||'')+'”';
+    const c = (DB.catalogoDocs||[]).find(function(x){ return x.id===o.docId; });
+    const dono = o.refTipo==='empresa' ? (DB.empresas||[]).find(function(x){ return x.id===o.refId; })
+               : o.refTipo==='funcionario' ? (DB.funcionarios||[]).find(function(x){ return x.id===o.refId; })
+               : (DB.maquinas||[]).find(function(x){ return x.id===o.refId; });
+    const nd = dono ? (dono.nome || dono.nomeFantasia || dono.razao || dono.descricao || '') : '';
+    return 'o documento “'+((c&&c.nome)||o.docId||'')+(nd?' — '+nd:'')+'”';
+  }catch(e){ return 'este registro'; }
+}
+/* Grava UMA linha já existente. Chamado pelo `_syncAgora` (dentro da fila). */
+async function _gravarComVersao(t, obj, row){
+  const k = t+':'+obj.id;
+  const base = _snapRow(t, obj.id);
+  const mud = _colsMudadas(base, row);
+  if(!Object.keys(mud).length){ _snapSet(t, obj.id, row); return; }
+  _emVoo[k] = true;
+  try{
+    await _enviarComVersao(t, obj, row, base, mud, 0);
+  }finally{
+    delete _emVoo[k];
+    const fila = _rtAdiado[k]; delete _rtAdiado[k];
+    if(fila) fila.forEach(function(fn){ try{ fn(); }catch(e){ console.warn('rt adiado', e); } });
+  }
+}
+async function _enviarComVersao(t, obj, row, base, mud, tentativa){
+  const tab = _TAB_VER[t];
+  const env = Object.assign({}, mud);
+  if(obj._ver) env.atualizado_em = obj._ver;
+  const {data, error} = await sb.from(tab).update(env).eq('id', obj.id).select(_temColVersao ? 'id,atualizado_em' : 'id');
+  if(error){
+    if(_ehConflitoVersao(error)) return _resolverConflito(t, obj, row, base, mud, tentativa);
+    /* como antes do 07/12: erro não trava a fila (o próximo save não repete
+       a mesma recusa), mas agora AVISA — antes era engolido em silêncio */
+    console.error('[sync] '+tab+' '+obj.id, error.message||error);
+    toast('Não consegui salvar '+_rotuloRegistro(t, obj)+': '+_traduzErro(error),'err');
+    _snapSet(t, obj.id, row);
+    return 'erro';
+  }
+  if(!data || !data.length) console.warn('[sync] '+tab+' '+obj.id+': nenhuma linha alterada (sem permissão ou apagada)');
+  else if(data[0].atualizado_em) obj._ver = data[0].atualizado_em;
+  _snapSet(t, obj.id, row);
+  _faixaConflitoTirar(t+':'+obj.id);
+  return 'ok';
+}
+async function _resolverConflito(t, obj, row, base, mud, tentativa){
+  const tab = _TAB_VER[t], S = JSON.stringify;
+  const {data:srv, error} = await sb.from(tab).select('*').eq('id', obj.id).maybeSingle();
+  if(error || !srv){
+    console.error('[conflito] não consegui reler '+tab+' '+obj.id, error);
+    toast('Outra pessoa alterou '+_rotuloRegistro(t, obj)+'. Clique em Atualizar e refaça sua alteração.','err');
+    _snapSet(t, obj.id, row);
+    return 'conflito';
+  }
+  const doServ = _mapDaTab(t, srv, obj);
+  const rowSrv = _rowDaTab(t, doServ);
+  const b = base || {};
+  /* em documento qualquer coluna conta (aprovar o documento que outro acabou
+     de trocar ou recusar é conflito); no cadastro, só as colunas que mudamos */
+  const cols = t==='doc' ? Object.keys(Object.assign({}, rowSrv, b, row)) : Object.keys(mud);
+  const choque = cols.filter(function(c){ return S(rowSrv[c]) !== S(b[c]) && S(rowSrv[c]) !== S(row[c]); });
+  if(!choque.length && tentativa < 1){
+    /* não é conflito de verdade: regrava só as nossas colunas com a versão do banco */
+    /* SÓ as colunas que NÓS mudamos e que o banco ainda não tem — o resto é
+       da outra pessoa e fica como está no banco */
+    const mudAgora = {};
+    Object.keys(mud).forEach(function(c){ if(S(row[c]) !== S(rowSrv[c])) mudAgora[c] = row[c]; });
+    obj._ver = srv.atualizado_em || null;
+    if(!Object.keys(mudAgora).length){
+      if(S(_rowDaTab(t, obj)) === S(row)){ Object.assign(obj, doServ); _snapSet(t, obj.id, _rowDaTab(t, obj)); }
+      else _snapSet(t, obj.id, rowSrv);   // mexeram de novo aqui: o próximo sync leva
+      _faixaConflitoTirar(t+':'+obj.id);
+      return 'ok';
+    }
+    const antes = S(row);
+    const r = await _enviarComVersao(t, obj, row, rowSrv, mudAgora, tentativa+1);
+    /* o que a outra pessoa mudou em OUTRA coluna também entra na tela, se
+       ninguém mexeu de novo aqui enquanto isto viajava (linha do banco + as
+       nossas colunas = o que o banco tem agora) */
+    if(r==='ok' && S(_rowDaTab(t, obj)) === antes){
+      const v = obj._ver;
+      Object.assign(obj, _mapDaTab(t, Object.assign({}, srv, mudAgora), obj));
+      obj._ver = v;
+      _snapSet(t, obj.id, _rowDaTab(t, obj));
+      try{ _cacheDB(); }catch(e){}
+      _repintarEmBreve();
+    }
+    return r;
+  }
+  /* CONFLITO: fica a versão do banco, avisa e repinta */
+  console.warn('[conflito] '+tab+' '+obj.id+' colunas:', choque);
+  Object.assign(obj, doServ);
+  _snapSet(t, obj.id, _rowDaTab(t, obj));
+  const msg = 'Outra pessoa alterou '+_rotuloRegistro(t, obj)+' enquanto você editava. Atualizei a tela; refaça sua alteração.';
+  toast(msg, 'err');
+  _faixaConflito(t+':'+obj.id, msg, false);
+  try{ _cacheDB(); }catch(e){}
+  _repintarEmBreve();
+  return 'conflito';
+}
+
+/* Faixa de aviso (fica até fechar — o toast some em 3 s). `recarregar`:
+   mostra o botão "Recarregar" (caso do tempo real com alteração local pendente). */
+var _faixas = {};
+function _faixaConflito(k, msg, recarregar){
+  _faixas[k] = {msg:msg, recarregar:!!recarregar};
+  _faixaDesenhar();
+}
+function _faixaConflitoTirar(k){ if(_faixas[k]){ delete _faixas[k]; _faixaDesenhar(); } }
+function _faixaDesenhar(){
+  let el = document.getElementById('faixaConflito');
+  const ks = Object.keys(_faixas);
+  if(!ks.length){ if(el) el.remove(); return; }
+  if(!el){
+    el = document.createElement('div'); el.id = 'faixaConflito';
+    el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:100000;background:#FE9400;color:#00296B;font-family:Poppins,sans-serif;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.25)';
+    document.body.appendChild(el);
+  }
+  el.innerHTML = ks.map(function(k){
+    const f = _faixas[k], ka = escapeHtml(k);
+    return '<div style="display:flex;gap:10px;align-items:center;padding:8px 14px;border-bottom:1px solid rgba(0,41,107,.2)">'
+      + '<span style="flex:1"><b>⚠️</b> '+escapeHtml(f.msg)+'</span>'
+      + (f.recarregar ? '<button class="btn btn-primary btn-sm" onclick="_recarregarRegistro(\''+ka+'\')">Recarregar</button>' : '')
+      + '<button class="btn btn-secondary btn-sm" onclick="_faixaConflitoTirar(\''+ka+'\')">'+(f.recarregar?'Manter a minha':'OK')+'</button>'
+      + '</div>';
+  }).join('');
+}
+/* "Recarregar" da faixa: descarta a alteração local daquele registro e fica
+   com a do banco. */
+async function _recarregarRegistro(k, silencioso){
+  const p = String(k).split(':'), t = p[0], id = Number(p[1]);
+  const tab = _TAB_VER[t]; if(!tab) return;
+  const lista = _listaDaTab(t);
+  const obj = (lista||[]).find(function(x){ return x.id===id; });
+  try{
+    const {data:srv, error} = await sb.from(tab).select('*').eq('id', id).maybeSingle();
+    if(error) throw error;
+    if(!srv){ toast('Esse registro não existe mais no banco.','err'); _faixaConflitoTirar(k); return; }
+    const novo = _mapDaTab(t, srv, obj);
+    if(obj) Object.assign(obj, novo); else lista.push(novo);
+    _snapSet(t, id, _rowDaTab(t, obj||novo));
+    _faixaConflitoTirar(k);
+    try{ _cacheDB(); }catch(e){}
+    if(!silencioso) toast('Atualizado com a versão do banco. Refaça sua alteração, se ainda precisar.');
+    if(!_repintarDocsModal() && currentPage) go(currentPage);
+  }catch(e){ toast('Não consegui recarregar: '+_traduzErro(e),'err'); }
+}
+/* Tempo real × alteração local. Devolve:
+   'adiar'    a linha está em voo (o sync decide depois — evita conflito falso
+              com o eco da nossa própria gravação);
+   'velho'    a versão que chegou não é mais nova que a local (eco nosso, ou
+              evento atrasado) — nada a fazer;
+   'conflito' outra pessoa gravou e a local tem alteração não enviada;
+   'manter'   alteração local pendente, sem versão para comparar (antes da 0134);
+   'aplicar'  entra a do servidor. */
+function _rtDecidir(t, local, n){
+  if(!local) return 'aplicar';
+  const k = t+':'+local.id;
+  if(_emVoo[k]) return 'adiar';
+  const vN = n && n.atualizado_em ? _verNum(n.atualizado_em) : 0;
+  const vL = local._ver ? _verNum(local._ver) : 0;
+  if(vN && vL && vN <= vL) return 'velho';
+  const pendente = _idReal(local.id) && _snapDiff(t, local.id, _rowDaTab(t, local));
+  if(!pendente) return 'aplicar';
+  if(!vN) return 'manter';
+  return 'conflito';
+}
+function _rtAdiar(k, fn){ (_rtAdiado[k] = _rtAdiado[k] || []).push(fn); }
+function _rtAvisarConflito(t, local){
+  const k = t+':'+local.id;
+  _faixaConflito(k, 'Outra pessoa alterou '+_rotuloRegistro(t, local)+' e você tem alteração ainda não salva nele. Recarregue para ver a versão dela (a sua será descartada) — ou mantenha a sua: ao salvar, o sistema confere de novo.', true);
 }
 
 /* ===========================================================================
@@ -1157,7 +1394,12 @@ async function _selDocumentosCarga(){
     try{ const {error} = await sb.from('documentos').select('id,datas_conferidas_por').limit(1); _temColDatasConf = !error; }
     catch(e){ _temColDatasConf = false; }
   }
-  const cols = _COLS_DOC_CARGA + (_temColDatasConf ? ',datas_conferidas_por' : '');
+  /* 07/12 (0134): a versão da linha (`atualizado_em`) desce só se a coluna existir */
+  if(_temColVersao === null){
+    try{ const {error} = await sb.from('documentos').select('id,atualizado_em').limit(1); _temColVersao = !error; }
+    catch(e){ _temColVersao = false; }
+  }
+  const cols = _COLS_DOC_CARGA + (_temColDatasConf ? ',datas_conferidas_por' : '') + (_temColVersao ? ',atualizado_em' : '');
   return _selTudo(()=>sb.from('documentos').select(cols).order('id'));
 }
 async function loadFromSupabase(opts){
@@ -1370,7 +1612,19 @@ async function _syncAgora(){
   // SYNC DIFERENCIAL: compara com a fotografia (_snap) e só envia o que mudou de verdade.
   if(!Object.keys(_snap).length) _fotografarDB(); // segurança: nunca sincronizar sem base
   const cfgRow = _rowCfg(DB.config);
-  if(_snapDiff('cfg',1,cfgRow)){ await sb.from('config').upsert(cfgRow); _snapSet('cfg',1,cfgRow); }
+  /* 07/12: config grava SÓ as colunas alteradas. Antes ia o bloco inteiro e
+     dois administradores mexendo em campos diferentes apagavam um ao outro
+     (o Portal › Configurações grava na mesma linha). */
+  if(_snapDiff('cfg',1,cfgRow)){
+    const cfgMud = _colsMudadas(_snapRow('cfg',1), cfgRow);
+    delete cfgMud.id;
+    if(Object.keys(cfgMud).length){
+      const {data:cfgOk, error:cfgErr} = await sb.from('config').update(cfgMud).eq('id',1).select('id');
+      if(cfgErr){ console.error('[sync] config', cfgErr.message); toast('Não consegui salvar as configurações: '+_traduzErro(cfgErr),'err'); }
+      else if(!cfgOk || !cfgOk.length) console.warn('[sync] config: nenhuma linha alterada (perfil sem permissão)');
+    }
+    _snapSet('cfg',1,cfgRow);
+  }
   const cdMud = (DB.catalogoDocs||[]).map(_rowCatDoc).filter(r=>_snapDiff('cd',r.id,r));
   if(cdMud.length){
     await sb.from('catalogo_documentos').upsert(cdMud);
@@ -1388,19 +1642,19 @@ async function _syncAgora(){
   for(const o of DB.obras){
     const row = _rowObra(o);
     if(_idReal(o.id)){
-      if(_snapDiff('ob',o.id,row)){ await sb.from('obras').upsert({id:o.id,...row}); _snapSet('ob',o.id,row); }
+      if(_snapDiff('ob',o.id,row)) await _gravarComVersao('ob', o, row);
     } else {
       const {data} = await sb.from('obras').insert(row).select().single();
-      if(data){ o.id = data.id; _snapSet('ob',o.id,row); }
+      if(data){ o.id = data.id; o._ver = _verDe(data); _snapSet('ob',o.id,row); }
     }
   }
   for(const e of DB.empresas){
     const row = _rowEmpresa(e);
     if(_idReal(e.id)){
-      if(_snapDiff('em',e.id,row)){ await sb.from('empresas').upsert({id:e.id,...row}); _snapSet('em',e.id,row); }
+      if(_snapDiff('em',e.id,row)) await _gravarComVersao('em', e, row);
     } else {
       const {data} = await sb.from('empresas').insert(row).select().single();
-      if(data){ e.id = data.id; _snapSet('em',e.id,row); }
+      if(data){ e.id = data.id; e._ver = _verDe(data); _snapSet('em',e.id,row); }
     }
     const eoRow = (e.obraIds||[]).slice().sort();
     if(_snapDiff('eo',e.id,eoRow)){
@@ -1444,28 +1698,28 @@ async function _syncAgora(){
   for(const f of DB.funcionarios){
     const row = _rowFuncionario(f);
     if(_idReal(f.id)){
-      if(_snapDiff('fu',f.id,row)){ await sb.from('funcionarios').upsert({id:f.id,...row}); _snapSet('fu',f.id,row); }
+      if(_snapDiff('fu',f.id,row)) await _gravarComVersao('fu', f, row);
     } else {
       const {data} = await sb.from('funcionarios').insert(row).select().single();
-      if(data){ f.id = data.id; f.qrToken = data.qr_token; _snapSet('fu',f.id,row); }
+      if(data){ f.id = data.id; f.qrToken = data.qr_token; f._ver = _verDe(data); _snapSet('fu',f.id,row); }
     }
   }
   for(const m of DB.maquinas){
     const row = _rowMaquina(m);
     if(_idReal(m.id)){
-      if(_snapDiff('mq',m.id,row)){ await sb.from('maquinas').upsert({id:m.id,...row}); _snapSet('mq',m.id,row); }
+      if(_snapDiff('mq',m.id,row)) await _gravarComVersao('mq', m, row);
     } else {
       const {data} = await sb.from('maquinas').insert(row).select().single();
-      if(data){ m.id = data.id; _snapSet('mq',m.id,row); }
+      if(data){ m.id = data.id; m._ver = _verDe(data); _snapSet('mq',m.id,row); }
     }
   }
   for(const d of DB.documentos){
     const row = _rowDocumento(d);
     if(_idReal(d.id)){
-      if(_snapDiff('doc',d.id,row)){ await sb.from('documentos').upsert({id:d.id,...row}); _snapSet('doc',d.id,row); }
+      if(_snapDiff('doc',d.id,row)) await _gravarComVersao('doc', d, row);
     } else {
       const {data} = await sb.from('documentos').insert(row).select().single();
-      if(data){ d.id = data.id; _snapSet('doc',d.id,row); }
+      if(data){ d.id = data.id; d._ver = _verDe(data); _snapSet('doc',d.id,row); }
     }
   }
   _cacheDB();
@@ -2128,6 +2382,13 @@ function _aplicarMudancaDoc(payload){
       const doc=_mapDocumento(n); doc.iaNota = n.ia_nota;   // o payload traz a nota; a carga inicial não
       const i=DB.documentos.findIndex(d=>d.id===n.id);
       const local = i>=0 ? DB.documentos[i] : null;
+      /* 07/12 (0134): com versão, o eco não é mais "ignorado e mandado por cima".
+         Linha em voo → espera o sync; versão não mais nova → nada; alteração
+         local pendente + versão nova de outra pessoa → faixa de conflito. */
+      const _dec = (local && Date.now() < (_ecoIgnorar[n.id]||0)) ? 'eco' : _rtDecidir('doc', local, n);
+      if(_dec==='adiar'){ _rtAdiar('doc:'+n.id, function(){ _aplicarMudancaDoc(payload); }); return; }
+      if(_dec==='velho') return;
+      if(_dec==='conflito'){ _rtAvisarConflito('doc', local); return; }
       /* Dois motivos para IGNORAR o que veio do servidor:
          1. a cópia local tem alteração ainda não sincronizada (o eco é mais
             velho que ela);
@@ -2235,7 +2496,10 @@ function _aplicarMudancaCadastro(tabela, payload){
            sincronizada — a pessoa salvava, a tela voltava ao valor antigo e
            nada avisava. */
         const at = i>=0 ? DB.funcionarios[i] : null;
-        if(at && _idReal(at.id) && _snapDiff('fu', at.id, _rowFuncionario(at))){
+        const _dec = _rtDecidir('fu', at, n);   // 07/12 (0134): ver _rtDecidir
+        if(_dec==='adiar'){ _rtAdiar('fu:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
+        if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('fu', at); }
+        else if(at && _idReal(at.id) && _snapDiff('fu', at.id, _rowFuncionario(at))){
           // mantém o local; o sync empurra a versão nova em seguida
         } else if(i>=0){ DB.funcionarios[i]=f; _snapSet('fu',f.id,_rowFuncionario(f)); }
         else { DB.funcionarios.push(f); _snapSet('fu',f.id,_rowFuncionario(f)); }
@@ -2248,7 +2512,10 @@ function _aplicarMudancaCadastro(tabela, payload){
         const m=_mapMaquina(n);
         const i=DB.maquinas.findIndex(x=>x.id===m.id);
         const at = i>=0 ? DB.maquinas[i] : null;                      // D10
-        if(at && _idReal(at.id) && _snapDiff('mq', at.id, _rowMaquina(at))){
+        const _dec = _rtDecidir('mq', at, n);
+        if(_dec==='adiar'){ _rtAdiar('mq:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
+        if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('mq', at); }
+        else if(at && _idReal(at.id) && _snapDiff('mq', at.id, _rowMaquina(at))){
           // edição local ainda não sincronizada: o local manda
         } else if(i>=0){ DB.maquinas[i]=m; _snapSet('mq',m.id,_rowMaquina(m)); }
         else { DB.maquinas.push(m); _snapSet('mq',m.id,_rowMaquina(m)); }
@@ -2261,7 +2528,10 @@ function _aplicarMudancaCadastro(tabela, payload){
         const ob=_mapObra(n);
         const i=DB.obras.findIndex(x=>x.id===ob.id);
         const at = i>=0 ? DB.obras[i] : null;                         // D10
-        if(at && _idReal(at.id) && _snapDiff('ob', at.id, _rowObra(at))){
+        const _dec = _rtDecidir('ob', at, n);
+        if(_dec==='adiar'){ _rtAdiar('ob:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
+        if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('ob', at); }
+        else if(at && _idReal(at.id) && _snapDiff('ob', at.id, _rowObra(at))){
           // idem
         } else if(i>=0){ DB.obras[i]=ob; _snapSet('ob',ob.id,_rowObra(ob)); }
         else { DB.obras.push(ob); _snapSet('ob',ob.id,_rowObra(ob)); }
@@ -2273,7 +2543,10 @@ function _aplicarMudancaCadastro(tabela, payload){
         const obraIds=(i>=0?(DB.empresas[i].obraIds||[]):[]); // vínculo de obras vem de empresa_obras (não publicado)
         const e=_mapEmpresa(n, obraIds, (i>=0?(DB.empresas[i].fopagDispObras||[]):[]));   // 15/09: era uma cópia escrita à mão — e ela esquecia campo novo · v.178: dispensa por obra vem de empresa_obras, como obraIds
         const atE = i>=0 ? DB.empresas[i] : null;   // D10: ver o comentário em funcionarios
-        if(atE && _idReal(atE.id) && _snapDiff('em', atE.id, _rowEmpresa(atE))){
+        const _dec = _rtDecidir('em', atE, n);
+        if(_dec==='adiar'){ _rtAdiar('em:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
+        if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('em', atE); }
+        else if(atE && _idReal(atE.id) && _snapDiff('em', atE.id, _rowEmpresa(atE))){
           // mantém o local
         } else if(i>=0){ DB.empresas[i]=e; _snapSet('em',e.id,_rowEmpresa(e)); }
         else { DB.empresas.push(e); _snapSet('em',e.id,_rowEmpresa(e)); }
@@ -3167,6 +3440,8 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.07.219', d:'07/12/2026', t:'Duas pessoas no mesmo cadastro: o sistema avisa',
+   txt:'Quando duas pessoas alteram ao mesmo tempo o mesmo documento, empresa, colaborador, máquina ou obra, a segunda gravação não apaga mais a primeira sem aviso. Se a outra pessoa mudou o mesmo ponto (por exemplo, já aprovou ou recusou o documento), aparece uma faixa laranja no alto: a tela é atualizada com a versão dela e você refaz a sua alteração, se ainda precisar. Alterações em campos diferentes continuam sendo gravadas normalmente.'},
   {v:'2026.12.04.218', d:'04/12/2026', t:'FOPAG: completo sai das pendências, bloqueio por atraso e planilha Excel',
    txt:'Na FOPAG Mensal, fornecedor com a documentação completa na competência sai da lista de pendências (continua no filtro "Documentação completa" e no Status FOPAG) e volta sozinho se algo ficar pendente. Quem tem documento obrigatório em atraso e não enviado numa competência anterior da mesma obra não consegue enviar a mais recente: o sistema mostra a obra, a competência e o que falta, com atalho para o envio — basta enviar o atrasado para liberar. Novo botão "Excel (planilha)": uma aba por obra, um fornecedor por linha e os meses nas colunas, com OK, P, D e -.',
    perfis:['dp','diretoria','ti','visualizador','visualizador_total']},
@@ -5581,6 +5856,9 @@ async function _subirDoc(path, arq, opts){
 function _traduzErro(m){
   const t = String((m && m.message) || m || '');
   if(!t) return 'Erro desconhecido.';
+  /* 07/12 (0134): o gatilho de versão recusou — outra pessoa gravou antes */
+  if(/registro_alterado|PT409/.test(t) || (m && m.code==='PT409'))
+    return 'Outra pessoa alterou este registro enquanto você editava. Atualize a tela e refaça sua alteração.';
   if(/row-level security|violates row/i.test(t))
     return 'Permissão negada pelo servidor. Se você acabou de ficar muito tempo com o app aberto, saia e entre de novo — a sessão pode ter expirado.';
   if(/duplicate key|already exists|23505/i.test(t))
@@ -13527,8 +13805,16 @@ async function excluirAnexoDoc(docId, idx){
      deixa a linha apontando para arquivo que não existe mais. */
   if(_idReal(doc.id)){
     const _row = _rowDocumento(doc);
-    const {error:_e} = await sb.from('documentos').update(_row).eq('id', doc.id);
-    if(_e){ toast('Não consegui excluir a folha: '+_traduzErro(_e),'err'); return; }
+    /* 07/12 (0134): vai com a versão lida — a linha inteira não passa mais por
+       cima de quem aprovou/recusou/trocou o documento enquanto isto estava aberto */
+    const _env = Object.assign({}, _row); if(doc._ver) _env.atualizado_em = doc._ver;
+    const {data:_okF, error:_e} = await sb.from('documentos').update(_env).eq('id', doc.id).select(_temColVersao ? 'id,atualizado_em' : 'id');
+    if(_e){
+      toast('Não consegui excluir a folha: '+_traduzErro(_e),'err');
+      if(_ehConflitoVersao(_e)){ closeModal(); await _recarregarRegistro('doc:'+doc.id, true); }
+      return;
+    }
+    if(_okF && _okF[0] && _okF[0].atualizado_em) doc._ver = _okF[0].atualizado_em;
     if(typeof _snapSet==='function') _snapSet('doc', doc.id, _row);
   }
   if(alvo.path) sb.storage.from('documentos').remove([alvo.path]).catch(()=>{});
