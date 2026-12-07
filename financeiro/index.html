@@ -1429,7 +1429,7 @@ function renderFornecedores(){
         <div class="text-sm text-slate-500">${esc(f.cnpj||"—")} · ${esc(f.contato||"—")}</div>
         <div class="text-xs text-slate-400">${esc(f.email||"sem e-mail")} · ${esc(f.telefone||"—")}</div></div>
       <div class="flex gap-2">
-        ${["diretoria","suprimentosA","suprimentosB"].includes(perfilAtualVal())?`<button data-edit-forn="${f.id}" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium px-3 py-1 rounded hover:bg-indigo-50">Editar</button>`:""}
+        ${(["diretoria","suprimentosA","suprimentosB"].includes(perfilAtualVal())||(window.bmPodeBanco&&window.bmPodeBanco()))?`<button data-edit-forn="${f.id}" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium px-3 py-1 rounded hover:bg-indigo-50">Editar</button>`:""}
         ${isDir()?`<button data-del-forn="${f.id}" class="text-sm text-red-500 hover:text-red-700 px-3 py-1 rounded hover:bg-red-50">Excluir</button>`:""}
       </div>
     </div>`).join("")}
@@ -16102,7 +16102,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.07.4';
+var APP_VERSION = '2026.12.07.5';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -22490,7 +22490,9 @@ window.finCarregarAcoes = async function(cli){
     "ver_indiretos", "indiretos_aprovar", "indiretos_pagar", "indiretos_categorias", "ver_fat_cliente", "ver_fat_construtora",
     "ver_contratacoes", "ver_compras", "ver_medicoes", "ver_saes", "ver_fornecedores", "ver_receber",
     /* 07/12/2026: o comprador assume a demanda do pedido de compra (0132) */
-    "compras_assumir"];
+    "compras_assumir",
+    /* 07/12/2026: dados bancários do fornecedor só financeiro/diretoria (0137) */
+    "fornecedores_banco", "fornecedores_editar"];
   try{
     var rs = await Promise.all(lista.map(function(a){ return cli.rpc("pode", { p_acao:a }); }));
     var o = {};
@@ -23957,9 +23959,32 @@ window.finCarregarAcoes = async function(cli){
   }
   function inpCb(k,v,ph,extra){ return '<input data-cb="'+k+'" value="'+esc(v||"")+'" placeholder="'+esc(ph||"")+'" '+(extra||"")+' class="w-full border rounded-lg px-2 py-1.5 mt-0.5 text-sm"/>'; }
   function lbl(t){ return '<label class="text-[11px] font-semibold uppercase text-slate-500">'+t+'</label>'; }
+  /* 07/12/2026 (dono): dados bancários do fornecedor só o financeiro e a diretoria
+     alteram (caixa fornecedores_banco — 0137; o banco também recusa). */
+  function ehDirB(){ try{ return typeof isDir2==="function"&&isDir2(); }catch(e){ return false; } }
+  window.bmPodeBanco=function(){
+    if(ehDirB()) return true;
+    var a=window.FIN_ACOES; return !!(a&&a.fornecedores_banco===true);
+  };
+  function podeFornGeral(){
+    if(ehDirB()) return true;
+    var a=window.FIN_ACOES; if(a&&typeof a.fornecedores_editar==="boolean") return a.fornecedores_editar;
+    try{ return ["suprimentosA","suprimentosB"].indexOf(perfilAtualVal())>=0; }catch(e){ return false; }
+  }
+  function escB(t){ return String(t==null?"":t).replace(/[&<>"']/g,function(ch){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]; }); }
+  function contasSoLeitura(box,L){
+    box.innerHTML='<p class="text-xs font-semibold text-slate-600 uppercase mb-1">🏦 Contas bancárias</p>'+
+      '<p class="text-xs text-slate-500 mb-2">Só o financeiro e a diretoria alteram os dados bancários.</p>'+
+      (L.length?L.map(function(c,i){
+        return '<div class="bg-slate-50 border rounded-lg p-2 mb-1 text-sm">'+(c.principal?'<b>Principal</b> · ':'Conta '+(i+1)+' · ')+
+          escB([c.bancoCod,c.bancoNome].filter(Boolean).join(" ")||"banco?")+' · ag. '+escB(c.agencia||"—")+' · conta '+escB(c.conta||"—")+
+          (c.pix?' · PIX '+escB(c.pix):'')+'</div>';
+      }).join(""):'<p class="text-sm text-slate-400">Nenhuma conta cadastrada.</p>');
+  }
   function desenhaContas(){
     var box=el("ff-contas"); if(!box) return;
     var L=window._ffContas||[];
+    if(!window.bmPodeBanco()) return contasSoLeitura(box,L);
     box.innerHTML='<p class="text-xs font-semibold text-slate-600 uppercase mb-1">🏦 Contas bancárias</p>'+
       '<p class="text-xs text-slate-500 mb-2">A <b>principal</b> é a sugerida na Autorização de Faturamento (faturamento à B&amp;M); o financeiro pode escolher outra no lançamento. Alterar dados bancários avisa a Diretoria e o Gerente Financeiro.</p>'+
       L.map(function(c,i){
@@ -24032,9 +24057,15 @@ window.finCarregarAcoes = async function(cli){
     try{
       var area=el(areaId), ok=el("ff-ok"), linha=ok&&ok.parentElement;
       if(area&&linha&&!el("ff-contas")){ linha.insertAdjacentHTML("beforebegin",'<div id="ff-contas" class="mt-4"></div>'); desenhaContas(); }
+      /* quem só altera banco (financeiro): o resto do cadastro fica travado */
+      if(area&&!podeFornGeral()){
+        area.querySelectorAll("input,select,textarea").forEach(function(x){ if(!x.closest("#ff-contas")) x.disabled=true; });
+        var cx=el("ff-contas"); if(cx) cx.insertAdjacentHTML("beforebegin",'<p class="text-xs text-amber-700 mt-3">Você altera só as contas bancárias; o restante do cadastro é com Suprimentos.</p>');
+      }
       if(ok&&ok.onclick){
         var orig=ok.onclick;
         ok.onclick=function(ev){
+          if(!window.bmPodeBanco()){ window._ffContasOk=null; return orig.call(this,ev); }
           var lidas=lerContas().filter(function(c){ return CAMPOS.some(function(k){ return k!=="tipo"&&c[k]; }); }).map(normalizaConta);
           if(lidas.length&&!lidas.some(function(c){ return c.principal; })) lidas[0].principal=true;
           var er=validaContas(lidas); if(er) return alert(er);
