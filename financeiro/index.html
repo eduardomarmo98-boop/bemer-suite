@@ -16105,7 +16105,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.07.1';
+var APP_VERSION = '2026.12.07.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -19824,13 +19824,15 @@ function bmAssuntoComObra(p){
   function mapaColunas(lin){
     var m = {};
     (lin || []).forEach(function(v, i){
-      var s = semAcento(v); if(!s || typeof v === "number") return;
+      /* 07/12/2026: cabeçalho "R$ MAT TOTAL" / "R$ MO TOTAL" / "R$ TOTAL" (planilha
+         resumo com BDI) — antes o "R$" na frente fazia MAT virar a coluna de TOTAL */
+      var s = semAcento(v).replace(/^R\s?\$\s*/, ""); if(!s || typeof v === "number") return;
       if(m.desc == null && /DESCRI|DISCRIMINA|^SERVICO/.test(s)) m.desc = i;
       else if(m.item == null && /^(ITEM|COD|REF|N[O°º.]?$)/.test(s)) m.item = i;
       else if(m.un == null && /^UN(D|ID|\.|$)/.test(s)) m.un = i;
       else if(m.qtd == null && /^(QT|QUANT)/.test(s)) m.qtd = i;
-      else if(m.mat == null && /^MAT/.test(s)) m.mat = i;
-      else if(m.mo == null && /^(M\.? ?O\.?$|MAO)/.test(s)) m.mo = i;
+      else if(m.mat == null && /^MAT/.test(s)){ m.mat = i; if(/TOTAL/.test(s)) m.matTot = true; }
+      else if(m.mo == null && /^(M\.? ?O\.?(\s|$)|MAO)/.test(s)){ m.mo = i; if(/TOTAL/.test(s)) m.moTot = true; }
       else if(m.unit == null && (/UNIT/.test(s) || (/PRECO|^P\.? ?U\.?$/.test(s) && !/TOTAL/.test(s)))) m.unit = i;
       else if(m.total == null && /TOTAL|VALOR/.test(s)) m.total = i;
     });
@@ -19902,6 +19904,50 @@ function bmAssuntoComObra(p){
     for(var k = 0; k < cel.length; k++) if(k !== m.desc && !vazio(cel[k])) return null;
     return d;
   }
+  /* 07/12/2026 — planilha com código hierárquico (01. / 01.01 / 01.01.01) na coluna
+     ITEM: a árvore sai do CÓDIGO, não dos valores. Código que abre outro abaixo
+     ("01.02" → "01.02.01") é grupo; o resto é item. Antes, sem coluna de
+     quantidade, toda linha com MATERIAL "-" virava grupo e o grupo pai virava item.
+     Linha sem código (total geral, R$/m², observação) fica de fora. */
+  function normCod(v){ var s = txt(v).replace(/\.+$/, ""); return /^\d+(\.\d+)*$/.test(s) ? s.split(".").map(function(p){ return String(+p); }).join(".") : ""; }
+  function porCodigo(grade, m, ini){
+    if(m.item == null || m.desc == null) return null;
+    var rows = [], comDesc = 0, comCod = 0, comPonto = 0;
+    for(var r = ini; r < grade.length; r++){
+      var cel = grade[r] || [], d = txt(cel[m.desc]), c = normCod(cel[m.item]);
+      if(d){ comDesc++; if(c){ comCod++; if(c.indexOf(".") >= 0) comPonto++; } }
+      rows.push({ cel: cel, desc: d, cod: c, ref: txt(cel[m.item]) });
+    }
+    if(comCod < 3 || comPonto < 2 || comCod < comDesc * 0.7) return null;
+    var cods = rows.map(function(x){ return x.cod; });
+    function abre(i){ var p = cods[i] + "."; for(var k = i + 1; k < cods.length; k++) if(cods[k] && cods[k].indexOf(p) === 0) return true; return false; }
+    function num(cel, k){ return m[k] != null ? numero(cel[m[k]]) : 0; }
+    var lin = [], ign = 0, totPl = 0, pilha = [], ant = null;
+    rows.forEach(function(x, i){
+      if(!x.cod){
+        if(x.desc && ant && !num(x.cel, "total") && !num(x.cel, "mat") && !num(x.cel, "mo") && !num(x.cel, "qtd")){ ant.descricao != null ? ant.descricao += " " + x.desc : ant.nome += " " + x.desc; return; }
+        if(!x.desc || /^(SUB)?TOTAL\b/.test(semAcento(x.desc))){ var t = num(x.cel, "total") || (num(x.cel, "mat") + num(x.cel, "mo")); if(t > totPl) totPl = t; }
+        else if(num(x.cel, "total") || num(x.cel, "mat") || num(x.cel, "mo")) ign++;
+        return;
+      }
+      if(/^(SUB)?TOTAL\b/.test(semAcento(x.desc))){ var tt = num(x.cel, "total"); if(tt > totPl) totPl = tt; return; }
+      while(pilha.length && x.cod.indexOf(pilha[pilha.length - 1] + ".") !== 0) pilha.pop();
+      if(abre(i)){
+        ant = { tipo: "g", nome: x.desc || x.ref, valor: num(x.cel, "total"), cod: x.ref, nivel: pilha.length };
+        lin.push(ant); pilha.push(x.cod); return;
+      }
+      var mat = num(x.cel, "mat"), mo = num(x.cel, "mo"), tot = num(x.cel, "total") || (mat + mo);
+      var qtd = m.qtd != null ? num(x.cel, "qtd") : 0, un = m.un != null ? txt(x.cel[m.un]) : "";
+      if(!qtd) qtd = 1;
+      if(!(tot > 0)){ ign++; ant = null; return; }          // "excluso" / sem valor
+      ant = { tipo: "i", referencia: x.ref, descricao: x.desc || x.ref, unidade: un || "vb", qtd: qtd, valorUnit: tot / qtd, nivel: pilha.length };
+      if(m.mat != null || m.mo != null){ ant.mat = m.matTot || m.qtd == null ? mat / qtd : mat; ant.mo = m.moTot || m.qtd == null ? mo / qtd : mo; }
+      lin.push(ant);
+    });
+    /* grupo sem item embaixo sai */
+    lin = lin.filter(function(l, i){ if(l.tipo !== "g") return true; var n = lin[i + 1]; return !!n && n.nivel > l.nivel; });
+    return { lin: lin, cols: m, ignoradas: ign, totalPlanilha: totPl };
+  }
   /* grade (linhas × colunas) → { lin, cols, ignoradas, totalPlanilha } */
   function lerGrade(grade, posicional){
     var m = null, ini = 0;
@@ -19920,6 +19966,8 @@ function bmAssuntoComObra(p){
       if(cs.length === 1 && typeof cs[0] === "string" && !/:/.test(cs[0]) && /[A-Za-zÀ-ú]{3}/.test(cs[0])) lin.push({ tipo: "g", nome: txt(cs[0]), valor: 0, parte: true });
       break;
     }
+    var pc = porCodigo(grade, m, ini);
+    if(pc) return pc;
     var ant = null;
     for(var r = ini; r < grade.length; r++){
       /* 07/12/2026: descrição longa que continua na linha de baixo (sem código, un, qtd
