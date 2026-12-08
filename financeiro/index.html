@@ -16102,7 +16102,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.07.5';
+var APP_VERSION = '2026.12.08.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -16500,6 +16500,8 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
        atualiza o resto da tela, mas não "perdoa" quem salva um formulário
        velho). Se o registro mudar enquanto está aberto: faixa "Recarregar".
      · Configurações: só as chaves alteradas (financeiro.config_mesclar).
+     · 08/12/2026 (0139): só OUTRA PESSOA conta. atualizado_por = eu (outra aba)
+       ou null (servidor/IA/cron) → sem faixa e sem aviso; a versão anda em silêncio.
      ===================================================================== */
   const BM_VER={obras:1,fornecedores:1,saes:1,solicitacoes:1,contratos:1,medicoes:1,
     pedidos_compra:1,financeiro:1,custos_indiretos:1,contas_receber:1};
@@ -16549,8 +16551,19 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
   window.addEventListener('load',bmEnvolveForms);
   setTimeout(bmEnvolveForms,0);
 
+  /* 08/12/2026 (0139): a mudança veio de OUTRA pessoa? atualizado_por null =
+     servidor (edge, cron, IA); = eu = minha outra aba/gravação. Sem a coluna
+     (banco sem a 0139) → como antes: qualquer mudança conta como outra pessoa. */
+  function bmOutraPessoa(por){
+    if(por===undefined)return true;
+    if(!por)return false;
+    const eu=(typeof S!=='undefined'&&S&&S.usuarioAtual)||window._authReadyFor||null;
+    return !eu||String(por)!==String(eu);
+  }
+  window.bmOutraPessoa=bmOutraPessoa;
+
   /* chamado pelo T.from: versão presa se o registro está aberto em formulário */
-  function bmFixoDe(t,id,vServ){
+  function bmFixoDe(t,id,vServ,por){
     const f=bmFormAberto();
     if(!f){ _bmFixo=null; return null; }
     const chave=f.tab+'|'+f.id;
@@ -16561,7 +16574,12 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     }
     if(t!==_bmFixo.tab||id!==_bmFixo.id||!_bmFixo.v)return null;
     _bmFixo.vNovo=vServ||null;
-    if(vServ&&bmVerKey(vServ)!==bmVerKey(_bmFixo.v)&&!_bmMeus[id+'|'+bmVerKey(vServ)]) setTimeout(bmFaixa,0);
+    if(vServ&&bmVerKey(vServ)!==bmVerKey(_bmFixo.v)&&!_bmMeus[id+'|'+bmVerKey(vServ)]){
+      if(bmOutraPessoa(por)){ _bmFixo.alheio=true; setTimeout(bmFaixa,0); }
+      /* eu mesmo (outra aba) ou o servidor: a versão anda em silêncio — a não ser
+         que outra pessoa já tenha mexido (aí o aviso continua valendo) */
+      else if(!_bmFixo.alheio){ _bmFixo.v=vServ; bmMeu(id,vServ); }
+    }
     return _bmFixo;
   }
 
@@ -16573,7 +16591,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     T[t].to=function(o){ const r=to0(o); r.atualizado_em=(o&&o._v)||null; return r; };
     T[t].from=function(r){
       const o=from0(r); const vs=(r&&r.atualizado_em)||null;
-      const fx=(r&&r.id)?bmFixoDe(t,r.id,vs):null;
+      const fx=(r&&r.id)?bmFixoDe(t,r.id,vs,r?r.atualizado_por:undefined):null;
       o._v=fx?fx.v:vs;
       return o;
     };
@@ -16627,7 +16645,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
       if(BM_VER[t]){
         const v=(d&&d.atualizado_em)||null;
         rr.atualizado_em=v; if(o)o._v=v; bmMeu(rr.id,v); delete _bmBase[t+'|'+rr.id];
-        if(_bmFixo&&_bmFixo.tab===t&&_bmFixo.id===rr.id){ _bmFixo.v=v; _bmFixo.vNovo=v; }
+        if(_bmFixo&&_bmFixo.tab===t&&_bmFixo.id===rr.id){ _bmFixo.v=v; _bmFixo.vNovo=v; _bmFixo.alheio=false; }
       }
       sn[rr.id]=JSON.stringify(rr);   /* se o objeto mudou durante a gravação, a diferença sobe na próxima */
     });

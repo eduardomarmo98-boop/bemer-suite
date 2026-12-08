@@ -228,7 +228,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.07.1';
+var APP_VERSION = '2026.12.08.1';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
@@ -1116,6 +1116,14 @@ function _folhaMesmoValor(a, b){
 /* a mesma versão chega com formatos diferentes (PostgREST × realtime): compara em microssegundos */
 function _folhaVer(v){ if(v==null||v==='') return ''; const t=Date.parse(v); if(isNaN(t)) return String(v); const m=String(v).match(/\.(\d+)/); return t+'.'+((m?m[1]:'')+'000000').slice(3,6); }
 function folhaEhConflito(e){ return !!e && (e.code==='P0409' || /registro_alterado/.test(e.message||'')); }
+/* 08/12/2026 (0139): a linha foi gravada por OUTRA pessoa? atualizado_por null =
+   servidor (edge, cron, IA); = eu = minha outra aba. Sem a coluna (banco sem a
+   0139) → como antes: qualquer mudança conta como outra pessoa. */
+function folhaOutraPessoa(linha){
+  if(!linha || !('atualizado_por' in linha)) return true;
+  if(!linha.atualizado_por) return false;
+  return !(session && session.id) || String(linha.atualizado_por)!==String(session.id);
+}
 async function folhaConflitoFicha(id, nome){
   toast('Outra pessoa alterou o cadastro de '+(nome||'este funcionário')+' enquanto você editava. Atualizei a tela; refaça sua alteração.','err');
   await folhaLoad(true);
@@ -1139,7 +1147,12 @@ function folhaRtLigar(){
         if(_folha.salvandoId===n.id) return;                                 // eu, ainda sem a resposta
         const ab=_folha.aberta, aberto=$('modal').classList.contains('show') && $('folha_rt_aviso');
         if(ab && ab.id===n.id && aberto){
-          if(n.atualizado_em && _folhaVer(n.atualizado_em)!==_folhaVer(ab.versao)){ const el=$('folha_rt_aviso'); if(el) el.style.display=''; }
+          if(n.atualizado_em && _folhaVer(n.atualizado_em)!==_folhaVer(ab.versao)){
+            /* 08/12/2026 (0139): faixa só se foi OUTRA pessoa. Eu (outra aba) ou o
+               servidor: a versão anda em silêncio (o banco também não recusa). */
+            if(folhaOutraPessoa(n)){ ab.alheio=true; const el=$('folha_rt_aviso'); if(el) el.style.display=''; }
+            else if(!ab.alheio){ ab.versao=n.atualizado_em; const fm=DB.folhaFuncs.find(x=>x.id===n.id); if(fm) fm.atualizado_em=n.atualizado_em; }
+          }
           return;
         }
         /* ficha fechada: só refresca os dados (sem redesenhar a tela) para a próxima abertura vir certa */
@@ -3339,7 +3352,8 @@ async function benefConflito(salvos){
   Object.keys(_benef.pend).forEach(function(fid){
     if((salvos||[]).indexOf(String(fid))>=0){ delete _benef.pend[fid]; return; }   // estas foram gravadas antes do conflito
     const a = antes[fid], b = r.linhas[fid];
-    if(_folhaVer(a ? a.atualizado_em : null) !== _folhaVer(b ? b.atualizado_em : null)){
+    /* 0139: mudança minha (outra aba) ou do servidor não apaga o que foi digitado */
+    if(_folhaVer(a ? a.atualizado_em : null) !== _folhaVer(b ? b.atualizado_em : null) && (!b || folhaOutraPessoa(b))){
       delete _benef.pend[fid];
       const f = DB.folhaFuncs.find(x=>String(x.id)===String(fid)); nomes.push(f ? f.nome : ('#'+fid));
     }

@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.07.219">
+<meta name="app-version" content="2026.12.08.221">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -1067,6 +1067,14 @@ function _fotografarDB(){
          versão nova, sem incomodar ninguém (sem conflito falso).
    · Antes da 0134 (sem a coluna) tudo funciona como antes, só que gravando
      apenas as colunas alteradas.
+   · 08/12 (0138) — SÓ ENTRE PESSOAS. A 0134 quebrou o envio de arquivo: o
+     upload grava direto (sem levar a versão nem guardar a devolvida) e a IA
+     aprova pelo servidor logo depois; o eco chegava com a cópia local ainda
+     pendente → faixa "Outra pessoa alterou…" para a própria pessoa, e o sync
+     seguinte ia com versão velha. Agora a linha tem `atualizado_por` (null =
+     servidor); o banco só recusa se quem gravou por último foi OUTRA pessoa;
+     o tempo real só avisa se foi outra pessoa NO MESMO campo (senão junta,
+     `_rtJuntar`); gravação direta guarda a versão devolvida (`_updDireto`).
    ============================================================================ */
 var _TAB_VER = {ob:'obras', em:'empresas', fu:'funcionarios', mq:'maquinas', doc:'documentos'};
 var _temColVersao = null;       // a coluna `atualizado_em` existe? (sonda em _selDocumentosCarga)
@@ -1258,9 +1266,18 @@ async function _recarregarRegistro(k, silencioso){
               com o eco da nossa própria gravação);
    'velho'    a versão que chegou não é mais nova que a local (eco nosso, ou
               evento atrasado) — nada a fazer;
-   'conflito' outra pessoa gravou e a local tem alteração não enviada;
+   'conflito' OUTRA PESSOA gravou, a local tem alteração não enviada e ela
+              mexeu num campo que eu também alterei (com valor diferente);
+   'juntar'   alteração local pendente, mas quem gravou fui eu mesmo (outra
+              aba, gravação direta), o servidor/IA/edge (`atualizado_por`
+              null) ou outra pessoa em OUTRO campo → pega a versão nova e
+              mantém a minha alteração, sem aviso (`_rtJuntar`);
    'manter'   alteração local pendente, sem versão para comparar (antes da 0134);
-   'aplicar'  entra a do servidor. */
+   'aplicar'  entra a do servidor.
+   08/12 (0138): era 'conflito' para QUALQUER gravação nova com alteração
+   local pendente — o envio de arquivo (gravação direta + aprovação da IA
+   pelo servidor logo em seguida) caía aqui e a faixa laranja aparecia para a
+   própria pessoa. A proteção é só para duas PESSOAS no mesmo registro. */
 function _rtDecidir(t, local, n){
   if(!local) return 'aplicar';
   const k = t+':'+local.id;
@@ -1271,7 +1288,52 @@ function _rtDecidir(t, local, n){
   const pendente = _idReal(local.id) && _snapDiff(t, local.id, _rowDaTab(t, local));
   if(!pendente) return 'aplicar';
   if(!vN) return 'manter';
-  return 'conflito';
+  if(!_rtDeOutraPessoa(n)) return 'juntar';
+  return _rtMexeuNoMeu(t, local, n) ? 'conflito' : 'juntar';
+}
+/* quem gravou a linha que chegou é OUTRA pessoa? `atualizado_por` (0138):
+   null = servidor (edge, IA, cron); igual a mim = eu (outra aba). Sem a
+   coluna (banco antes da 0138) não dá para saber — não avisa. */
+function _rtDeOutraPessoa(n){
+  const por = n ? n.atualizado_por : null;
+  return por !== undefined && por !== null && String(por) !== String((session && session.id) || '');
+}
+/* a gravação que chegou mexeu (com valor diferente do meu) em alguma coluna
+   que eu alterei e ainda não salvei? (a alteração local fica pendente só os
+   ~400 ms do sync; se a outra pessoa mexeu em OUTRO campo nesse meio tempo,
+   junta. Na gravação, o PT409 continua com a regra do `_resolverConflito`.) */
+function _rtMexeuNoMeu(t, local, n){
+  const S = JSON.stringify, base = _snapRow(t, local.id) || {};
+  const meu = _colsMudadas(base, _rowDaTab(t, local));
+  const srv = _rowDaTab(t, _mapDaTab(t, n, local));
+  return Object.keys(meu).some(function(c){ return S(srv[c]) !== S(base[c]) && S(srv[c]) !== S(meu[c]); });
+}
+/* Junta em silêncio: a linha fica com a versão do banco + as MINHAS colunas
+   ainda não salvas. A fotografia passa a ser o banco, então o sync leva só as
+   minhas colunas, já com a versão nova. Mexe no MESMO objeto (quem estiver
+   no meio de uma gravação — a IA, p.ex. — continua com a referência certa). */
+function _rtJuntar(t, local, n){
+  const meu = _colsMudadas(_snapRow(t, local.id), _rowDaTab(t, local));
+  const rowSrv = _rowDaTab(t, _mapDaTab(t, n, local));
+  const junto = _mapDaTab(t, Object.assign({}, n, meu), local);
+  Object.assign(local, junto);
+  local._ver = n.atualizado_em || local._ver;
+  _snapSet(t, local.id, rowSrv);
+  _faixaConflitoTirar(t+':'+local.id);
+}
+/* 08/12 (0138): gravação DIRETA (fora do sync: upload, isenção, crachá, IA…)
+   devolve a versão nova da linha e ela fica guardada — senão o eco dessa
+   gravação chegava como "versão mais nova que a minha". */
+function _selVer(){ return _temColVersao ? 'id,atualizado_em' : 'id'; }
+function _guardarVer(obj, data){
+  const r = Array.isArray(data) ? data[0] : data;
+  if(!obj || !r || !r.atualizado_em) return;
+  if(!obj._ver || _verNum(r.atualizado_em) > _verNum(obj._ver)) obj._ver = r.atualizado_em;
+}
+async function _updDireto(tab, campos, id, obj){
+  const r = await sb.from(tab).update(campos).eq('id', id).select(_selVer());
+  if(!r.error) _guardarVer(obj, r.data);
+  return r;
 }
 function _rtAdiar(k, fn){ (_rtAdiado[k] = _rtAdiado[k] || []).push(fn); }
 function _rtAvisarConflito(t, local){
@@ -2385,7 +2447,11 @@ function _aplicarMudancaDoc(payload){
       /* 07/12 (0134): com versão, o eco não é mais "ignorado e mandado por cima".
          Linha em voo → espera o sync; versão não mais nova → nada; alteração
          local pendente + versão nova de outra pessoa → faixa de conflito. */
-      const _dec = (local && Date.now() < (_ecoIgnorar[n.id]||0)) ? 'eco' : _rtDecidir('doc', local, n);
+      /* 08/12 (0138): com versão dos dois lados quem decide é a versão (a
+         gravação direta guarda a devolvida); o "eco" de 8 s fica só para
+         quando não há versão para comparar. */
+      const _semVer = !(local && local._ver && n.atualizado_em);
+      const _dec = (local && _semVer && Date.now() < (_ecoIgnorar[n.id]||0)) ? 'eco' : _rtDecidir('doc', local, n);
       if(_dec==='adiar'){ _rtAdiar('doc:'+n.id, function(){ _aplicarMudancaDoc(payload); }); return; }
       if(_dec==='velho') return;
       if(_dec==='conflito'){ _rtAvisarConflito('doc', local); return; }
@@ -2396,8 +2462,12 @@ function _aplicarMudancaDoc(payload){
             INSERT anterior pode estar em VOO e chegar depois, trazendo de volta
             o `ia_nota = 'Analisando…'`. Este era o caminho que sobrava e que só
             apareceu no teste: gravar direto atualiza a fotografia, então o
-            guarda do item 1 sozinho não pegava este caso. */
-      if(local && (Date.now() < (_ecoIgnorar[n.id]||0) || _snapDiff('doc', local.id, _rowDocumento(local)))){
+            guarda do item 1 sozinho não pegava este caso.
+         08/12 (0138): 'juntar' = alteração local pendente + gravação nova que
+         não é de outra pessoa no mesmo campo → pega a nova e mantém a minha. */
+      if(_dec==='juntar'){
+        _rtJuntar('doc', local, n);
+      } else if(local && ((_semVer && Date.now() < (_ecoIgnorar[n.id]||0)) || _snapDiff('doc', local.id, _rowDocumento(local)))){
         // mantém o local; o sync empurra a versão nova em seguida
       } else if(i>=0){
         DB.documentos[i]=doc;
@@ -2499,6 +2569,7 @@ function _aplicarMudancaCadastro(tabela, payload){
         const _dec = _rtDecidir('fu', at, n);   // 07/12 (0134): ver _rtDecidir
         if(_dec==='adiar'){ _rtAdiar('fu:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
         if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('fu', at); }
+        else if(_dec==='juntar') _rtJuntar('fu', at, n);   // 08/12 (0138): eu/servidor/outro campo
         else if(at && _idReal(at.id) && _snapDiff('fu', at.id, _rowFuncionario(at))){
           // mantém o local; o sync empurra a versão nova em seguida
         } else if(i>=0){ DB.funcionarios[i]=f; _snapSet('fu',f.id,_rowFuncionario(f)); }
@@ -2515,6 +2586,7 @@ function _aplicarMudancaCadastro(tabela, payload){
         const _dec = _rtDecidir('mq', at, n);
         if(_dec==='adiar'){ _rtAdiar('mq:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
         if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('mq', at); }
+        else if(_dec==='juntar') _rtJuntar('mq', at, n);
         else if(at && _idReal(at.id) && _snapDiff('mq', at.id, _rowMaquina(at))){
           // edição local ainda não sincronizada: o local manda
         } else if(i>=0){ DB.maquinas[i]=m; _snapSet('mq',m.id,_rowMaquina(m)); }
@@ -2531,6 +2603,7 @@ function _aplicarMudancaCadastro(tabela, payload){
         const _dec = _rtDecidir('ob', at, n);
         if(_dec==='adiar'){ _rtAdiar('ob:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
         if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('ob', at); }
+        else if(_dec==='juntar') _rtJuntar('ob', at, n);
         else if(at && _idReal(at.id) && _snapDiff('ob', at.id, _rowObra(at))){
           // idem
         } else if(i>=0){ DB.obras[i]=ob; _snapSet('ob',ob.id,_rowObra(ob)); }
@@ -2546,6 +2619,7 @@ function _aplicarMudancaCadastro(tabela, payload){
         const _dec = _rtDecidir('em', atE, n);
         if(_dec==='adiar'){ _rtAdiar('em:'+n.id, function(){ _aplicarMudancaCadastro(tabela, payload); }); return; }
         if(_dec==='velho' || _dec==='conflito'){ if(_dec==='conflito') _rtAvisarConflito('em', atE); }
+        else if(_dec==='juntar') _rtJuntar('em', atE, n);
         else if(atE && _idReal(atE.id) && _snapDiff('em', atE.id, _rowEmpresa(atE))){
           // mantém o local
         } else if(i>=0){ DB.empresas[i]=e; _snapSet('em',e.id,_rowEmpresa(e)); }
@@ -3440,6 +3514,8 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.08.221', d:'08/12/2026', t:'Envio de arquivos normalizado',
+   txt:'O aviso laranja "Outra pessoa alterou…" não aparece mais ao enviar arquivos nem quando a IA aprova o documento. Ele só aparece quando outra pessoa altera o mesmo ponto do mesmo registro ao mesmo tempo que você.'},
   {v:'2026.12.07.219', d:'07/12/2026', t:'Duas pessoas no mesmo cadastro: o sistema avisa',
    txt:'Quando duas pessoas alteram ao mesmo tempo o mesmo documento, empresa, colaborador, máquina ou obra, a segunda gravação não apaga mais a primeira sem aviso. Se a outra pessoa mudou o mesmo ponto (por exemplo, já aprovou ou recusou o documento), aparece uma faixa laranja no alto: a tela é atualizada com a versão dela e você refaz a sua alteração, se ainda precisar. Alterações em campos diferentes continuam sendo gravadas normalmente.'},
   {v:'2026.12.04.218', d:'04/12/2026', t:'FOPAG: completo sai das pendências, bloqueio por atraso e planilha Excel',
@@ -8963,7 +9039,7 @@ async function enviarCrachaColaborador(func, force){
       toast('Cracha enviado a empresa por e-mail');
       func.crachaEnviadoEm = new Date().toISOString();
       // grava DIRETO no banco (não espera o sync geral) — fecha a janela de duplicidade
-      try{ await sb.from('funcionarios').update({cracha_enviado_em:func.crachaEnviadoEm}).eq('id', func.id); }catch(e){}
+      try{ await _updDireto('funcionarios', {cracha_enviado_em:func.crachaEnviadoEm}, func.id, func); }catch(e){}
       try{ save(); }catch(e){}
     }
   }catch(e){ console.error('cracha email', e); }
@@ -11320,7 +11396,7 @@ async function _efdSalvar(o){
   if(!_temColEfetivoEmail){ toast('O banco ainda não tem a configuração do efetivo por obra (SQL v.168). Nada foi salvo.','err'); return false; }
   const c = _efd.cfg;
   const cfg = { ativo: !!c.ativo, tirar: [...new Set(c.tirar)], usuarios: [...new Set(c.usuarios)], extras: [...new Set(c.extras)] };
-  const {data, error} = await sb.from('obras').update({efetivo_email: cfg}).eq('id', o.id).select('id');
+  const {data, error} = await _updDireto('obras', {efetivo_email: cfg}, o.id, o);
   if(error){ toast('Não salvei a lista do efetivo: '+error.message,'err'); return false; }
   if(!data || !data.length){ toast('O banco recusou: seu perfil não altera esta obra. Nada foi salvo.','err'); return false; }
   o.efetivoEmail = cfg; _efd.mexeu = false;
@@ -11743,7 +11819,7 @@ function criarLoginFopag(empId){
       }
       const cob = document.getElementById('lf_cobranca');
       if(cob && cob.checked){
-        const {error:eE} = await sb.from('empresas').update({email_fopag:email}).eq('id', empId);
+        const {error:eE} = await _updDireto('empresas', {email_fopag:email}, empId, emp);
         if(eE) toast('Login criado, mas não consegui apontar a cobrança do FOPAG para ele: '+eE.message,'warn');
         else { emp.emailFopag = email; if(typeof _snapSet==='function') _snapSet('em', empId, _rowEmpresa(emp)); }
       }
@@ -11965,7 +12041,7 @@ function editEmpresa(id){
       if(_cbDp && _temColAvisaDp){ colsEmp.avisa_dp_aprovacao = _cbDp.checked === true; data.avisaDp = _cbDp.checked === true; } }
     if(id){
       // atualizar empresa direto no Supabase
-      const {error:errE} = await sb.from('empresas').update(colsEmp).eq('id', id);
+      const {error:errE} = await _updDireto('empresas', colsEmp, id, e);   // 08/12: guarda a versão nova
       if(errE){ toast('Erro: '+errE.message,'err'); return false; }
       // atualizar empresa_obras
       await sb.from('empresa_obras').delete().eq('empresa_id', id);
@@ -12424,7 +12500,7 @@ function renderFuncionarios(){
    arquivados e o SESMT decide.
    ============================================================================ */
 async function _gravarAtivoFunc(f, ativo){
-  const {error} = await sb.from('funcionarios').update({ativo:ativo}).eq('id', f.id);
+  const {error} = await _updDireto('funcionarios', {ativo:ativo}, f.id, f);
   if(error){
     console.error('[arquivar]', error);
     toast('Não consegui '+(ativo?'reativar':'arquivar')+': '+_traduzErro(error), 'err');
@@ -12695,7 +12771,7 @@ async function aceitarRescisao(docId){
   d.sesmtStatus='aprovado'; d.sesmtPor=session.id;
   save();
   if(_dataDes && _temColsVinculo){
-    const {error:_eDes} = await sb.from('funcionarios').update({desligado_em:_dataDes}).eq('id', f.id);
+    const {error:_eDes} = await _updDireto('funcionarios', {desligado_em:_dataDes}, f.id, f);
     if(_eDes) console.warn('[rescisao] não gravei desligado_em', _eDes);
     else f.desligadoEm = _dataDes;
   }
@@ -14294,7 +14370,7 @@ function uploadDoc(tipo, refId, docId, docNome, validadeDias, obraId){
        colaborador por três semanas (ver `_gravarAtivoFunc`). */
     if(arq && _alvo && _idReal(_alvo.id)){
       const _row = _rowDocumento(_alvo);
-      const {error:_eGrava} = await sb.from('documentos').update(_row).eq('id', _alvo.id);
+      const {error:_eGrava} = await _updDireto('documentos', _row, _alvo.id, _alvo);   // 08/12: guarda a versão nova
       if(_eGrava){
         console.error('[upload] não gravou a troca do arquivo', _eGrava, {id:_alvo.id, tipo, refId, docId});
         /* Desfaz na memória: sem isto a tela mostraria o arquivo novo e o banco
@@ -14600,7 +14676,7 @@ function _erroDatasManuais(emit, validade){
 async function _marcarDatasConferidas(d){
   if(!d || !_idReal(d.id)) return;
   try{
-    const {error} = await sb.from('documentos').update({datas_conferidas_por: d.datasConferidasPor||null}).eq('id', d.id);
+    const {error} = await _updDireto('documentos', {datas_conferidas_por: d.datasConferidasPor||null}, d.id, d);
     if(error) console.warn('datas_conferidas_por (migration pendente?)', error.message);
   }catch(e){ console.warn('datas_conferidas_por', e); }
 }
@@ -14663,7 +14739,7 @@ async function isentarDoc(funcId, docId){
      dentro do sync e a tela dizia que tinha isentado. Agora grava aqui e o
      motivo aparece na cara. Mesmo padrao de `isentarDocEmpresa`. */
   const novos = (_isentos(f.docsIsentos)).slice(); if(!novos.includes(docId)) novos.push(docId);
-  const {error} = await sb.from('funcionarios').update({docs_isentos:novos}).eq('id', funcId);
+  const {error} = await _updDireto('funcionarios', {docs_isentos:novos}, funcId, f);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   f.docsIsentos = novos; save(); toast('Documento isento para '+f.nome); _voltarParaDocs();
 }
@@ -14674,7 +14750,7 @@ async function isentarDocEmpresa(empId, docId){
   const de = DB.catalogoDocs.find(c=>c.id===docId);
   if(!confirm('Isentar "'+((de&&de.nome)||docId)+'" para '+e.razao+'?\n\nO documento deixa de ser exigido SÓ desta empresa (some das pendências e dos avisos). Ele CONTINUA na lista, marcado como ISENTO — dá para voltar a exigir por ali.')) return;
   const novos = (_isentos(e.docsIsentos)).slice(); if(!novos.includes(docId)) novos.push(docId);
-  const {error} = await sb.from('empresas').update({docs_isentos:novos}).eq('id', empId);
+  const {error} = await _updDireto('empresas', {docs_isentos:novos}, empId, e);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   e.docsIsentos = novos; save(); toast('Documento isento para '+e.razao); _voltarParaDocs();
 }
@@ -14691,14 +14767,14 @@ async function isentarDocMaquina(maqId, docId){
   const de = DB.catalogoDocs.find(c=>c.id===docId);
   if(!confirm('Isentar "'+((de&&de.nome)||docId)+'" para '+(m.descricao||'esta máquina')+'?\n\nO documento deixa de ser exigido SÓ desta máquina (some das pendências, dos avisos e da portaria). Ele CONTINUA na lista, marcado como ISENTO — dá para voltar a exigir por ali.')) return;
   const novos = (_isentos(m.docsIsentos)).slice(); if(!novos.includes(docId)) novos.push(docId);
-  const {error} = await sb.from('maquinas').update({docs_isentos:novos}).eq('id', maqId);
+  const {error} = await _updDireto('maquinas', {docs_isentos:novos}, maqId, m);
   if(error){ toast(_erroIsencaoMaq(error),'err'); return; }
   m.docsIsentos = novos; save(); toast('Documento isento para '+(m.descricao||'a máquina')); _voltarParaDocs();
 }
 async function desfazerIsencaoMaquina(maqId, docId, voltarDocs){
   const m = DB.maquinas.find(x=>x.id===maqId); if(!m) return;
   const novos = (_isentos(m.docsIsentos)).filter(d=>d!==docId);
-  const {error} = await sb.from('maquinas').update({docs_isentos:novos}).eq('id', maqId);
+  const {error} = await _updDireto('maquinas', {docs_isentos:novos}, maqId, m);
   if(error){ toast(_erroIsencaoMaq(error),'err'); return; }
   m.docsIsentos = novos; save(); toast('Isenção removida — documento volta a ser exigido');
   if(voltarDocs){ _voltarParaDocs(); return; }
@@ -14744,7 +14820,7 @@ async function marcarDocPorObra(empId, docId){
               'cada canteiro passa a ter o seu.\n\n' +
               'O documento continua sendo exigido em todas as obras. ISTO NÃO É ISENÇÃO.')) return;
   const novos = _porObra(e.docsPorObra).slice(); if(novos.indexOf(docId)<0) novos.push(docId);
-  const {error} = await sb.from('empresas').update({docs_por_obra:novos}).eq('id', empId);
+  const {error} = await _updDireto('empresas', {docs_por_obra:novos}, empId, e);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   e.docsPorObra = novos;
   toast('"'+((de&&de.nome)||docId)+'" agora é por obra na '+e.razao);
@@ -14754,7 +14830,7 @@ async function desfazerDocPorObra(empId, docId, voltarDocs){
   if(!pode('aprovar_doc')){ toast('Sem permissão','err'); return; }
   const e = DB.empresas.find(x=>x.id===empId); if(!e) return;
   const novos = _porObra(e.docsPorObra).filter(function(d){ return d!==docId; });
-  const {error} = await sb.from('empresas').update({docs_por_obra:novos}).eq('id', empId);
+  const {error} = await _updDireto('empresas', {docs_por_obra:novos}, empId, e);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   e.docsPorObra = novos;
   toast('Volta a valer para o CNPJ inteiro nesta empresa');
@@ -14789,7 +14865,7 @@ function exigirDocEmpresa(empId, voltarDocs){
   `, async ()=>{
     const docId = (document.getElementById('f_extra')||{}).value; if(!docId) return false;
     const novos = ja.slice(); if(novos.indexOf(docId)<0) novos.push(docId);
-    const {error} = await sb.from('empresas').update({docs_extras:novos}).eq('id', empId);
+    const {error} = await _updDireto('empresas', {docs_extras:novos}, empId, e);
     if(error){ toast(_erroExtras(error),'err'); return false; }
     e.docsExtras = novos; save();
     const de = DB.catalogoDocs.find(c=>c.id===docId);
@@ -14806,7 +14882,7 @@ async function desfazerExigirEmpresa(empId, docId){
   const de = DB.catalogoDocs.find(c=>c.id===docId);
   if(!confirm('Não exigir mais "'+((de&&de.nome)||docId)+'" de '+e.razao+'?\n\nO que já foi enviado continua guardado.')) return;
   const novos = _isentos(e.docsExtras).filter(d=>d!==docId);
-  const {error} = await sb.from('empresas').update({docs_extras:novos}).eq('id', empId);
+  const {error} = await _updDireto('empresas', {docs_extras:novos}, empId, e);
   if(error){ toast(_erroExtras(error),'err'); return; }
   e.docsExtras = novos; save();
   logAtividade('editou','empresa',empId,'Deixou de exigir "'+((de&&de.nome)||docId)+'" de '+e.razao, empId, null);
@@ -14818,7 +14894,7 @@ async function desfazerExigirEmpresa(empId, docId){
 async function desfazerIsencaoEmpresa(empId, docId, voltarDocs){
   const e = DB.empresas.find(x=>x.id===empId); if(!e) return;
   const novos = (_isentos(e.docsIsentos)).filter(d=>d!==docId);
-  const {error} = await sb.from('empresas').update({docs_isentos:novos}).eq('id', empId);
+  const {error} = await _updDireto('empresas', {docs_isentos:novos}, empId, e);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   e.docsIsentos = novos; save(); toast('Isenção removida — documento volta a ser exigido');
   if(voltarDocs){ _voltarParaDocs(); return; }
@@ -14827,7 +14903,7 @@ async function desfazerIsencaoEmpresa(empId, docId, voltarDocs){
 async function desfazerIsencao(funcId, docId, voltarDocs){
   const f = DB.funcionarios.find(x=>x.id===funcId); if(!f) return;
   const novos = (_isentos(f.docsIsentos)).filter(d=>d!==docId);
-  const {error} = await sb.from('funcionarios').update({docs_isentos:novos}).eq('id', funcId);
+  const {error} = await _updDireto('funcionarios', {docs_isentos:novos}, funcId, f);
   if(error){ toast('Erro: '+error.message,'err'); return; }
   f.docsIsentos = novos;
   save(); toast('Isenção removida — documento volta a ser exigido');
@@ -15041,7 +15117,7 @@ async function _gravarIAAgora(d, comStatus, comDatas){
     else if(d.sesmtStatus==='recusado' && d.sesmtPor==null && /emiss[aã]o no futuro/i.test(d.sesmtMotivo||'')){ upd.sesmt_status='recusado'; upd.sesmt_motivo=d.sesmtMotivo; upd.sesmt_por=null; }
   }
   try{
-    const {error} = await sb.from('documentos').update(upd).eq('id', d.id);
+    const {error} = await _updDireto('documentos', upd, d.id, d);   // 08/12: guarda a versão nova
     if(error){ console.warn('gravarIAAgora', error.message); return; }
     _snapSet('doc', d.id, _rowDocumento(d));   // já sincronizado: o sync não repete
     _ecoIgnorar[d.id] = Date.now() + 8000;     // ignora eco atrasado por 8s
@@ -15161,6 +15237,7 @@ async function replicarDocEmpresaOutrasObras(doc){
             iaStatus:up.ia_status, iaNota:up.ia_nota,
             sesmtStatus:up.sesmt_status, sesmtMotivo:up.sesmt_motivo||'', sesmtPor:up.sesmt_por
           });
+          _guardarVer(a.atual, up);   // 08/12 (0138)
           _snapSet('doc', a.atual.id, _rowDocumento(a.atual));
           /* Só depois do banco confirmar. Apagar antes deixaria a linha
              apontando para arquivo que não existe mais. */
@@ -15271,6 +15348,7 @@ async function replicarDocFuncIrmaos(doc){
         if(eUp) throw eUp;
         Object.assign(a.atual, {arquivo:campos.arquivo, arquivoPath:destino, arquivoData:'', emitidoEm:campos.emitido_em, validade:campos.validade,
           iaStatus:up.ia_status, iaNota:up.ia_nota, sesmtStatus:up.sesmt_status, sesmtMotivo:up.sesmt_motivo||'', sesmtPor:up.sesmt_por});
+        _guardarVer(a.atual, up);   // 08/12 (0138)
         _snapSet('doc', a.atual.id, _rowDocumento(a.atual));
         if(pathVelho && pathVelho!==destino) sb.storage.from('documentos').remove([pathVelho]).catch(function(){});
       } else {
