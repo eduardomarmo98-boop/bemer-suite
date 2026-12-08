@@ -1,6 +1,206 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
+<script>
+/* =====================================================================
+   "Ver como" da suíte (08/12/2026 · migração 0142)
+   O publicar.js põe este bloco no INÍCIO do <head> de toda página com
+   login (portal, módulos e Docs) — antes da biblioteca do Supabase.
+
+   Quem pode (Cadastros › Permissões › "Ver o sistema como outra pessoa")
+   escolhe a pessoa em Configurações › Ver como. A partir daí, neste
+   navegador, todas as páginas da suíte:
+     * mandam o cabeçalho x-bemer-simular ao banco — o banco (core.pre_request)
+       responde como se fosse a pessoa e deixa a transação SÓ LEITURA;
+     * dizem às telas que o usuário logado é a pessoa (id e e-mail);
+     * barram aqui mesmo gravação em tabela, envio de arquivo e edge function;
+     * mostram a faixa laranja com "Sair do Ver como".
+   Vale por 4 horas, só no navegador de quem começou, e acaba ao sair.
+   ===================================================================== */
+(function () {
+  var CHAVE = 'bemer_simular', HORAS = 4;
+  var MSG = 'Ver como: só consulta. Nada foi gravado.';
+
+  function ler() { try { return JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) { return null; } }
+  function limpar() { try { localStorage.removeItem(CHAVE); } catch (e) {} }
+
+  window.bmSimularIniciar = function (pessoa, realId) {
+    try {
+      localStorage.setItem(CHAVE, JSON.stringify({
+        real: realId, alvo: pessoa.id, nome: pessoa.nome || '', email: pessoa.email || '',
+        perfil: pessoa.perfil || '', perfilNome: pessoa.perfil_nome || pessoa.perfil || '',
+        ate: Date.now() + HORAS * 3600000 }));
+    } catch (e) {}
+  };
+  window.bmSimularSair = function () { limpar(); location.reload(); };
+
+  /* quem está logado neste navegador (o supabase-js guarda em sb-<ref>-auth-token) */
+  function logadoId() {
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var k = localStorage.key(i);
+        if (/^sb-[a-z0-9]+-auth-token$/.test(k)) {
+          var v = JSON.parse(localStorage.getItem(k) || 'null');
+          var u = v && (v.user || (v.currentSession && v.currentSession.user));
+          if (u && u.id) return u.id;
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  var S = ler();
+  if (S && (!S.alvo || !S.real || !S.ate || Date.now() > S.ate || logadoId() !== S.real)) { limpar(); S = null; }
+  window.BM_SIMULAR = S;
+  if (!S) return;
+
+  /* ---------- aviso rápido ---------- */
+  var tAviso = null;
+  function avisar(txt) {
+    var go = function () {
+      var d = document.getElementById('bm-sim-aviso');
+      if (!d) {
+        d = document.createElement('div'); d.id = 'bm-sim-aviso';
+        d.style.cssText = 'position:fixed;left:50%;bottom:52px;transform:translateX(-50%);z-index:2147483647;background:#00296B;color:#fff;'
+          + 'font:600 13px Poppins,system-ui,sans-serif;padding:10px 16px;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:90vw;text-align:center';
+        document.body.appendChild(d);
+      }
+      d.textContent = txt || MSG; d.style.display = 'block';
+      clearTimeout(tAviso); tAviso = setTimeout(function () { d.style.display = 'none'; }, 3500);
+    };
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  }
+
+  /* ---------- rede: tudo que vai ao Supabase passa por aqui ---------- */
+  function resposta(status, corpo) {
+    return Promise.resolve(new Response(corpo, { status: status, headers: { 'Content-Type': 'application/json' } }));
+  }
+  function barrar() {
+    avisar(MSG);
+    return resposta(403, JSON.stringify({ code: 'BM_VER_COMO', message: MSG, details: null, hint: null, error: MSG }));
+  }
+  /* chamadas que gravam algo só de abrir a tela: respondem "ok" sem ir ao banco */
+  var FINGE_OK = /^\/rest\/v1\/rpc\/(folha_registrar_acesso|notificacoes_lidas|push_inscrever|push_cancelar|registrar_visita)$/;
+  /* login: não pedir troca de senha nem código de e-mail da outra pessoa */
+  var FALSO = /^\/rest\/v1\/rpc\/(senha_pendente|dois_fatores_pendente)$/;
+
+  var f0 = window.fetch;
+  window.fetch = function (input, init) {
+    try {
+      var url = typeof input === 'string' ? input : (input && input.url) || '';
+      if (url.indexOf('.supabase.co/') < 0) return f0.apply(this, arguments);
+      init = init || {};
+      var metodo = String(init.method || (input && input.method) || 'GET').toUpperCase();
+      var p = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+
+      if (/^\/rest\/v1\//.test(p)) {
+        if (FALSO.test(p)) return resposta(200, 'false');
+        if (FINGE_OK.test(p)) return resposta(200, 'null');
+        if (!/^\/rest\/v1\/rpc\//.test(p) && metodo !== 'GET' && metodo !== 'HEAD') return barrar();
+        var h = new Headers(init.headers || (typeof input !== 'string' && input.headers) || undefined);
+        h.set('x-bemer-simular', S.alvo);
+        var init2 = {}; for (var k in init) init2[k] = init[k];
+        init2.headers = h;
+        return f0.call(this, typeof input === 'string' ? input : url, init2).then(function (r) {
+          if (r.status < 400) return r;
+          return r.clone().text().then(function (t) {
+            if (!/read-only transaction|25006/i.test(t)) return r;
+            avisar(MSG);
+            return new Response(JSON.stringify({ code: 'BM_VER_COMO', message: MSG, details: null, hint: null }),
+                                { status: 403, headers: { 'Content-Type': 'application/json' } });
+          }, function () { return r; });
+        });
+      }
+      if (/^\/functions\/v1\//.test(p)) return barrar();
+      if (/^\/storage\/v1\/object\//.test(p)) {
+        if (metodo === 'GET' || metodo === 'HEAD') return f0.apply(this, arguments);
+        if (metodo === 'POST' && /^\/storage\/v1\/object\/(sign|list|info)\//.test(p)) return f0.apply(this, arguments);
+        return barrar();
+      }
+      if (/^\/storage\/v1\//.test(p) && metodo !== 'GET' && metodo !== 'HEAD') return barrar();
+      if (/^\/auth\/v1\/logout/.test(p)) limpar();
+      else if (/^\/auth\/v1\/(user|factors|otp|recover|admin|resend)/.test(p) && metodo !== 'GET') return barrar();
+    } catch (e) {}
+    return f0.apply(this, arguments);
+  };
+
+  /* ---------- identidade: as telas leem "quem sou eu" daqui ---------- */
+  function trocaUser(u) {
+    if (!u || u.id !== S.real) return u;
+    var c = JSON.parse(JSON.stringify(u));
+    c.id = S.alvo; c.email = S.email || '';
+    c.user_metadata = c.user_metadata || {}; c.user_metadata.nome = S.nome; c.user_metadata.full_name = S.nome;
+    return c;
+  }
+  function trocaSessao(s) {
+    if (!s || !s.user) return s;
+    var c = {}; for (var k in s) c[k] = s[k];
+    c.user = trocaUser(s.user);
+    return c;
+  }
+  function embrulhar(cli) {
+    try {
+      var a = cli && cli.auth;
+      if (!a || a.__bmSim) return cli;
+      a.__bmSim = true;
+      var gs = a.getSession, gu = a.getUser, oa = a.onAuthStateChange, so = a.signOut;
+      a.getSession = function () {
+        return gs.apply(a, arguments).then(function (r) {
+          if (r && r.data && r.data.session) return { data: { session: trocaSessao(r.data.session) }, error: r.error };
+          return r;
+        });
+      };
+      a.getUser = function () {
+        return gu.apply(a, arguments).then(function (r) {
+          if (r && r.data && r.data.user) return { data: { user: trocaUser(r.data.user) }, error: r.error };
+          return r;
+        });
+      };
+      a.onAuthStateChange = function (cb) {
+        return oa.call(a, function (ev, s) { return cb(ev, trocaSessao(s)); });
+      };
+      a.signOut = function () { limpar(); return so.apply(a, arguments); };
+    } catch (e) {}
+    return cli;
+  }
+  /* a biblioteca do Supabase chega depois deste bloco: pega no caminho */
+  var orig, prox;
+  try {
+    Object.defineProperty(window, 'supabase', {
+      configurable: true,
+      get: function () { return prox; },
+      set: function (v) {
+        orig = v;
+        prox = (v && typeof v === 'object') ? new Proxy(v, { get: function (t, k) {
+          if (k === 'createClient') return function () { return embrulhar(t.createClient.apply(t, arguments)); };
+          return t[k];
+        } }) : v;
+      }
+    });
+  } catch (e) {}
+
+  /* ---------- faixa fixa no rodapé ---------- */
+  function faixa() {
+    if (document.getElementById('bm-sim-faixa')) return;
+    var d = document.createElement('div'); d.id = 'bm-sim-faixa';
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483646;background:#FE9400;color:#00296B;'
+      + 'font:500 13px Poppins,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:12px;'
+      + 'padding:8px 12px;box-shadow:0 -2px 10px rgba(0,0,0,.18);flex-wrap:wrap;text-align:center';
+    var t = document.createElement('span');
+    t.innerHTML = 'Vendo como <b></b> <span></span> · só consulta, nada é gravado';
+    t.querySelector('b').textContent = S.nome || 'outra pessoa';
+    t.querySelector('span').textContent = S.perfilNome ? '(' + S.perfilNome + ')' : '';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'Sair do Ver como';
+    b.style.cssText = 'background:#00296B;color:#fff;border:0;border-radius:6px;padding:6px 12px;font:600 12px Poppins,system-ui,sans-serif;cursor:pointer';
+    b.addEventListener('click', window.bmSimularSair);
+    d.appendChild(t); d.appendChild(b);
+    document.body.appendChild(d);
+    document.body.style.paddingBottom = (d.offsetHeight + 4) + 'px';
+  }
+  if (document.body) faixa(); else document.addEventListener('DOMContentLoaded', faixa);
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta charset="UTF-8">
 <title>BeMer DOCS — B&M</title>
@@ -33,7 +233,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.08.222">
+<meta name="app-version" content="2026.12.08.223">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
