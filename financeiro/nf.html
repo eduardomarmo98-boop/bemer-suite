@@ -73,6 +73,14 @@ dd{margin:0;font-weight:500;word-break:break-word}
 .ia-lendo{display:flex;gap:12px;align-items:center;margin-top:12px;padding:12px 14px;border-radius:12px;background:#EEF2F9;color:#00296B;font-size:14px;line-height:1.4}
 .ia-lendo .roda{width:22px;height:22px;border:3px solid #C9D1DD;border-top-color:#00296B;border-radius:50%;animation:gira .9s linear infinite;flex:0 0 auto}
 @keyframes gira{to{transform:rotate(360deg)}}
+/* 08/12/2026: forma de pagamento e dados bancários informados pelo fornecedor */
+.formas{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px}
+.formas label{flex:1 1 200px;border:1px solid var(--borda);border-radius:10px;padding:10px 12px;cursor:pointer;font-weight:600;color:var(--azul);background:#FAFBFE}
+.formas label:has(input:checked){border-color:var(--laranja);background:#FFF7EB}
+.campos{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.campos label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.4px;color:var(--suave);font-weight:600}
+.campos input,.campos select{width:100%;border:1px solid var(--borda);border-radius:8px;padding:9px 10px;font:inherit;font-size:14px;margin-top:2px;background:#fff}
+.campos .largo{grid-column:1/-1}
 footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font-size:12px;text-align:center}
 @media (min-width:560px){ dl.duas{grid-template-columns:1fr 1fr} .valor{font-size:32px} }
 </style>
@@ -135,8 +143,38 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     return 'Esta obra só recebe nota fiscal emitida e enviada '+p.join(' ou ')+' do mês (vale o que vier primeiro).';
   }
 
+  /* 08/12/2026: formas aceitas (a edge manda; sem ela, o mesmo cálculo pelo texto da autorização) */
+  function formasDe(d){
+    if(d.formas) return d.formas;
+    var f=String((d.resumo&&d.resumo.formaPgto)||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
+    var b=/BOLETO/.test(f), c=/DEPOSITO|TRANSF|TED|PIX|CONTA|CREDITO/.test(f);
+    return !b&&!c?{boleto:true,conta:true}:{boleto:b,conta:c};
+  }
+  function campoCb(k,rot,ph,extra,largo){ return '<div'+(largo?' class="largo"':'')+'><label for="cb-'+k+'">'+esc(rot)+'</label><input id="cb-'+k+'" placeholder="'+esc(ph||'')+'" '+(extra||'')+' autocomplete="off"/></div>'; }
+  var formas={boleto:true,conta:false}, forma='boleto';
+  function lerConta(){
+    var g=function(k){ var x=document.getElementById('cb-'+k); return x?String(x.value||'').trim():''; };
+    return {bancoCod:g('bancoCod'),bancoNome:g('bancoNome'),agencia:g('agencia'),conta:g('conta'),tipo:g('tipo'),titular:g('titular'),titularDoc:g('titularDoc'),pixTipo:g('pixTipo'),pix:g('pix')};
+  }
+  function docOk(s){ var c=String(s||'').replace(/\D/g,''); return c.length===11||c.length===14; }
+  /* só o mínimo para habilitar o botão — o formato fino quem confere é a edge */
+  function contaPronta(){
+    var c=lerConta(), temConta=!!(c.bancoCod||c.agencia||c.conta), temPix=!!(c.pixTipo&&c.pix);
+    if(!temConta&&!temPix) return false;
+    if(temConta&&!(c.bancoCod&&c.agencia&&c.conta)) return false;
+    return !!c.titular&&docOk(c.titularDoc);
+  }
+  function aplicarForma(){
+    var bb=document.getElementById('bloco-boleto'), bc=document.getElementById('bloco-conta');
+    if(bb) bb.hidden=forma!=='boleto'; if(bc) bc.hidden=forma!=='conta';
+    var t=document.getElementById('envio-tit'); if(t) t.textContent=forma==='conta'?'Enviar a nota fiscal e os dados bancários':'Enviar a nota fiscal e o boleto';
+    var b=document.getElementById('enviar'); if(b&&!enviando) b.textContent=forma==='conta'?'Enviar NF e dados bancários':'Enviar NF e boleto';
+    desenharLista();
+  }
+
   function telaResumo(d){
     resumo=d.resumo||{};
+    formas=formasDe(d); forma=formas.boleto?'boleto':'conta';
     var r=resumo, o=r.obra||{};
     var ref=[r.contrato,r.medicao?r.medicao.replace('MED-','MED '):'',r.pedido?('Pedido '+r.pedido):''].filter(Boolean).join(' / ');
     var toms=(r.tomadores||[]).map(function(t,i){
@@ -157,16 +195,32 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
       (r.orientacaoFornecedor?'<div class="regra"><b>Orientações desta obra:</b><br>'+esc(r.orientacaoFornecedor).replace(/\n/g,'<br>')+'</div>':'')+
       (textoJanela(r.janelaNF)?'<div class="regra'+(d.foraJanela?' fora':'')+'">'+(d.foraJanela?'⛔ ':'📅 ')+esc(textoJanela(r.janelaNF))+(d.foraJanela?' Hoje está fora do prazo: o envio não é aceito. Emita e envie a partir do dia 1º do próximo mês ou fale com o Financeiro.':'')+'</div>':'')+
       '</div>'+
-      '<div class="card" id="envio"><h2>Enviar a nota fiscal e o boleto</h2>'+
-        /* 29/10/2026 (pedido do dono): o boleto é obrigatório junto com a NF */
-        '<p class="sub"><b>1. Nota fiscal</b> — o <b>PDF</b> e, se tiver, o <b>XML</b> (com o XML a conferência é exata). Até 3 arquivos, 5 MB cada.</p>'+
+      '<div class="card" id="envio"><h2 id="envio-tit">Enviar a nota fiscal e o boleto</h2>'+
+        /* 08/12/2026 (dono): a conta bancária não fica mais no cadastro — quando não é boleto, o
+           fornecedor informa aqui; ela tem que estar escrita na nota e no CNPJ do emitente. */
+        (formas.boleto&&formas.conta?'<p class="sub"><b>Como prefere receber?</b></p><div class="formas">'+
+          '<label><input type="radio" name="forma" value="boleto" checked/> Boleto</label>'+
+          '<label><input type="radio" name="forma" value="conta"/> Depósito / transferência / PIX</label></div>'
+          :'<p class="sub"><b>Pagamento:</b> '+(formas.conta?'depósito, transferência ou PIX na conta do emitente da nota.':'boleto.')+'</p>')+
+        '<p class="sub" style="margin-top:12px"><b>1. Nota fiscal</b> — o <b>PDF</b> e, se tiver, o <b>XML</b> (com o XML a conferência é exata). Até 3 arquivos, 5 MB cada.</p>'+
         '<label class="drop" id="drop" style="margin-top:8px"><input type="file" id="arq" multiple accept=".pdf,.xml,application/pdf,text/xml,application/xml,image/jpeg,image/png" hidden/>'+
           '<strong>📎 Escolher a nota</strong><span>PDF, XML ou foto da nota</span></label>'+
         '<ul class="arqs" id="lista"></ul>'+
-        '<p class="sub" style="margin-top:14px"><b>2. Boleto</b> — obrigatório. PDF ou foto, 5 MB.</p>'+
+        '<div id="bloco-boleto"><p class="sub" style="margin-top:14px"><b>2. Boleto</b> — obrigatório. PDF ou foto, 5 MB.</p>'+
         '<label class="drop" id="dropBol" style="margin-top:8px"><input type="file" id="arqBol" accept=".pdf,application/pdf,image/jpeg,image/png" hidden/>'+
           '<strong>📎 Escolher o boleto</strong><span>PDF ou foto do boleto</span></label>'+
-        '<ul class="arqs" id="listaBol"></ul>'+
+        '<ul class="arqs" id="listaBol"></ul></div>'+
+        '<div id="bloco-conta" hidden><p class="sub" style="margin-top:14px"><b>2. Dados bancários para o pagamento</b></p>'+
+          '<div class="regra" style="margin-top:6px">A conta tem que estar <b>escrita na nota</b> (informações complementares / observações) e em nome do <b>CNPJ do emitente da nota</b>. '+
+          'A conferência é automática: se a nota não trouxer a conta, ou algo não bater, o envio é recusado aqui mesmo, com o motivo.</div>'+
+          '<div class="campos">'+
+            campoCb('bancoCod','Banco (código)','237','inputmode="numeric" maxlength="3"')+campoCb('bancoNome','Banco (nome)','Bradesco')+
+            campoCb('agencia','Agência','1234')+campoCb('conta','Conta com dígito','12345-6')+
+            '<div><label for="cb-tipo">Tipo</label><select id="cb-tipo"><option value="corrente">Corrente</option><option value="poupanca">Poupança</option></select></div>'+
+            campoCb('titular','Titular da conta','Razão social do emitente da nota','',true)+campoCb('titularDoc','CPF/CNPJ do titular','00.000.000/0000-00','inputmode="numeric"',true)+
+            '<div><label for="cb-pixTipo">Chave PIX (opcional)</label><select id="cb-pixTipo"><option value="">— sem PIX —</option><option value="cnpj">CNPJ</option><option value="cpf">CPF</option><option value="email">E-mail</option><option value="telefone">Telefone</option><option value="aleatoria">Aleatória</option></select></div>'+
+            campoCb('pix','Chave PIX','a mesma escrita na nota')+
+          '</div></div>'+
         '<button class="btn" id="enviar" disabled>Enviar NF e boleto</button><div class="ia-lendo" id="ia-lendo" hidden><span class="roda"></span><span><b>Lendo e conferindo a nota…</b><br><span id="ia-passo">Enviando os arquivos.</span> Pode levar até 1 minuto — não feche esta página.</span></div><div class="erro-envio" id="erro"></div>'+
       '</div>'+
       '<div id="resultado"></div><div id="historico"></div>';
@@ -183,6 +237,9 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     ['dragleave','drop'].forEach(function(ev){ drop.addEventListener(ev,function(e){ e.preventDefault(); drop.classList.remove('ativo'); }); });
     drop.addEventListener('drop',function(e){ juntar(e.dataTransfer.files); });
     document.getElementById('enviar').onclick=enviar;
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="forma"]'),function(x){ x.onchange=function(){ if(x.checked){ forma=x.value; aplicarForma(); } }; });
+    Array.prototype.forEach.call(document.querySelectorAll('#bloco-conta input,#bloco-conta select'),function(x){ x.addEventListener('input',desenharLista); x.addEventListener('change',desenharLista); });
+    aplicarForma();
     if(d.foraJanela) document.getElementById('envio').hidden=true;   // fora do prazo do mês: a edge também recusa
     telaHistorico(d.envios||[]);
   }
@@ -227,22 +284,25 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
       ub.innerHTML=boleto?'<li><span class="t">BOLETO</span><span class="n">'+esc(boleto.name)+'</span><span class="sub">'+Math.max(1,Math.round(boleto.size/1024))+' KB</span><button type="button" aria-label="Tirar" id="tiraBol">×</button></li>':'';
       var tb=document.getElementById('tiraBol'); if(tb) tb.onclick=function(){ boleto=null; desenharLista(); };
     }
-    document.getElementById('enviar').disabled=!arquivos.length||!boleto||enviando;
+    document.getElementById('enviar').disabled=!prontoParaEnviar()||enviando;
   }
+  function prontoParaEnviar(){ return !!arquivos.length&&(forma==='conta'?contaPronta():!!boleto); }
   function base64(f){ return new Promise(function(res,rej){ var r=new FileReader(); r.onload=function(){ res(String(r.result)); }; r.onerror=function(){ rej(new Error('não consegui ler '+f.name)); }; r.readAsDataURL(f); }); }
 
   function enviar(){
     if(!arquivos.length||enviando) return;
-    if(!boleto){ document.getElementById('erro').textContent='Anexe também o boleto.'; return; }
+    var porConta=forma==='conta';
+    if(!porConta&&!boleto){ document.getElementById('erro').textContent='Anexe também o boleto.'; return; }
+    if(porConta&&!contaPronta()){ document.getElementById('erro').textContent='Preencha banco, agência e conta (ou a chave PIX), o titular e o CPF/CNPJ do titular.'; return; }
     enviando=true;
     var b=document.getElementById('enviar'); b.disabled=true; b.textContent='Enviando e conferindo…';
     var av=document.getElementById('ia-lendo'), ps=document.getElementById('ia-passo'); if(av) av.hidden=false;
-    var passos=['Enviando os arquivos.','A IA está lendo a nota fiscal.','Conferindo com a autorização (valor, CNPJ, tomador).','Quase lá.'], ip=0;
+    var passos=['Enviando os arquivos.','A IA está lendo a nota fiscal.',porConta?'Conferindo os dados bancários e o CNPJ do emitente.':'Conferindo com a autorização (valor, CNPJ, tomador).','Quase lá.'], ip=0;
     var tic=setInterval(function(){ ip=Math.min(ip+1,passos.length-1); if(ps) ps.textContent=passos[ip]; },9000);
     document.getElementById('erro').textContent='';
     Promise.all(arquivos.map(function(f){ return base64(f).then(function(x){ return {nome:f.name,tipo:f.type||'',base64:x,papel:'nf'}; }); })
-        .concat([base64(boleto).then(function(x){ return {nome:boleto.name,tipo:boleto.type||'',base64:x,papel:'boleto'}; })]))
-      .then(function(lista){ return demo?demoEnvio():chamar({acao:'enviar',token:token,arquivos:lista},150000); })
+        .concat(porConta?[]:[base64(boleto).then(function(x){ return {nome:boleto.name,tipo:boleto.type||'',base64:x,papel:'boleto'}; })]))
+      .then(function(lista){ return demo?demoEnvio(porConta):chamar({acao:'enviar',token:token,arquivos:lista,pagamento:porConta?{forma:'conta',conta:lerConta()}:{forma:'boleto'}},150000); })
       .then(function(d){
         if(d&&d.demorou){
           document.getElementById('erro').innerHTML='A conferência está demorando mais que o normal. <b>Seu envio pode ter chegado:</b> recarregue a página e veja em “Envios anteriores” antes de mandar de novo.';
@@ -254,11 +314,23 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
           return;
         }
         arquivos=[]; boleto=null; desenharLista();
-        telaResultado(d);
+        if(d.recusado) telaRecusa(d); else telaResultado(d);
         chamarVer(true);
       })
       .catch(function(e){ document.getElementById('erro').textContent='Sem conexão: '+((e&&e.message)||e)+'. Tente de novo.'; })
-      .then(function(){ clearInterval(tic); var av2=document.getElementById('ia-lendo'); if(av2) av2.hidden=true; enviando=false; var b2=document.getElementById('enviar'); if(b2){ b2.textContent='Enviar NF e boleto'; b2.disabled=!arquivos.length||!boleto; } });
+      .then(function(){ clearInterval(tic); var av2=document.getElementById('ia-lendo'); if(av2) av2.hidden=true; enviando=false; var b2=document.getElementById('enviar'); if(b2){ b2.textContent=forma==='conta'?'Enviar NF e dados bancários':'Enviar NF e boleto'; b2.disabled=!prontoParaEnviar(); } });
+  }
+
+  /* 08/12/2026: recusado no próprio link (dados bancários) — motivo claro e o formulário fica para corrigir */
+  function telaRecusa(d){
+    var c=d.conta||{};
+    var h='<div class="confirma div" id="confirma"><h1>⛔ Envio recusado — dados bancários</h1>'+
+      '<p class="sub">A nota não foi aceita pela conferência automática. Corrija o que está abaixo e envie de novo pelo quadro “Enviar a nota fiscal”.</p>'+
+      '<div class="res"><div class="div"><ul>'+(d.motivos||[]).map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul></div></div>'+
+      (c.informada?'<p class="sub" style="margin-top:8px">Conta informada aqui: <b>'+esc(c.informada)+'</b>'+(c.naNota?'<br>Conta lida na nota: <b>'+esc(c.naNota)+'</b>':'<br>Conta lida na nota: <b>nenhuma</b>')+'</p>':'')+
+      '</div>';
+    document.getElementById('resultado').innerHTML=h;
+    try{ document.getElementById('confirma').scrollIntoView({behavior:'smooth',block:'start'}); }catch(_e){}
   }
 
   /* 23/11/2026 (pedido do dono): depois do envio, CONFIRMAR ao fornecedor que chegou.
@@ -270,19 +342,21 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     var cls=e.resultado==='coerente'?'ok':e.resultado==='divergente'?'div':'il';
     /* 24/11/2026: IA instável (Google) — não é problema do arquivo: o sistema relê sozinho */
     var pend=!!e.pendenteIa&&cls==='il';
-    var tit=e.resultado==='coerente'?'Nota e boleto conferidos':e.resultado==='divergente'?'Encontramos divergência':pend?'Leitura automática pendente':'Não consegui ler a nota';
+    var cta=e.forma==='conta'||!!d.conta, oQue=cta?'a nota fiscal e os dados bancários':'a nota fiscal e o boleto';
+    var tit=e.resultado==='coerente'?(cta?'Nota e conta bancária conferidas':'Nota e boleto conferidos'):e.resultado==='divergente'?'Encontramos divergência':pend?'Leitura automática pendente':'Não consegui ler a nota';
     var ret=Object.keys(n.retencoes||{}).map(function(k){ return k.toUpperCase()+' '+brl(n.retencoes[k]); }).join(' · ');
     var quando=dataHora(e.criado_em||new Date().toISOString());
-    var conf='<div class="confirma'+(cls==='ok'?'':' div')+'" id="confirma"><h1>✅ Recebemos sua nota fiscal e o boleto</h1>'+
+    var conf='<div class="confirma'+(cls==='ok'?'':' div')+'" id="confirma"><h1>✅ Recebemos '+oQue.replace('a nota fiscal','sua nota fiscal')+'</h1>'+
       '<p class="sub">Envio registrado em '+esc(quando)+'. '+(cls==='ok'
         ?'O Financeiro da Brandão &amp; Marmo já foi avisado. Você receberá um e-mail quando a nota for aceita ou se precisar de correção.'
         :pend?'Os arquivos chegaram, mas a leitura automática está instável agora. O sistema tenta de novo sozinho e o Financeiro confere. <b>Não precisa reenviar.</b>'
-        :'O Financeiro foi avisado, mas a conferência apontou o que está abaixo. Se for o caso, corrija e envie de novo pelo quadro “Enviar a nota fiscal e o boleto”.')+'</p></div>';
+        :'O Financeiro foi avisado, mas a conferência apontou o que está abaixo. Se for o caso, corrija e envie de novo pelo quadro “Enviar a nota fiscal”.')+'</p></div>';
     var h=conf+'<div class="card res" id="res"><span class="selo '+cls+'">'+(cls==='ok'?'✓ Coerente':cls==='div'?'✕ Divergente':'? Não lida')+'</span>'+
       '<h1 style="margin-top:8px">'+tit+'</h1>'+
       (n.numero||n.valor_total?'<dl class="duas" style="margin-top:8px">'+linha('Nota',esc((n.tipo||'NF')+' nº '+(n.numero||'—'))+(n.data?' · '+esc(data(n.data)):''))+linha('Valor',brl(n.valor_total))+
         linha('Emitente',esc(n.nome_emitente||'')+' '+esc(cnpj(n.cnpj_emitente)))+linha('Tomador',esc(n.nome_tomador||'')+' '+esc(cnpj(n.cnpj_tomador)))+
         (ret?linha('Retenções',esc(ret)):'')+
+        (d.conta&&d.conta.informada?linha('Conta para o pagamento',esc(d.conta.informada)+(d.conta.validada?' <span class="selo ok">✓ conferida na nota</span>':'')):'')+
         (b&&(b.valor||b.vencimento)?linha('Boleto',(b.valor?brl(b.valor):'')+(b.vencimento?' · vence '+esc(data(b.vencimento)):'')+(b.beneficiario_nome?'<br><span class="sub">'+esc(b.beneficiario_nome)+' '+esc(cnpj(b.beneficiario_cnpj))+'</span>':'')):'')+
         '</dl>':'')+
       ((e.divergencias||[]).length?'<div class="div"><h2 style="margin:12px 0 0;color:var(--erro)">O que não bate com a autorização</h2><ul>'+e.divergencias.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul></div>':'')+
@@ -293,7 +367,7 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     if(envio&&(cls==='ok'||pend)){
       envio.hidden=true;
       var de=document.createElement('p'); de.className='sub'; de.style.textAlign='center'; de.id='de-novo';
-      de.innerHTML='<a href="#" id="link-de-novo">Precisa trocar a nota ou o boleto? Enviar outra vez</a>';
+      de.innerHTML='<a href="#" id="link-de-novo">Precisa trocar a nota'+(cta?' ou a conta':' ou o boleto')+'? Enviar outra vez</a>';
       document.getElementById('resultado').appendChild(de);
       document.getElementById('link-de-novo').onclick=function(ev){ ev.preventDefault(); envio.hidden=false; de.remove(); try{ envio.scrollIntoView({behavior:'smooth'}); }catch(_e){} };
     }
@@ -304,9 +378,10 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     if(!envios.length){ el.innerHTML=''; return; }
     el.innerHTML='<div class="card hist"><h2>Envios anteriores</h2>'+envios.map(function(e){
       var cls=e.resultado==='coerente'?'ok':e.resultado==='divergente'?'div':'il';
-      return '<div><span class="selo '+cls+'">'+(cls==='ok'?'Coerente':cls==='div'?'Divergente':'Não lida')+'</span><span>'+esc(dataHora(e.criado_em))+'</span>'+
+      return '<div><span class="selo '+cls+'">'+(e.autoRecusa?'Recusada':cls==='ok'?'Coerente':cls==='div'?'Divergente':'Não lida')+'</span><span>'+esc(dataHora(e.criado_em))+'</span>'+
+        (e.forma==='conta'&&e.conta?'<span class="sub">conta: '+esc(e.conta)+'</span>':'')+
         (e.numero?'<span>NF '+esc(e.numero)+'</span>':'')+(e.valor_total?'<span>'+brl(e.valor_total)+'</span>':'')+(e.aceito?'<b style="color:var(--ok)">aceita</b>':'')+
-        (e.recusado?'<b style="color:var(--erro)">negada pelo Financeiro</b>'+(e.motivo?'<span style="flex-basis:100%;color:var(--erro)">Motivo: '+esc(e.motivo)+'</span>':''):'')+'</div>';
+        (e.recusado?'<b style="color:var(--erro)">'+(e.autoRecusa?'recusada na conferência dos dados bancários':'negada pelo Financeiro')+'</b>'+(e.motivo?'<span style="flex-basis:100%;color:var(--erro)">Motivo: '+esc(e.motivo)+'</span>':''):'')+'</div>';
     }).join('')+'</div>';
   }
   function chamarVer(soHistorico){
@@ -323,7 +398,10 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
     contrato:'CT-2026-0042',medicao:'MED-2026-0107',valor:48750.5,tipoNF:'SERVIÇO',prazoPgto:'30 DDL',formaPgto:'BOLETO OU DEPÓSITO',
     fornecedor:{nome:'Empreiteira Exemplo Ltda',cnpj:'11222333000181'},textoObrigatorio:'CONTRATO ENTRE BRANDÃO & MARMO E CLIENTE EXEMPLO S.A.',emailNF:'nf@exemplo.com.br',
     tomadores:[{empresa:'Brandão & Marmo Engenharia e Construções Ltda',cnpj:'00111222000133',endereco:'Rua Exemplo, 10 – São Paulo – SP',ie:'Isento',im:'1.234.567-8'}]}}; }
-  function demoEnvio(){ return new Promise(function(r){ setTimeout(function(){ r({ok:true,envio:{resultado:'divergente',divergencias:['Valor da nota (R$ 48.970,50) acima do autorizado (R$ 48.750,50).','A descrição da nota não cita o contrato (CT-2026-0042), a medição/pedido, o CNO nem a obra — são dados obrigatórios da autorização.'],avisos:['Nota lida por IA a partir do PDF/imagem: confira os números. Com o XML a conferência é exata.']},
+  function demoEnvio(porConta){ if(porConta) return new Promise(function(r){ setTimeout(function(){ r({ok:true,recusado:true,envio:{resultado:'divergente'},
+    motivos:['A nota não traz os dados bancários. Emita a nota com banco, agência e conta (ou a chave PIX) nas informações complementares — os mesmos informados aqui.'],
+    conta:{informada:'banco 237 · ag. 1234 · conta 12345-6',validada:false,naNota:''}}); },700); });
+    return new Promise(function(r){ setTimeout(function(){ r({ok:true,envio:{resultado:'divergente',divergencias:['Valor da nota (R$ 48.970,50) acima do autorizado (R$ 48.750,50).','A descrição da nota não cita o contrato (CT-2026-0042), a medição/pedido, o CNO nem a obra — são dados obrigatórios da autorização.'],avisos:['Nota lida por IA a partir do PDF/imagem: confira os números. Com o XML a conferência é exata.']},
     dados:{tipo:'NFS-e',numero:'1587',data:'2026-09-30',nome_emitente:'Empreiteira Exemplo Ltda',cnpj_emitente:'11222333000181',nome_tomador:'Brandão & Marmo',cnpj_tomador:'00111222000133',valor_total:48970.5,retencoes:{inss:5386.76,iss:2448.53}},
     boleto:{valor:41135.21,vencimento:'2026-10-30',beneficiario_nome:'Empreiteira Exemplo Ltda',beneficiario_cnpj:'11222333000181'}}); },700); }); }
 
