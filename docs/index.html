@@ -33,7 +33,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.08.221">
+<meta name="app-version" content="2026.12.08.222">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -829,6 +829,16 @@ function _snapDiff(t,id,row){ return _snap[t+':'+id] !== JSON.stringify(row); }
    enviadas, então fora da linha = intocadas. O app continua LENDO as chaves.
    `email_dp_aprovacao` só entra depois do SQL (mesmo mecanismo do _temColsCracha). */
 let _temColEmailDp = false;
+/* 08/12/2026 (0141): versão (atualizado_em) da config que a tela leu por último
+   numa leitura COMPLETA (carga ou recarga no conflito). Não anda com as minhas
+   gravações: elas nunca conflitam (o banco só recusa se OUTRA pessoa mudou a
+   mesma coluna depois desta versão). */
+let _cfgVer = null;
+function _cfgDaLinha(c){
+  const o = {smtp:{host:c.smtp_host||'',porta:c.smtp_porta||587,usuario:c.smtp_user||'',senha:c.smtp_pass||'',remetente:c.smtp_remetente||''},diasAvisoVencimento:c.dias_aviso_vencimento||30,iaHabilitada:c.ia_habilitada!==false,autoAprovarIA:c.auto_aprovar_ia===true,geminiApiKey:c.gemini_api_key||'',geminiApiKey2:c.gemini_api_key_2||'',geminiApiKey3:c.gemini_api_key_3||'',geminiApiKey4:c.gemini_api_key_4||'',geminiApiKey5:c.gemini_api_key_5||'',geminiModel:c.gemini_model||'gemini-2.5-flash-lite',logoData:c.logo_data||'',nomeEmpresa:c.nome_empresa||'BRANDÃO & MARMO',corPrimaria:c.cor_primaria||'#00296B',corSecundaria:c.cor_secundaria||'#FE9400'};
+  o.emailDpAprovacao = c.email_dp_aprovacao || 'depto.pessoal@brandaoemarmo.com.br';
+  return o;
+}
 function _rowCfg(c){ const r = {id:1, smtp_host:c.smtp?.host||'', smtp_porta:c.smtp?.porta||587, smtp_user:c.smtp?.usuario||'', smtp_pass:c.smtp?.senha||'', smtp_remetente:c.smtp?.remetente||'', dias_aviso_vencimento:c.diasAvisoVencimento||30, ia_habilitada:c.iaHabilitada!==false, auto_aprovar_ia:c.autoAprovarIA===true, logo_data:c.logoData||'', nome_empresa:c.nomeEmpresa||'BRANDÃO & MARMO', cor_primaria:c.corPrimaria||'#00296B', cor_secundaria:c.corSecundaria||'#FE9400'};
   if(_temColEmailDp) r.email_dp_aprovacao = c.emailDpAprovacao || 'depto.pessoal@brandaoemarmo.com.br';
   return r; }
@@ -1123,6 +1133,49 @@ function _rotuloRegistro(t, o){
     const nd = dono ? (dono.nome || dono.nomeFantasia || dono.razao || dono.descricao || '') : '';
     return 'o documento “'+((c&&c.nome)||o.docId||'')+(nd?' — '+nd:'')+'”';
   }catch(e){ return 'este registro'; }
+}
+/* ============================================================================
+   CONFIG — duas pessoas na MESMA configuração (08/12/2026, migração 0141)
+   ----------------------------------------------------------------------------
+   Antes (07/12) já gravava só as colunas alteradas; mas duas pessoas mudando a
+   MESMA coluna ao mesmo tempo: a última ganhava sem aviso. Agora a RPC
+   `docs_config_salvar` recebe a versão lida (_cfgVer) e recusa (PT409) só se
+   OUTRA pessoa mudou a mesma coluna depois. Eu mesmo (outra aba) e o servidor
+   nunca bloqueiam. No conflito: o resto do que mudei grava, a coluna da outra
+   pessoa fica com o valor dela, a tela recarrega a config e avisa.
+   Devolve false quando a tela já foi recarregada (não regravar o snap).
+   ============================================================================ */
+const _CFG_ROT = {smtp_host:'o e-mail (SMTP)',smtp_porta:'o e-mail (SMTP)',smtp_user:'o e-mail (SMTP)',smtp_pass:'o e-mail (SMTP)',smtp_remetente:'o remetente do e-mail',
+  dias_aviso_vencimento:'os dias de aviso de vencimento',ia_habilitada:'a IA',auto_aprovar_ia:'a aprovação automática da IA',
+  logo_data:'o logotipo',nome_empresa:'o nome da empresa',cor_primaria:'as cores',cor_secundaria:'as cores',email_dp_aprovacao:'o e-mail do DP'};
+async function _gravarCfg(mud){
+  let r = await sb.rpc('docs_config_salvar', {p_set:mud, p_lido:_cfgVer});
+  if(r.error && (r.error.code==='PGRST202' || /docs_config_salvar/.test(String(r.error.message||'')))){
+    /* banco ainda sem a 0141: como antes */
+    const r2 = await sb.from('config').update(mud).eq('id',1).select('id');
+    if(r2.error){ console.error('[sync] config', r2.error.message); toast('Não consegui salvar as configurações: '+_traduzErro(r2.error),'err'); }
+    else if(!r2.data || !r2.data.length) console.warn('[sync] config: nenhuma linha alterada (perfil sem permissão)');
+    return true;
+  }
+  if(r.error && _ehConflitoVersao(r.error)){
+    let det = {}; try{ det = JSON.parse(r.error.details||'{}') || {}; }catch(e){}
+    const ch = (det.chaves||[]).filter(function(k){ return k in mud; });
+    const resto = Object.assign({}, mud); ch.forEach(function(k){ delete resto[k]; });
+    let c = (await sb.from('config').select('*').eq('id',1).maybeSingle()).data;
+    if(c && Object.keys(resto).length){
+      const r3 = await sb.rpc('docs_config_salvar', {p_set:resto, p_lido:c.atualizado_em||null});
+      if(r3.error) toast('Não consegui salvar as configurações: '+_traduzErro(r3.error),'err');
+      c = (await sb.from('config').select('*').eq('id',1).maybeSingle()).data || c;
+    }
+    if(c){ DB.config = _cfgDaLinha(c); _cfgVer = c.atualizado_em || null; _snapSet('cfg',1,_rowCfg(DB.config)); }
+    const rot = Array.from(new Set(ch.map(function(k){ return _CFG_ROT[k] || ('a configuração “'+k+'”'); }))).join(', ') || 'as configurações';
+    toast('Outra pessoa'+(det.quem?' ('+det.quem+')':'')+' alterou '+rot+' enquanto você editava. Atualizei a tela; refaça sua alteração.','err');
+    if(currentPage==='config'){ try{ renderConfig(); }catch(e){} }
+    return !c;
+  }
+  if(r.error){ console.error('[sync] config', r.error.message); toast('Não consegui salvar as configurações: '+_traduzErro(r.error),'err'); return true; }
+  if(!r.data) console.warn('[sync] config: nenhuma linha alterada (perfil sem permissão)');
+  return true;
 }
 /* Grava UMA linha já existente. Chamado pelo `_syncAgora` (dentro da fila). */
 async function _gravarComVersao(t, obj, row){
@@ -1552,7 +1605,8 @@ async function loadFromSupabase(opts){
     if(parcial){ /* config não muda entre desbloqueios; nem lê, nem chama o RPC */ }
     else if(cfg.data){
       const c = cfg.data;
-      DB.config = {smtp:{host:c.smtp_host||'',porta:c.smtp_porta||587,usuario:c.smtp_user||'',senha:c.smtp_pass||'',remetente:c.smtp_remetente||''},diasAvisoVencimento:c.dias_aviso_vencimento||30,iaHabilitada:c.ia_habilitada!==false,autoAprovarIA:c.auto_aprovar_ia===true,geminiApiKey:c.gemini_api_key||'',geminiApiKey2:c.gemini_api_key_2||'',geminiApiKey3:c.gemini_api_key_3||'',geminiApiKey4:c.gemini_api_key_4||'',geminiApiKey5:c.gemini_api_key_5||'',geminiModel:c.gemini_model||'gemini-2.5-flash-lite',logoData:c.logo_data||'',nomeEmpresa:c.nome_empresa||'BRANDÃO & MARMO',corPrimaria:c.cor_primaria||'#00296B',corSecundaria:c.cor_secundaria||'#FE9400'};
+      DB.config = _cfgDaLinha(c);
+      _cfgVer = c.atualizado_em || null;   /* 0141: versão da config que a tela leu */
       /* v.165: e-mail do DP para o aviso de colaborador aprovado (coluna nova — ver _rowCfg) */
       _temColEmailDp = Object.prototype.hasOwnProperty.call(c, 'email_dp_aprovacao');
       DB.config.emailDpAprovacao = c.email_dp_aprovacao || 'depto.pessoal@brandaoemarmo.com.br';
@@ -1680,12 +1734,9 @@ async function _syncAgora(){
   if(_snapDiff('cfg',1,cfgRow)){
     const cfgMud = _colsMudadas(_snapRow('cfg',1), cfgRow);
     delete cfgMud.id;
-    if(Object.keys(cfgMud).length){
-      const {data:cfgOk, error:cfgErr} = await sb.from('config').update(cfgMud).eq('id',1).select('id');
-      if(cfgErr){ console.error('[sync] config', cfgErr.message); toast('Não consegui salvar as configurações: '+_traduzErro(cfgErr),'err'); }
-      else if(!cfgOk || !cfgOk.length) console.warn('[sync] config: nenhuma linha alterada (perfil sem permissão)');
-    }
-    _snapSet('cfg',1,cfgRow);
+    /* 08/12 (0141): conferência POR COLUNA, só entre pessoas (docs_config_salvar).
+       No conflito a tela já volta com o que está gravado (e o snap junto). */
+    if(!Object.keys(cfgMud).length || await _gravarCfg(cfgMud)) _snapSet('cfg',1,cfgRow);
   }
   const cdMud = (DB.catalogoDocs||[]).map(_rowCatDoc).filter(r=>_snapDiff('cd',r.id,r));
   if(cdMud.length){

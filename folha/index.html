@@ -228,7 +228,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.08.1';
+var APP_VERSION = '2026.12.08.2';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
@@ -1129,6 +1129,29 @@ async function folhaConflitoFicha(id, nome){
   await folhaLoad(true);
   if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash();
   if(DB.folhaFuncs.some(x=>x.id===id)) folhaFuncForm(id); else closeModal();
+}
+/* 08/12/2026 (0141): CADASTROS DE CONFIGURAÇÃO (centros de custo, sindicatos,
+   turnos, regras, rubricas e configuração geral) — mesma conferência da ficha:
+   o UPDATE leva a versão que a pessoa viu ao abrir (atualizado_em); o banco
+   recusa (P0409) só se OUTRA pessoa gravou depois. Eu mesmo (outra aba,
+   gravações seguidas) e o servidor passam. Linha sem a coluna (banco sem a
+   0141) → grava como antes. */
+function folhaComVersao(payload, lida){
+  const p=Object.assign({}, payload);
+  if(lida && ('atualizado_em' in lida)) p.atualizado_em = lida.atualizado_em==null ? null : lida.atualizado_em;
+  return p;
+}
+async function folhaNomeDe(uid){
+  if(!uid) return '';
+  if(session && String(session.id)===String(uid)) return session.nome||'';
+  try{ const r=await sb.schema('core').from('pessoas').select('nome').eq('id',uid).maybeSingle(); return (r.data&&r.data.nome)||''; }catch(e){ return ''; }
+}
+/* conflito num cadastro: aviso com o nome de quem gravou + releitura da Folha */
+async function folhaConflitoCad(tabela, col, val, rotulo){
+  let quem='';
+  try{ const r=await sb.from(tabela).select('atualizado_por').eq(col,val).maybeSingle(); quem=await folhaNomeDe(r.data&&r.data.atualizado_por); }catch(e){}
+  toast('Outra pessoa'+(quem?' ('+quem+')':'')+' alterou '+rotulo+' enquanto você editava. Atualizei a tela; refaça sua alteração.','err');
+  await folhaLoad(true);
 }
 async function folhaFichaRecarregar(id){
   await folhaLoad(true);
@@ -2235,7 +2258,12 @@ function ferRegraForm(cod){
     const querValidada=$('frg_valid').checked;
     if(querValidada && (!r.validado_em || mudou)) p.validado_em=new Date().toISOString();
     else if(!querValidada) p.validado_em=null;
-    const {error}=await sb.from('folha_regras').update(p).eq('codigo',cod);
+    const {error}=await sb.from('folha_regras').update(folhaComVersao(p,r)).eq('codigo',cod);
+    if(error && folhaEhConflito(error)){
+      await folhaConflitoCad('folha_regras','codigo',cod,'a regra '+cod);
+      if(currentPage==='folha_custos'){ await cusCarregar(_cus.comp, true); cusDesenhar(); } else renderFolhaFerias();
+      ferRegraForm(cod); return false;
+    }
     if(error){ toast('Erro: '+error.message,'err'); return false; }
     await folhaLoad(true); toast('Regra gravada.'); if(currentPage==='folha_custos'){ await cusCarregar(_cus.comp, true); cusDesenhar(); } else renderFolhaFerias(); return true;
   }, [], false, '', 'Gravar');
@@ -2246,7 +2274,8 @@ function ferDesdeForm(){
     <div class="alert info" style="font-size:12px">Entram os períodos cujo concessivo termina nesta data ou depois. Antes disso o sistema não controla (considera resolvido fora).</div>
     <div class="form-group"><label>Data</label><input id="fds_data" type="date" value="${c.valor||''}"></div>`, async function(){
     const v=$('fds_data').value; if(!v){ toast('Informe a data.','err'); return false; }
-    const {error}=await sb.from('folha_config').update({valor:v}).eq('chave','ferias_controle_desde');
+    const {error}=await sb.from('folha_config').update(folhaComVersao({valor:v},c)).eq('chave','ferias_controle_desde');
+    if(error && folhaEhConflito(error)){ await folhaConflitoCad('folha_config','chave','ferias_controle_desde','o "controle de férias desde"'); renderFolhaFerias(); ferDesdeForm(); return false; }
     if(error){ toast('Erro: '+error.message,'err'); return false; }
     await sb.rpc('folha_ferias_gerar',{p_funcionario:null});
     await folhaLoad(true); renderFolhaFerias(); return true;
@@ -2630,15 +2659,21 @@ function cusRubricas(){
 async function cusRubricaSalvar(cod, grupo){
   const r=DB.rubricas.find(x=>x.codigo===cod); if(!r) return;
   const p={aprovado_em:new Date().toISOString()}; if(grupo) p.grupo=grupo;
-  const {error}=await sb.from('folha_rubricas').update(p).eq('codigo',cod);
+  const {error}=await sb.from('folha_rubricas').update(folhaComVersao(p,r)).eq('codigo',cod);
+  if(error && folhaEhConflito(error)){ await folhaConflitoCad('folha_rubricas','codigo',cod,'a rubrica '+cod); await cusCarregar(_cus.comp, true); cusDesenhar(); return; }
   if(error){ toast('Erro: '+error.message,'err'); return; }
   await folhaLoad(true); await cusCarregar(_cus.comp, true); cusDesenhar(); toast('Rubrica '+cod+': '+(CUS_GRUPO[grupo||r.grupo])+' (aprovada).');
 }
 async function cusRubricasAprovarTodas(){
   const pend=DB.rubricas.filter(r=>!r.aprovado_em); if(!pend.length) return;
   if(!confirm('Aprovar '+pend.length+' rubrica(s) com a classificação sugerida?')) return;
-  for(const r of pend){ const {error}=await sb.from('folha_rubricas').update({aprovado_em:new Date().toISOString()}).eq('codigo',r.codigo); if(error){ toast('Erro em '+r.codigo+': '+error.message,'err'); break; } }
-  await folhaLoad(true); await cusCarregar(_cus.comp, true); cusDesenhar();
+  const alheias=[];   /* 0141: rubrica que OUTRA pessoa mudou no meio fica de fora (as outras gravam) */
+  for(const r of pend){ const {error}=await sb.from('folha_rubricas').update(folhaComVersao({aprovado_em:new Date().toISOString()},r)).eq('codigo',r.codigo);
+    if(error && folhaEhConflito(error)){ alheias.push(r.codigo); continue; }
+    if(error){ toast('Erro em '+r.codigo+': '+error.message,'err'); break; } }
+  if(alheias.length) await folhaConflitoCad('folha_rubricas','codigo',alheias[0],(alheias.length===1?'a rubrica ':'as rubricas ')+alheias.join(', '));
+  else await folhaLoad(true);
+  await cusCarregar(_cus.comp, true); cusDesenhar();
 }
 function cusRegras(){
   $('cus_corpo').innerHTML=`<div class="alert info" style="font-size:12px;line-height:1.5">Regras de custo com fonte. Sem validação do DP/contabilidade: o rateio fica na obra do último dia do mês e as provisões não são calculadas. Encargos usam as alíquotas do analítico GPS importado (fonte: o próprio espelho).</div>
@@ -3115,7 +3150,9 @@ function folhaCCForm(id){
     const nome=document.getElementById('fcc_nome').value.trim();
     if(!nome){ toast('Informe o nome','err'); return false; }
     const payload={codigo:document.getElementById('fcc_cod').value.trim(), nome:nome, ativo:document.getElementById('fcc_ativo').checked};
-    if(id){ const {error}=await sb.from('folha_centros_custo').update(payload).eq('id',id); if(error){ toast('Erro: '+error.message,'err'); return false; } }
+    if(id){ const {error}=await sb.from('folha_centros_custo').update(folhaComVersao(payload,c)).eq('id',id);
+      if(error && folhaEhConflito(error)){ await folhaConflitoCad('folha_centros_custo','id',id,'o centro de custo '+(c.nome||'')); renderFolhaCC(); if(DB.folhaCC.some(x=>x.id===id)) folhaCCForm(id); else closeModal(); return false; }
+      if(error){ toast('Erro: '+error.message,'err'); return false; } }
     else { const {error}=await sb.from('folha_centros_custo').insert(payload); if(error){ toast('Erro: '+error.message,'err'); return false; } }
     await folhaLoad(true); toast('Centro de custo salvo'); renderFolhaCC(); return true;
   });
@@ -3523,6 +3560,7 @@ function folhaExpPadraoForm(){
   if(!folhaEdita()){ toast('Seu perfil é somente leitura — esta ação é do Departamento Pessoal.','warn'); return; }
   if(!_folhaTemExpRegra){ toast('Rode a 0072_folha_experiencia.sql no Supabase e recarregue.','err'); return; }
   const c=DB.folhaCfg.find(x=>x.chave==='experiencia_regra_padrao')||{};
+  const cAv=DB.folhaCfg.find(x=>x.chave==='experiencia_aviso_dias')||{};   /* 0141: versão lida ao abrir */
   const atual=folhaExpRegraPadrao();
   const lista=FOLHA_EXP_REGRAS.filter(x=>x[0]!=='sem');
   const outra = atual && !lista.some(x=>x[0]===atual);
@@ -3542,14 +3580,21 @@ function folhaExpPadraoForm(){
     const fonte=String($('fep_fonte').value||'').trim();
     if(r && !folhaExpRegraValida(r)){ toast('Regra inválida. Use dias como 45+45 ou 90 (máximo 90 somados).','err'); return false; }
     if(r && !fonte){ toast('Informe a fonte da regra.','err'); return false; }
-    const {data,error}=await sb.from('folha_config').update({valor: r||null, fonte}).eq('chave','experiencia_regra_padrao').select('id');
+    const _expConflito=async function(chave){
+      await folhaConflitoCad('folha_config','chave',chave, chave==='experiencia_aviso_dias'?'o aviso da experiência':'a regra padrão da experiência');
+      if(currentPage==='folha_dash') renderFolhaDash(); else if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_exp') renderFolhaExp();
+      folhaExpPadraoForm(); return false;
+    };
+    const {data,error}=await sb.from('folha_config').update(folhaComVersao({valor: r||null, fonte},c)).eq('chave','experiencia_regra_padrao').select('id');
+    if(error && folhaEhConflito(error)) return await _expConflito('experiencia_regra_padrao');
     if(error){ toast('Erro: '+error.message,'err'); return false; }
     if(!(data||[]).length){ toast('Nada foi gravado (sem permissão ou 2FA do dia).','err'); return false; }
     if(_folhaTemExpAcomp && $('fep_aviso')){
       const av=parseInt($('fep_aviso').value,10);
       if(av!==folhaExpAvisoPadrao()){
         if(!(av>=1 && av<=60)){ toast('Aviso: de 1 a 60 dias.','err'); return false; }
-        const r2=await sb.from('folha_config').update({valor: av}).eq('chave','experiencia_aviso_dias');
+        const r2=await sb.from('folha_config').update(folhaComVersao({valor: av},cAv)).eq('chave','experiencia_aviso_dias');
+        if(r2.error && folhaEhConflito(r2.error)) return await _expConflito('experiencia_aviso_dias');
         if(r2.error){ toast('Erro no aviso: '+r2.error.message,'err'); return false; }
       }
     }
@@ -3598,8 +3643,10 @@ function folhaSindForm(id){
     const mes=document.getElementById('fs_mes').value;
     const payload={sigla:document.getElementById('fs_sigla').value.trim(), nome:nome,
                    mes_data_base: mes?parseInt(mes):null, ativo:document.getElementById('fs_ativo').checked};
-    const q = id ? sb.from('folha_sindicatos').update(payload).eq('id',id) : sb.from('folha_sindicatos').insert(payload);
-    const {error}=await q; if(error){ toast('Erro: '+error.message,'err'); return false; }
+    const q = id ? sb.from('folha_sindicatos').update(folhaComVersao(payload,c)).eq('id',id) : sb.from('folha_sindicatos').insert(payload);
+    const {error}=await q;
+    if(error && id && folhaEhConflito(error)){ await folhaConflitoCad('folha_sindicatos','id',id,'o sindicato '+(c.sigla||c.nome||'')); renderFolhaSind(); if(DB.folhaSind.some(x=>x.id===id)) folhaSindForm(id); else closeModal(); return false; }
+    if(error){ toast('Erro: '+error.message,'err'); return false; }
     await folhaLoad(true); toast('Sindicato salvo'); renderFolhaSind(); return true;
   });
 }
@@ -3735,8 +3782,9 @@ function folhaTurnoForm(id){
       intervalo_min: base.i!=null?Number(base.i):null,
       carga_semanal: carga!==''?Number(carga):null,
       ativo:document.getElementById('ft_ativo').checked};
-    const q = id ? sb.from('folha_turnos').update(payload).eq('id',id) : sb.from('folha_turnos').insert(payload);
+    const q = id ? sb.from('folha_turnos').update(folhaComVersao(payload,t)).eq('id',id) : sb.from('folha_turnos').insert(payload);
     const {error}=await q;
+    if(error && id && folhaEhConflito(error)){ await folhaConflitoCad('folha_turnos','id',id,'o turno '+(t.nome||'')); renderFolhaTurnos(); if(DB.folhaTurnos.some(x=>x.id===id)) folhaTurnoForm(id); else closeModal(); return false; }
     if(error){
       if(/dias/.test(error.message||'') && /column/i.test(error.message||''))
         toast('Falta rodar o SQL que cria a coluna `dias` em folha_turnos','err');

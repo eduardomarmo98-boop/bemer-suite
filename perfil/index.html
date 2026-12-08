@@ -399,7 +399,7 @@ td.c,th.c{text-align:center}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.02.1';
+var APP_VERSION = '2026.12.08.1';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -417,6 +417,8 @@ var CMP = { vaga:'', sel:[] };
 
 /* colunas lidas de perfil.avaliacoes — o roteiro (gabarito) não é liberado para leitura */
 var COLS_AV = 'id,numero,candidato_id,vaga_id,vaga_nome,area,data,recrutador_id,processo,config,status,resultado,parecer,motivo,inicio_em,fim_em,criado_em,criado_por,link_token,link_expira,parecer_ia';
+/* 08/12/2026 (0141): versão do parecer (quem/quando salvou) — conferência entre duas pessoas do RH */
+var COLS_AV_PAR = ',parecer_em,parecer_por';
 
 var AREAS = { operacional:'Operacional', administrativa:'Administrativa', tecnica:'Técnica', engenharia:'Engenharia', lideranca:'Liderança e supervisão' };
 var STATUS = { aguardando:'Aguardando', em_andamento:'Em andamento', concluida:'Concluída', cancelada:'Cancelada' };
@@ -617,10 +619,12 @@ document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && $('mo
 async function carregar(){
   var rs = await Promise.all([
     P().from('vagas').select('*').order('nome'),
-    P().from('avaliacoes').select(COLS_AV).order('numero', { ascending:false }),
+    P().from('avaliacoes').select(COLS_AV + COLS_AV_PAR).order('numero', { ascending:false }),
     P().from('candidatos').select('*').order('nome'),
     P().rpc('pessoas')
   ]);
+  /* banco ainda sem a 0141: lê sem as colunas do parecer (o parecer grava sem conferência, como antes) */
+  if(rs[1].error && /parecer_(em|por)/.test(rs[1].error.message || '')){ COLS_AV_PAR = ''; rs[1] = await P().from('avaliacoes').select(COLS_AV).order('numero', { ascending:false }); }
   rs.forEach(function(r){ if(r.error) throw r.error; });
   D.vagas = rs[0].data || []; D.avaliacoes = rs[1].data || []; D.candidatos = rs[2].data || []; D.pessoas = rs[3].data || [];
   D.carregadoEm = Date.now();
@@ -1486,10 +1490,32 @@ function abrirRelatorio(id){
   if($('rel-salvar')){
     $('rel-salvar').addEventListener('click', async function(){
       var b = this; b.disabled = true;
-      var x = await P().rpc('salvar_parecer', { p_id:a.id, p_texto:$('rel-parecer').value });
+      var txt = $('rel-parecer').value;
+      /* 0141: manda a versão do parecer que esta tela leu. O banco recusa (P0409)
+         só se OUTRA pessoa do RH salvou o parecer depois — eu mesmo (outra aba)
+         ou o servidor passam. */
+      var arg = { p_id:a.id, p_texto:txt }, comVersao = ('parecer_em' in a);
+      if(comVersao){ arg.p_versao = a.parecer_em || null; arg.p_conferir = true; }
+      var x = await P().rpc('salvar_parecer', arg);
+      if(x.error && comVersao && (x.error.code === 'PGRST202' || /salvar_parecer/.test(x.error.message || ''))) x = await P().rpc('salvar_parecer', { p_id:a.id, p_texto:txt });
       b.disabled = false;
+      if(x.error && (x.error.code === 'P0409' || /registro_alterado/.test(x.error.message || ''))){
+        var det = {}; try{ det = JSON.parse(x.error.details || '{}') || {}; }catch(_){}
+        var y = await P().from('avaliacoes').select('parecer' + COLS_AV_PAR).eq('id', a.id).maybeSingle();
+        if(y.data){ a.parecer = y.data.parecer; a.parecer_em = y.data.parecer_em; a.parecer_por = y.data.parecer_por; }
+        $('rel-parecer').value = a.parecer || ''; $('rel-parecer-txt').textContent = a.parecer || '—';
+        /* o texto digitado aqui não some: fica logo abaixo para copiar */
+        var box = $('rel-parecer-meu');
+        if(!box){ box = document.createElement('details'); box.id = 'rel-parecer-meu'; box.className = 'nao-imprimir'; box.style.marginTop = '6px'; $('rel-salvar').parentNode.insertAdjacentElement('afterend', box); }
+        box.innerHTML = '<summary style="cursor:pointer;font-size:13px">Seu texto (não salvo) — copie o que quiser manter</summary>'
+          + '<textarea readonly style="width:100%;min-height:90px;margin-top:4px">' + esc(txt) + '</textarea>';
+        box.open = true;
+        return toast('Outra pessoa' + (det.quem ? ' (' + det.quem + ')' : '') + ' alterou o parecer enquanto você editava. Atualizei; refaça sua alteração (seu texto ficou logo abaixo).', 'err');
+      }
       if(x.error) return toast(msgErro(x.error), 'err');
-      a.parecer = $('rel-parecer').value.trim(); $('rel-parecer-txt').textContent = a.parecer || '—'; toast('Parecer salvo.');
+      if(comVersao && x.data && x.data.versao) a.parecer_em = x.data.versao;
+      var mb = $('rel-parecer-meu'); if(mb) mb.remove();
+      a.parecer = txt.trim(); $('rel-parecer-txt').textContent = a.parecer || '—'; toast('Parecer salvo.');
     });
     /* no PDF sai o texto, não a caixa */
     window.addEventListener('beforeprint', function(){ var t = $('rel-parecer-txt'); if(t){ t.style.display = ''; t.textContent = ($('rel-parecer') || {}).value || '—'; } });

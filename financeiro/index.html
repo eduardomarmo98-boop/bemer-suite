@@ -16102,7 +16102,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.08.2';
+var APP_VERSION = '2026.12.08.3';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -16444,6 +16444,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     snapUsu={};S.usuarios.forEach(u=>{snapUsu[u.id]=JSON.stringify([u.nome,u.perfil,u.obrasVinculadas,u.whatsapp,u.webhookUrl,u.ativo]);});
     const cfgRow=res[ORDER.length+1].data;
     if(cfgRow&&cfgRow.dados){S.config=Object.assign({},S.config||{},cfgRow.dados);}
+    window._bmCfgVer=(cfgRow&&cfgRow.atualizado_em)||null;   /* 08/12/2026 (0141): versão da config que a tela leu */
     { const c=res[ORDER.length+2]&&res[ORDER.length+2].data;
       if(c&&c.razao_social){
         const d=String(c.cnpj||'').replace(/\D/g,''), cep=String(c.cep||'').replace(/\D/g,'');
@@ -16500,6 +16501,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
        atualiza o resto da tela, mas não "perdoa" quem salva um formulário
        velho). Se o registro mudar enquanto está aberto: faixa "Recarregar".
      · Configurações: só as chaves alteradas (financeiro.config_mesclar).
+     · 08/12/2026 (0141): configurações conferidas POR CHAVE (financeiro.config_mesclar_v).
      · 08/12/2026 (0139): só OUTRA PESSOA conta. atualizado_por = eu (outra aba)
        ou null (servidor/IA/cron) → sem faixa e sem aviso; a versão anda em silêncio.
      ===================================================================== */
@@ -16694,7 +16696,18 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     if(error) throw new Error(t+': '+error.message);
   }
 
-  /* configurações: só as chaves que mudaram (0133: financeiro.config_mesclar) */
+  /* configurações: só as chaves que mudaram (0133: financeiro.config_mesclar)
+     08/12/2026 (0141): conferência POR CHAVE, só entre pessoas. A tela manda a
+     versão da config que leu (_bmCfgVer = atualizado_em); o banco recusa
+     (P0409) se alguma das chaves enviadas foi mudada DEPOIS por OUTRA pessoa.
+     Eu mesmo (outra aba) ou o servidor → grava. No conflito: a chave da outra
+     pessoa fica com o valor dela (aviso "refaça"), o resto do que mudei grava. */
+  /* chaves que a própria tela escreve sozinha (contador e endereço da tela): não conferem */
+  const BM_CFG_AUTO={_seq:1,appUrl:1};
+  function bmCfgRpc(set,del){
+    const conferir=Object.keys(set).concat(del).filter(k=>!BM_CFG_AUTO[k]);
+    return sb.rpc('config_mesclar_v',{p_set:set,p_del:del,p_lido:window._bmCfgVer||null,p_conferir:conferir});
+  }
   async function bmGravaConfig(){
     const atual=S.config||{};
     if(JSON.stringify(atual)===snapCfg)return;
@@ -16704,16 +16717,34 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     Object.keys(base).forEach(k=>{ if(!(k in atual))del.push(k); });
     if(!Object.keys(set).length&&!del.length){ snapCfg=JSON.stringify(atual); return; }
     const enviado=JSON.parse(JSON.stringify(set));
-    const r=await sb.rpc('config_mesclar',{p_set:set,p_del:del});
-    if(r.error){
-      if(r.error.code==='PGRST202'||/config_mesclar/.test(r.error.message||'')){
-        /* banco ainda sem a 0133: grava como antes (linha inteira) */
-        const r2=await sb.from('config').upsert({id:1,dados:S.config},{onConflict:'id'});
-        if(!r2.error)snapCfg=JSON.stringify(S.config);
-      } else console.warn('config:',r.error.message);
-      return;
+    let r=await bmCfgRpc(set,del), versao=null;
+    if(r.error&&(r.error.code==='PGRST202'||/config_mesclar_v/.test(r.error.message||''))){
+      /* banco ainda sem a 0141: como antes (só as chaves, sem conferência) */
+      r=await sb.rpc('config_mesclar',{p_set:set,p_del:del});
+      if(!r.error)r={data:{dados:r.data},error:null};
     }
-    const srv=(r.data&&typeof r.data==='object')?r.data:{};
+    if(r.error&&bmEhConflito(r.error)){
+      /* outra pessoa mudou alguma destas chaves depois que a tela leu */
+      const det=bmDetalhe(r.error), ch=(det.chaves||[]).filter(k=>(k in set)||del.indexOf(k)>=0);
+      const rr=await sb.from('config').select('dados,atualizado_em').eq('id',1).maybeSingle();
+      if(rr.error||!rr.data){ console.warn('config (conflito):',rr.error&&rr.error.message); return; }
+      const srv0=(rr.data.dados&&typeof rr.data.dados==='object')?rr.data.dados:{};
+      window._bmCfgVer=rr.data.atualizado_em||null;
+      ch.forEach(k=>{
+        if(k in srv0){ S.config[k]=srv0[k]; base[k]=srv0[k]; } else { delete S.config[k]; delete base[k]; }
+        delete set[k]; delete enviado[k]; const i=del.indexOf(k); if(i>=0)del.splice(i,1);
+        _bmConflitos.push({t:'config',id:k,det:{quem:det.quem||''}});
+      });
+      if(!ch.length)_bmConflitos.push({t:'config',id:'',det:{quem:det.quem||''}});
+      if(Object.keys(set).length||del.length){
+        r=await bmCfgRpc(set,del);   /* o resto do que eu mudei, com a versão nova */
+        if(r.error&&bmEhConflito(r.error)){ snapCfg=JSON.stringify(base); console.warn('config: conflito de novo — refaça depois de atualizar'); return; }
+      } else r={data:{dados:srv0,versao:rr.data.atualizado_em},error:null};
+    }
+    if(r.error){ console.warn('config:',r.error.message); return; }
+    const d=(r.data&&typeof r.data==='object')?r.data:{};
+    const srv=(d.dados&&typeof d.dados==='object')?d.dados:{};
+    if(d.versao)window._bmCfgVer=d.versao;
     Object.keys(srv).forEach(k=>{
       const mexeuDepois=(k in set)?_bmJ(S.config[k])!==_bmJ(enviado[k]):_bmJ(S.config[k])!==_bmJ(base[k]);
       if(!mexeuDepois)S.config[k]=srv[k];   /* chave que outra pessoa mudou chega aqui também */
@@ -16722,9 +16753,21 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     Object.keys(S.config).forEach(k=>{ novoSnap[k]=(k in srv)?srv[k]:((k in set)?enviado[k]:base[k]); });
     snapCfg=JSON.stringify(novoSnap);
   }
+  /* nome legível de uma chave da config (aviso de conflito) */
+  const BM_CFG_ROT={alcadaCoord:'a alçada do coordenador',alcadaGerencia:'a alçada da gerência',alcadaEngenharia:'a alçada da engenharia',
+    percRetencao:'o percentual de retenção',bancoBradesco:'a configuração do banco (Bradesco)',emailTemplate:'o modelo de e-mail',
+    contratoTemplate:'o modelo de contrato',documentosBase:'os documentos-base',emailFinanceiro:'o e-mail do financeiro',
+    emailJuridico:'o e-mail do jurídico',emailSesmt:'o e-mail do SESMT',emailDeCompras:'o e-mail de compras',
+    emailDeMedicao:'o e-mail de medição',emailDeFinanceiro:'o e-mail do financeiro',emailDeSuprimentos:'o e-mail de suprimentos',
+    nomeEmpresa:'o nome da empresa',empresaRazao:'a razão social',empresaCnpj:'o CNPJ da empresa',empresaEndereco:'o endereço da empresa',
+    whatsappDiretoria:'o WhatsApp da diretoria',whatsappComprador:'o WhatsApp do comprador',waGrupos:'os grupos de WhatsApp',
+    assinaDiretoriaNome:'quem assina pela diretoria',testemunha1Nome:'a testemunha',contatoFatCliente:'o contato de faturamento (cliente)',
+    contatoFatConstrutora:'o contato de faturamento (construtora)',logoBase64:'o logotipo'};
+  function bmRotCfg(k){ return k?(BM_CFG_ROT[k]||('a configuração “'+k+'”')):'as configurações'; }
 
   /* ---- aviso + recarregar só o que conflitou ---- */
   function bmRotulo(t,id,det){
+    if(t==='config')return bmRotCfg(id);   /* 0141: chave da config */
     const o=byId(S[KEYOF[t]],id)||{}; const r=(det&&det.rotulo)||'';
     switch(t){
       case 'obras': return 'a obra '+(o.nome||r);
@@ -16763,6 +16806,7 @@ function finPerfilNovo(p){ return FIN_NOVO[p] || p || ''; }
     if(!_bmConflitos.length)return;
     const lista=_bmConflitos; _bmConflitos=[];
     for(const c of lista){
+      if(c.t==='config')continue;   /* 0141: a config já foi recarregada no bmGravaConfig */
       try{
         const r=await sb.from(c.t).select('*').eq('id',c.id).maybeSingle();
         if(r.error)continue;
