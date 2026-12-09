@@ -6114,6 +6114,7 @@ window.renderContratos=function(){
   /* v2026.07.21.48 — guarda a aba escolhida (mesmo a automatica), senao ao voltar de um
      contrato a tela reabria em outra aba */
   window._ctTab=tab;
+  const nF=l=>{ const F=window._ctF, st=F.st; F.st=""; try{ return bmAplicaFiltros(l).length; } finally { F.st=st; } };
   const aba=(id,icone,rot,n,cor)=>`<button data-ctab="${id}" class="px-4 py-2 rounded-t-lg text-sm font-semibold ${tab===id?(cor||"bg-indigo-600")+" text-white":"text-slate-600 hover:bg-slate-100"}">${icone} ${rot}${n?` <span class="ml-1 px-1.5 py-0.5 rounded-full text-xs ${tab===id?"bg-white/25":"bg-amber-100 text-amber-700"}">${n}</span>`:""}</button>`;
   const corpo=
     tab==="aprovar"?renderTabAprovar(aAprovar):
@@ -6126,10 +6127,10 @@ window.renderContratos=function(){
     ${(window.bmPodeContratar?bmPodeContratar():(isSupA()||isDir2()))?`<button id="btn-nova-sol" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg">+ Nova solicitação</button>`:""}
   </div>
   <div class="bg-white border rounded-t-xl px-2 pt-2 flex gap-1 flex-wrap">
-    ${aba("aprovar","⏳","Aguardando aprovação",aAprovar.length,"bg-amber-500")}
-    ${aba("formalizar","🧾","Aguardando formalização",aFormalizar.length,"bg-orange-500")}
-    ${aba("formalizados","📄","Contratos",cts.length)}
-    ${tab==="solicitacoes"?aba("solicitacoes","📋","Todas as solicitações",todas.length):""}
+    ${aba("aprovar","⏳","Aguardando aprovação",nF(aAprovar),"bg-amber-500")}
+    ${aba("formalizar","🧾","Aguardando formalização",nF(aFormalizar),"bg-orange-500")}
+    ${aba("formalizados","📄","Contratos",nF(cts))}
+    ${tab==="solicitacoes"?aba("solicitacoes","📋","Todas as solicitações",nF(todas)):""}
   </div>
   <div class="bg-white border border-t-0 rounded-b-xl rounded-tr-xl p-4">${corpo}</div>`;
 };
@@ -16378,7 +16379,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.09.3';
+var APP_VERSION = '2026.12.09.4';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
