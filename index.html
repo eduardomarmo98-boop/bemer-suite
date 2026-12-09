@@ -859,7 +859,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.09.1';
+var VERSAO   = '2026.12.09.2';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -1051,7 +1051,7 @@ function abrirPrivacidade(){
     '<p>Em servidor contratado na nuvem (Supabase), com acesso só por login individual. ' +
     'Os dados não são vendidos, cedidos para fins comerciais nem usados em publicidade.</p>' +
     '<p>Alguns serviços externos recebem só o necessário para a sua função: o WhatsApp e o e-mail, para os avisos; ' +
-    'a Clicksign, para a assinatura de contratos; e um serviço de inteligência artificial (Google Gemini), quando se pede ' +
+    'a Clicksign, para a assinatura de contratos; e serviços de inteligência artificial (Google Gemini e, de reserva, Anthropic Claude), quando se pede ' +
     'ao sistema para ler um documento ou nota fiscal, corrigir um texto ou redigir o parecer de uma avaliação.</p>' +
     '<h3>Por quanto tempo</h3>' +
     '<p>Enquanto durar a relação com a pessoa ou a empresa (vínculo de trabalho, contrato, garantia da obra) e, depois, ' +
@@ -2078,7 +2078,13 @@ function desenharIA(){
     +   'A chave aparece mascarada; “Testar” pergunta ao Google se ela responde.</p>'
     +   '<div class="chaves">' + linhas + '</div>'
     +   '<div class="btns"><button class="btn forte" type="button" id="ia-salvar">Salvar</button>'
-    +   '<span class="prog" id="ia-salvo">' + (L.atualizado_em ? 'Última mudança: ' + esc(dataHora(L.atualizado_em)) : '') + '</span></div></section>';
+    +   '<span class="prog" id="ia-salvo">' + (L.atualizado_em ? 'Última mudança: ' + esc(dataHora(L.atualizado_em)) : '') + '</span></div></section>'
+    /* 09/12/2026 (dono: "o Claude não está sendo citado?") — a reserva do Claude, que mora no servidor */
+    + '<section class="bloco"><h2>Reserva: Claude (Anthropic)</h2>'
+    +   '<p class="dica">Quando o Gemini falha ou a cota acaba, o sistema passa a tarefa para o <b>Claude</b> (modelo Claude Sonnet), sozinho, sem aviso na tela.</p>'
+    +   '<ul class="dica" style="margin:8px 0 0 18px"><li><b>Usa a reserva:</b> Custos (leitura de NF e boleto, conversão de unidade), Flow (pendência por WhatsApp — o texto; o áudio é só Gemini), Folha (leitura de documentos), Avaliações (parecer) e o ✨ Corrigir português.</li>'
+    +   '<li><b>Não usa:</b> Docs (análise de documentos) — o volume é alto e consumiria rápido; lá vale só o Gemini.</li>'
+    +   '<li><b>Chave e limite:</b> a chave fica guardada no servidor (não aparece aqui) e tem limite de <b>US$ 40 por mês</b>, controlado no Claude Console. Para trocar a chave ou o limite, fale com a TI.</li></ul></section>';
 
   $('ia-lig').addEventListener('change', function(){
     IA.linha.habilitada = this.checked;
