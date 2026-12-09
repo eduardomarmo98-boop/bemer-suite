@@ -500,7 +500,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.09.4';
+var APP_VERSION = '2026.12.09.5';
 var AMBIENTE    = 'homologação';
 /* Edge function que cria o acesso (auth + core.pessoas + e-mail de senha). */
 var FUNCAO_CRIAR_PESSOA = 'core-criar-usuario';   // NUNCA 'criar-usuario': é a edge do Docs no mesmo projeto
@@ -682,7 +682,7 @@ sb.auth.getSession().then(function(s){
     .then(function(v){
       if(!v) return;
       PODE = { admin:v[0], pessoas:v[1], folha:v[2], verPessoas:v[1] || v[3], verPermissoes:v[0] || v[4],
-               obrasPessoa:v[5], construtora:v[6], gere:v[7] };
+               obrasPessoa:v[5], construtora:v[6], gere:v[7], sim:!!v[8] && !window.BM_SIMULAR };
       ABA = PODE.verPessoas ? 'pessoas' : PODE.verPermissoes ? 'permissoes' : 'construtora';
       /* 09/12/2026: veio de uma aba da barra única do portal (?aba=permissoes) */
       var qa = /[?&]aba=(\w+)/.exec(location.search); if(qa) ABA = qa[1];
@@ -697,7 +697,8 @@ function capacidades(){
   return Promise.all([f('eh_admin'), f('pode_gerenciar_pessoas'), f('pode_conceder_folha'),
     pode('ver_pessoas'), pode('ver_permissoes'), pode('obras_pessoa'), pode('editar_construtora'),
     sb.schema('core').rpc('perfis_que_gere', { p_ator: EU.perfil })
-      .then(function(x){ return !x.error && Array.isArray(x.data) ? x.data : null; }, function(){ return null; })]);
+      .then(function(x){ return !x.error && Array.isArray(x.data) ? x.data : null; }, function(){ return null; }),
+    pode('simular')]);
 }
 
 var RECARGA = 0;
@@ -780,7 +781,8 @@ function desenhar(){
          + (a[2] != null ? '<span class="n">' + a[2] + '</span>' : '') + '</button>';
   }).join('')
     /* 09/12/2026 (dono): Cadastros e Configurações numa barra só — o administrador vê também as abas do portal */
-    + (PODE.admin ? '<span class="sep" aria-hidden="true"></span>' + [['seguranca', 'Segurança'], ['ia', 'Inteligência artificial'], ['email', 'E-mail'], ['acervo', 'Acervo e Storage'], ['vercomo', 'Ver como']]
+    + (PODE.admin || PODE.sim ? '<span class="sep" aria-hidden="true"></span>' + [['seguranca', 'Segurança'], ['ia', 'Inteligência artificial'], ['email', 'E-mail'], ['acervo', 'Acervo e Storage'], ['vercomo', 'Ver como']]
+        .filter(function(c){ return c[0] === 'vercomo' ? PODE.sim : PODE.admin; })
         .map(function(c){ return '<a class="cfg" href="../#config/' + c[0] + '">' + c[1] + '</a>'; }).join('') : '');
   var fn = { pessoas:telaPessoas, perfis:telaPerfis, permissoes:telaPermissoes, construtora:telaConstrutora }[ABA];
   var foco = seletorDoFoco();

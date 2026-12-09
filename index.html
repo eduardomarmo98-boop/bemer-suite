@@ -777,9 +777,7 @@ table.uso tr.sub td:first-child{padding-left:22px}
       <img src="marca/bemer-wordmark.png?v=20261010" alt="BeMer">
     </a>
     <div class="espaco"></div>
-    <a id="btn-vercomo" class="icone-btn oculto" href="#config/vercomo" aria-label="Ver como outra pessoa" title="Ver como outra pessoa">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
-    </a>
+    <!-- 09/12/2026 (dono): "Ver como" só nas Configurações — saiu o olho do topo -->
     <a id="btn-config" class="icone-btn oculto" aria-label="Configurações" title="Configurações">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     </a>
@@ -859,7 +857,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.09.3';
+var VERSAO   = '2026.12.09.4';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -1707,12 +1705,12 @@ function montarPortal(pessoa){
     /* Configurações é a engrenagem, não um card. */
     /* 30/09/2026: diretoria e TI caem nas Configurações da suíte (2FA, IA,
        Storage — e dali os Cadastros); os demais continuam indo direto aos Cadastros. */
-    $('btn-vercomo').classList.toggle('oculto', !PODE_SIM);
-    var cfg = MODULOS.configuracoes, temCfg = meus.indexOf('configuracoes') >= 0 || ADMIN;
+    var cfg = MODULOS.configuracoes, temCfg = meus.indexOf('configuracoes') >= 0 || ADMIN || PODE_SIM;
     var g = $('btn-config');
     g.classList.toggle('oculto', !temCfg);
     if(ADMIN)        { g.href = '#config'; g.removeAttribute('aria-disabled'); g.title = 'Configurações'; g.setAttribute('aria-label','Configurações'); }
-    else if(cfg.url){ g.href = cfg.url; g.removeAttribute('aria-disabled'); g.title = 'Cadastros'; g.setAttribute('aria-label','Cadastros'); }
+    else if(cfg.url && meus.indexOf('configuracoes') >= 0){ g.href = cfg.url; g.removeAttribute('aria-disabled'); g.title = 'Cadastros'; g.setAttribute('aria-label','Cadastros'); }
+    else if(PODE_SIM){ g.href = '#config/vercomo'; g.removeAttribute('aria-disabled'); g.title = 'Configurações'; g.setAttribute('aria-label','Configurações'); }   /* 09/12: só o Ver como */
     else             { g.removeAttribute('href'); g.setAttribute('aria-disabled','true'); g.title = 'Configurações (em breve)'; }
 
     var cards = meus.filter(function(m){ return !MODULOS[m].engrenagem; });
