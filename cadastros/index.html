@@ -500,7 +500,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.09.3';
+var APP_VERSION = '2026.12.09.4';
 var AMBIENTE    = 'homologação';
 /* Edge function que cria o acesso (auth + core.pessoas + e-mail de senha). */
 var FUNCAO_CRIAR_PESSOA = 'core-criar-usuario';   // NUNCA 'criar-usuario': é a edge do Docs no mesmo projeto
@@ -685,7 +685,7 @@ sb.auth.getSession().then(function(s){
                obrasPessoa:v[5], construtora:v[6], gere:v[7] };
       ABA = PODE.verPessoas ? 'pessoas' : PODE.verPermissoes ? 'permissoes' : 'construtora';
       /* 09/12/2026: veio de uma aba da barra única do portal (?aba=permissoes) */
-      var qa = /[?&]aba=(w+)/.exec(location.search); if(qa) ABA = qa[1];
+      var qa = /[?&]aba=(\w+)/.exec(location.search); if(qa) ABA = qa[1];
       return recarregar();
     });
 }).catch(function(e){
