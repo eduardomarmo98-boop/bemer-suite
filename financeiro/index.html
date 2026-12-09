@@ -16378,7 +16378,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.09.2';
+var APP_VERSION = '2026.12.09.3';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -24475,19 +24475,42 @@ window.finCarregarAcoes = async function(cli){
     return r;
   }
 
+  /* ---------- 09/12/2026 (dono): PIX por QR-Code — o "copia e cola" (BR Code EMV) ----------
+     Confere o CRC16 e separa: URL (QR dinâmico) ou chave (QR estático), txid, valor e nome do recebedor.
+     No arquivo vai como forma 47 (segmentos J + J-52 PIX), no arquivo de PIX — como o Sienge gera. */
+  function crc16(t){ var c=0xFFFF; for(var i=0;i<t.length;i++){ c^=t.charCodeAt(i)<<8; for(var j=0;j<8;j++) c=(c&0x8000)?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF; } return ("000"+c.toString(16).toUpperCase()).slice(-4); }
+  function tlv(t){ var o={}, i=0; while(i+4<=t.length){ var id=t.slice(i,i+2), n=+t.slice(i+2,i+4); if(isNaN(n)) return null; o[id]=t.slice(i+4,i+4+n); i+=4+n; } return i===t.length?o:null; }
+  function lerPixQr(entrada){
+    var t=String(entrada||"").replace(/[\r\n]/g,"").trim(), r={ok:false,url:"",chave:"",txid:"",valor:0,nome:"",erro:""};
+    if(!t){ r.erro="cole o PIX copia e cola"; return r; }
+    if(!/^000201/.test(t)){ r.erro="não é um PIX copia e cola (deve começar com 000201)"; return r; }
+    var m=t.match(/6304([0-9A-Fa-f]{4})$/);
+    if(!m||crc16(t.slice(0,-4)).toUpperCase()!==m[1].toUpperCase()){ r.erro="PIX copia e cola incompleto ou alterado (CRC não confere)"; return r; }
+    var top=tlv(t); if(!top||!top["26"]){ r.erro="PIX copia e cola sem os dados do recebedor"; return r; }
+    var ma=tlv(top["26"])||{};
+    if(String(ma["00"]||"").toLowerCase()!=="br.gov.bcb.pix"){ r.erro="QR-Code não é de PIX"; return r; }
+    r.url=String(ma["25"]||"").replace(/^https?:\/\//i,""); r.chave=ma["01"]||"";
+    if(!r.url&&!r.chave){ r.erro="QR-Code sem chave nem endereço do PIX"; return r; }
+    var ad=tlv(top["62"]||"")||{}; r.txid=(ad["05"]&&ad["05"]!=="***")?ad["05"]:"";
+    r.valor=+(top["54"]||0)||0; r.nome=top["59"]||"";
+    if(r.url.length>79){ r.erro="endereço do QR-Code com mais de 79 caracteres"; return r; }
+    r.ok=true; return r;
+  }
+
   /* ---------- formas de lançamento ---------- */
   var FORMAS={
-    cc:{rot:"Crédito em conta Bradesco"}, ted:{rot:"TED outro banco"}, pix:{rot:"PIX (chave)"}, boleto:{rot:"Boleto"}
+    cc:{rot:"Crédito em conta Bradesco"}, ted:{rot:"TED outro banco"}, pix:{rot:"PIX (chave)"}, pixqr:{rot:"PIX QR-Code (copia e cola)"}, boleto:{rot:"Boleto"}
   };
   function codForma(it,cfg){
     if(it.forma==="cc") return it.fav&&it.fav.tipoConta==="poupanca"?"05":"01";
     if(it.forma==="ted") return dig(it.fav&&it.fav.doc)===dig(cfg.cnpj)?"43":"41";
     if(it.forma==="pix") return "45";
+    if(it.forma==="pixqr") return "47";
     if(it.forma==="boleto"){ var bb=String(it.boleto&&it.boleto.barras||""); return bb[0]==="8"?"11":bb.slice(0,3)==="237"?"30":"31"; }
     throw new Error("Forma de pagamento desconhecida: "+it.forma);
   }
   var NOME_FORMA={"01":"Crédito em conta corrente Bradesco","05":"Crédito em poupança Bradesco","41":"TED outra titularidade","43":"TED mesma titularidade",
-    "45":"PIX transferência","30":"Boleto Bradesco","31":"Boleto outros bancos","11":"Contas de consumo e tributos"};
+    "45":"PIX transferência","30":"Boleto Bradesco","31":"Boleto outros bancos","11":"Contas de consumo e tributos","47":"PIX QR-Code"};
   function contaPartes(conta){ var s=String(conta||"").toUpperCase().replace(/[\s.]/g,""), m=s.match(/^(\d+)-?([0-9A-Z]{1,2})$/); if(!m||s.indexOf("-")<0) return {n:dig(s),dv:""}; return {n:m[1],dv:m[2]}; }
   function agPartes(ag){ var s=String(ag||"").toUpperCase().replace(/\s/g,""), m=s.match(/^(\d+)-([0-9A-Z])$/); return m?{n:m[1],dv:m[2]}:{n:dig(s),dv:""}; }
   function chavePix(tipo,chave){
@@ -24515,7 +24538,7 @@ window.finCarregarAcoes = async function(cli){
   function headerLote(cfg,lote,forma){
     var titulos=forma==="30"||forma==="31", consumo=forma==="11", e=cfg.endereco||{};
     var L=new Linha().n("237",3).n(lote,4).n("1",1).a("C",1).n(consumo?"22":(cfg.tipoServico||"20"),2).n(forma,2)
-      .n(consumo?"012":titulos?(cfg.versaoLoteTitulos||"040"):(cfg.versaoLoteCredito||"045"),3).b(1);
+      .n(consumo?"012":(titulos||forma==="47")?(cfg.versaoLoteTitulos||"040"):(cfg.versaoLoteCredito||"045"),3).b(1);
     empresa(L,cfg);
     L.b(40).a(e.logradouro,30).n(dig(e.numero).slice(0,5),5).a(e.complemento,15).a(e.cidade,20).n(dig(e.cep).slice(0,5),5).a(dig(e.cep).slice(5,8),3).a(e.uf,2);
     if(titulos) L.b(8); else L.n("01",2).b(6);
@@ -24559,7 +24582,7 @@ window.finCarregarAcoes = async function(cli){
   function segJ(cfg,lote,seq,it){
     var b=it.boleto||{}, f=it.fav||{};
     return inicio(lote,seq,"J").n("0",1).n("00",2).n(b.barras,44,"código de barras").a(f.nome,30).n(dataCnab(b.vencimento||it.data),8)
-      .v(b.valorTitulo||it.valor,15).v(Math.max(0,(b.valorTitulo||it.valor)-it.valor),15).v(Math.max(0,it.valor-(b.valorTitulo||it.valor)),15).n(dataCnab(it.data),8)   /* 09/12: desconto/acréscimo como o Sienge (evita CD) */.v(it.valor,15).z(15).a(it.seuNumero,20).b(20).n("09",2).b(6).b(10).fim("segmento J");
+      .v(b.valorTitulo||it.valor,15).v(Math.max(0,(b.valorTitulo||it.valor)-it.valor),15).v(Math.max(0,it.valor-(b.valorTitulo||it.valor)),15).n(dataCnab(it.data),8)   /* 09/12: desconto/acréscimo como o Sienge (evita CD) */.v(it.valor,15).z(15).a(it.seuNumero,20)[it.forma==="pixqr"?"z":"b"](20).n("09",2).b(6).b(10).fim("segmento J");
   }
   function segJ52(cfg,lote,seq,it){
     var f=it.fav||{};
@@ -24569,6 +24592,14 @@ window.finCarregarAcoes = async function(cli){
       .n(tipoInsc(f.doc),1).n(f.doc,15).a(f.nome,40).b(53).fim("segmento J-52");
   }
 
+  /* 09/12/2026: J-52 do PIX QR-Code — no lugar do sacador vão a URL (QR dinâmico) ou a chave (estático) e o txid */
+  function segJ52Pix(cfg,lote,seq,it){
+    var f=it.fav||{}, q=it.pixqr||{};
+    return inicio(lote,seq,"J").b(1).n(cfg.j52Movimento||"00",2).n("52",2)
+      .n("2",1).n(cfg.cnpj,15).a(cfg.nome,40)
+      .n(tipoInsc(f.doc),1).n(f.doc,15).a(f.nome,40)
+      .a(q.url||q.chave,79,true).a(q.txid,30,true).fim("segmento J-52 PIX");
+  }
   /* 09/12/2026: conta de consumo / tributo com código de barras (forma 11, serviço 22, lote 012) — como o Sienge gera */
   function segO(cfg,lote,seq,it){
     var b=it.boleto||{}, f=it.fav||{};
@@ -24577,7 +24608,7 @@ window.finCarregarAcoes = async function(cli){
   }
   /* PIX vai em arquivo próprio (manual v5) — separa antes de numerar */
   function separarArquivos(itens){
-    var out=[], semPix=itens.filter(function(i){ return i.forma!=="pix"; }), pix=itens.filter(function(i){ return i.forma==="pix"; });
+    var out=[], ehPix=function(i){ return i.forma==="pix"||i.forma==="pixqr"; }, semPix=itens.filter(function(i){ return !ehPix(i); }), pix=itens.filter(ehPix);
     if(semPix.length) out.push({pix:false,itens:semPix});
     if(pix.length) out.push({pix:true,itens:pix});
     return out;
@@ -24590,7 +24621,7 @@ window.finCarregarAcoes = async function(cli){
     var grupos={}, ordem=[];
     itens.forEach(function(it){
       if(!(centavos(it.valor)>0)) throw new Error("Valor zero: "+(it.seuNumero||""));
-      if(o.pix!==(it.forma==="pix")) throw new Error("PIX vai em arquivo separado.");
+      if(o.pix!==(it.forma==="pix"||it.forma==="pixqr")) throw new Error("PIX vai em arquivo separado.");
       var c=codForma(it,cfg); if(!grupos[c]){ grupos[c]=[]; ordem.push(c); } grupos[c].push(it);
     });
     var linhas=[headerArquivo(cfg,o)], lotes=[], total=0;
@@ -24599,6 +24630,7 @@ window.finCarregarAcoes = async function(cli){
       grupos[forma].forEach(function(it){
         if(forma==="30"||forma==="31"){ L.push(segJ(cfg,lote,++seq,it)); L.push(segJ52(cfg,lote,++seq,it)); }
         else if(forma==="11") L.push(segO(cfg,lote,++seq,it));
+        else if(forma==="47"){ L.push(segJ(cfg,lote,++seq,it)); L.push(segJ52Pix(cfg,lote,++seq,it)); }
         else { L.push(segA(cfg,lote,++seq,it,forma)); L.push(segB(cfg,lote,++seq,it,forma)); }
         soma+=centavos(it.valor);
       });
@@ -24705,7 +24737,7 @@ window.finCarregarAcoes = async function(cli){
   }
 
   var C={dig:dig,ascii:ascii,alfa:alfa,num:num,valor:valor,okCPF:okCPF,okCNPJ:okCNPJ,okDoc:okDoc,mod10:mod10,mod11Barras:mod11Barras,
-    linhaParaBarras:linhaParaBarras,barrasParaLinha:barrasParaLinha,lerBoleto:lerBoleto,fatorParaData:fatorParaData,chavePix:chavePix,
+    linhaParaBarras:linhaParaBarras,barrasParaLinha:barrasParaLinha,lerBoleto:lerBoleto,lerPixQr:lerPixQr,crc16:crc16,fatorParaData:fatorParaData,chavePix:chavePix,
     contaPartes:contaPartes,agPartes:agPartes,codForma:codForma,separarArquivos:separarArquivos,seuNumero:seuNumero,gerarArquivo:gerarArquivo,
     lerRetorno:lerRetorno,classificar:classificar,ocorrencias:ocorrencias,traduz:traduz,simularRetorno:simularRetorno,OCORR:OCORR,FORMAS:FORMAS,NOME_FORMA:NOME_FORMA};
   if(typeof module!=="undefined"&&module.exports) module.exports=C;
@@ -24895,10 +24927,20 @@ window.finCarregarAcoes = async function(cli){
   /* valida a linha e monta o item do núcleo (sem seu número — depende do NSA) */
   function validar(l){
     var er=[], c=l.conta||{}, it={forma:l.forma,data:l.data,valor:l.valorBase,fav:{}};
-    if(l.tipo==="fin"&&!l.conta&&!l.ld&&!l.temBoleto) er.push(SEM_CONTA);
+    if(l.tipo==="fin"&&!l.conta&&!l.ld&&!l.temBoleto&&!l.qr) er.push(SEM_CONTA);
     if(!l.data||l.data<hojeISO()) er.push("data de pagamento no passado");
     else { var dw=new Date(l.data+"T12:00:00").getDay(); if(dw===0||dw===6) er.push("data cai no fim de semana"); }
-    if(l.forma==="boleto"){
+    if(l.forma==="pixqr"){
+      var q=lerPixQr(l.qr);
+      if(!q.ok) er.push(q.erro);
+      else {
+        it.pixqr={url:q.url,chave:q.chave,txid:q.txid};
+        if(q.valor>0){ it.valor=q.valor; l.difValor=Math.abs(q.valor-l.valorBase)>0.009?"QR-Code "+brl(q.valor)+" ≠ a pagar "+brl(l.valorBase):""; }
+      }
+      var nq=(l.tipo==="ind"?l.benefNome:l.forn)||q.nome, dq=l.tipo==="ind"?l.benefDoc:l.fornDoc;
+      if(!nq||nq==="—") er.push("nome do recebedor"); if(!okDoc(dq)) er.push("CPF/CNPJ do recebedor inválido");
+      it.fav={nome:nq,doc:dig(dq)};
+    } else if(l.forma==="boleto"){
       var b=lerBoleto(l.ld,hojeISO());
       if(!b.ok) er.push(b.erro);
       else {
@@ -24940,13 +24982,18 @@ window.finCarregarAcoes = async function(cli){
   function linhaHtml(l,i){
     validar(l);
     var c=l.conta||{}, ok=!l.erros.length;
-    var formas=(l.soBoleto?["boleto"]:["cc","ted","pix","boleto"]).map(function(f){ return '<option value="'+f+'"'+(l.forma===f?" selected":"")+'>'+FORMAS[f].rot+'</option>'; }).join("");
+    var formas=(l.soBoleto?["boleto","pixqr"]:["cc","ted","pix","pixqr","boleto"]).map(function(f){ return '<option value="'+f+'"'+(l.forma===f?" selected":"")+'>'+FORMAS[f].rot+'</option>'; }).join("");
     var det="";
     if(l.forma==="boleto"){
       det='<input data-r="ld" data-i="'+i+'" value="'+e(l.ld)+'" placeholder="cole a linha digitável (boleto 47 dígitos; consumo/tributo 48)" class="w-full border rounded px-2 py-1 text-xs font-mono"/>';
       if(l.tipo==="ind") det+='<div class="flex gap-1 mt-1"><input data-r="benefNome" data-i="'+i+'" value="'+e(l.benefNome||"")+'" placeholder="beneficiário" class="flex-1 border rounded px-2 py-1 text-xs"/><input data-r="benefDoc" data-i="'+i+'" value="'+e(l.benefDoc||"")+'" placeholder="CNPJ" class="w-36 border rounded px-2 py-1 text-xs"/></div>'+
         (l.refs&&l.refs.length>1?'<select data-r="ref" data-i="'+i+'" class="border rounded px-1 py-0.5 text-xs mt-1">'+l.refs.slice(0,24).map(function(r){ return '<option'+(r===l.ref?" selected":"")+'>'+e(r)+'</option>'; }).join("")+'</select>':"");
       else if(l.temBoleto) det+='<div class="text-[11px] text-slate-500">boleto anexado no lançamento</div>';
+    } else if(l.forma==="pixqr"){
+      var qq=lerPixQr(l.qr);
+      det='<input data-r="qr" data-i="'+i+'" value="'+e(l.qr||"")+'" placeholder="cole o PIX copia e cola (começa com 000201)" class="w-full border rounded px-2 py-1 text-xs font-mono"/>'+
+        (qq.ok?'<div class="text-[11px] text-slate-500">'+e(qq.nome||"")+(qq.valor?" · "+brl(qq.valor):"")+(qq.url?" · QR dinâmico":" · QR estático")+'</div>':"");
+      if(l.tipo==="ind") det+='<div class="flex gap-1 mt-1"><input data-r="benefNome" data-i="'+i+'" value="'+e(l.benefNome||"")+'" placeholder="recebedor" class="flex-1 border rounded px-2 py-1 text-xs"/><input data-r="benefDoc" data-i="'+i+'" value="'+e(l.benefDoc||"")+'" placeholder="CNPJ" class="w-36 border rounded px-2 py-1 text-xs"/></div>';
     } else if(l.forma==="pix") det='<span class="text-xs">'+e(c.pix?(c.pixTipo||"")+": "+c.pix:"sem chave PIX")+'</span>';
     else det='<span class="text-xs">'+e(c.bancoCod?c.bancoCod+" · ag. "+(c.agencia||"?")+" · "+(c.tipo==="poupanca"?"poup. ":"cc ")+(c.conta||"?"):"sem conta")+'</span>';
     return '<tr class="border-t align-top '+(ok?"":"bg-red-50")+'">'+
@@ -24969,7 +25016,7 @@ window.finCarregarAcoes = async function(cli){
     selec=L.filter(function(l){ return l.sel&&!l.erros.length; });
     var porForma={}; selec.forEach(function(l){ var f=FORMAS[l.forma].rot; porForma[f]=porForma[f]||{n:0,v:0}; porForma[f].n++; porForma[f].v+=l.item.valor; });
     var tot=selec.reduce(function(a,l){ return a+l.item.valor; },0);
-    html+='<div class="flex flex-wrap gap-3 items-center justify-between mt-3"><div class="text-sm text-slate-600">'+(selec.length?Object.keys(porForma).map(function(k){ return e(k)+": <b>"+porForma[k].n+"</b> ("+brl(porForma[k].v)+")"; }).join(" · ")+' — <b>total '+brl(tot)+'</b>'+(selec.some(function(l){ return l.forma==="pix"; })&&selec.some(function(l){ return l.forma!=="pix"; })?' <span class="text-xs text-slate-500">(PIX sai em arquivo separado, como pede o Bradesco)</span>':""):"Selecione os pagamentos.")+'</div>'+
+    html+='<div class="flex flex-wrap gap-3 items-center justify-between mt-3"><div class="text-sm text-slate-600">'+(selec.length?Object.keys(porForma).map(function(k){ return e(k)+": <b>"+porForma[k].n+"</b> ("+brl(porForma[k].v)+")"; }).join(" · ")+' — <b>total '+brl(tot)+'</b>'+(selec.some(function(l){ return l.forma==="pix"||l.forma==="pixqr"; })&&selec.some(function(l){ return l.forma!=="pix"&&l.forma!=="pixqr"; })?' <span class="text-xs text-slate-500">(PIX sai em arquivo separado, como pede o Bradesco)</span>':""):"Selecione os pagamentos.")+'</div>'+
       '<button id="rm-gerar" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2 rounded-lg text-sm" '+(selec.length&&!ce.length?"":"disabled style=\"opacity:.5\"")+'>Gerar arquivo de remessa ('+selec.length+')</button></div>'+
       '<p class="text-xs text-slate-500 mt-2">O arquivo vai para o Bradesco pelo Net Empresa (Transmissão de arquivos › Multipag). Os lançamentos ficam “🏦 enviados ao banco” — a baixa só acontece ao importar o retorno com o pagamento efetuado.</p>';
     corpo.innerHTML=html;
@@ -25028,7 +25075,7 @@ window.finCarregarAcoes = async function(cli){
           arq.itens.forEach(function(it){ it.seuNumero=seuNumero(nsa,it._l.tipo,it._l.id); });
           ger=gerarArquivo(c,arq.itens,{nsa:nsa,pix:arq.pix,agora:new Date()});
           var itens=arq.itens.map(function(it){ var l=it._l; return {seuNumero:it.seuNumero,tipo:l.tipo,id:l.id,ref:l.ref||null,forma:it.forma,codForma:C.codForma(it,c),
-            valor:it.valor,data:it.data,favorecido:it.fav.nome,doc:it.fav.doc,rot:l.rot,linhaDigitavel:l.forma==="boleto"?l.ld:"",situacao:"enviado"}; });
+            valor:it.valor,data:it.data,favorecido:it.fav.nome,doc:it.fav.doc,rot:l.rot,linhaDigitavel:l.forma==="boleto"?l.ld:"",pixCopiaCola:l.forma==="pixqr"?l.qr:"",situacao:"enviado"}; });
           var ins=await sb.from("remessas_bancarias").insert({banco:"237",nsa:nsa,pix:arq.pix,gerado_por_nome:quem(),qtd:ger.qtd,total:ger.total,itens:itens,situacao:"gerada",
             lotes:ger.lotes}).select().single();
           if(ins.error){ if(/duplicate|23505|unique/i.test(ins.error.message+(ins.error.code||""))) continue; throw ins.error; }
@@ -25044,7 +25091,7 @@ window.finCarregarAcoes = async function(cli){
         arq.itens.forEach(function(it){
           var l=it._l; if(l.tipo!=="fin") return;
           var f=getFin(l.id); if(!f) return;
-          f.bancoPagamento={linhaDigitavel:l.forma==="boleto"?l.ld:((f.bancoPagamento||{}).linhaDigitavel||""),situacao:"enviado",remessaId:row.id,nsa:row.nsa,seuNumero:it.seuNumero,
+          f.bancoPagamento={linhaDigitavel:l.forma==="boleto"?l.ld:((f.bancoPagamento||{}).linhaDigitavel||""),pixCopiaCola:l.forma==="pixqr"?l.qr:"",situacao:"enviado",remessaId:row.id,nsa:row.nsa,seuNumero:it.seuNumero,
             forma:l.forma,valor:it.valor,data:it.data,em:new Date().toISOString(),por:quem()};
           if(f.status==="nf_recebida") f.status="em_pgto_interno";
           f.historico=f.historico||[]; f.historico.push({acao:"🏦 Enviado ao Bradesco — remessa nº "+row.nsa+" ("+FORMAS[l.forma].rot+", "+brl(it.valor)+", pagar em "+dBr(it.data)+")",por:quem(),em:Date.now()});
