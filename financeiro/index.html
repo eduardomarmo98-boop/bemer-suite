@@ -16379,7 +16379,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.09.4';
+var APP_VERSION = '2026.12.09.5';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -25910,9 +25910,9 @@ P("<b>28.</b> Para dirimir questões oriundas deste contrato, elegem o FORO de "
       var q=num(it.qty), vu=num(it.valorUnit), t=q*vu; totItens+=t;
       var o=getOrc(it.orcamentoItemId)||orcSol;
       if(!q&&!vu) return '<tr><td colspan="13"><b>'+e(it.descricao)+'</b></td></tr>';   /* título de seção */
-      return '<tr><td colspan="7">'+e(it.descricao)+'</td><td class="c">'+nBR(q,2)+'</td><td class="c">'+e(it.unidade||"")+'</td><td class="r">'+brl(vu)+'</td><td class="r"><b>'+brl(t)+'</b></td><td colspan="2" style="font-size:9px">'+(o?((o.referencia?"["+e(o.referencia)+"] ":"")+e(o.descricao||"")):"")+'</td></tr>';
+      return '<tr class="it"><td colspan="5">'+e(it.descricao)+'</td><td class="c">'+nBR(q,2)+'</td><td class="c">'+e(it.unidade||"")+'</td><td colspan="2" class="rq">'+brl(vu)+'</td><td colspan="2" class="rq"><b>'+brl(t)+'</b></td><td colspan="2" style="font-size:9px">'+(o?((o.referencia?"["+e(o.referencia)+"] ":"")+e(o.descricao||"")):"")+'</td></tr>';
     }).join("");
-    if(!itens) itens='<tr><td colspan="7">&nbsp;</td><td></td><td></td><td></td><td></td><td colspan="2"></td></tr>';
+    if(!itens) itens='<tr><td colspan="5">&nbsp;</td><td></td><td></td><td colspan="2"></td><td colspan="2"></td><td colspan="2"></td></tr>';
     var desconto=Math.max(0,totItens-valor);
     var anexos=[].concat(s.anexos||[]).map(function(a){ return a&&(a.nome||a.name); }).filter(Boolean);
     var seg=(window.bmSegurosFolha?window.bmSegurosFolha(s):"")
@@ -25923,7 +25923,8 @@ P("<b>28.</b> Para dirimir questões oriundas deste contrato, elegem o FORO de "
 '@page{size:A4;margin:12mm}'+
 'body{font-family:Arial,sans-serif;color:#000;max-width:900px;margin:0 auto;padding:20px;font-size:11px}'+
 'table.fr{width:100%;border-collapse:collapse;table-layout:fixed}'+
-'table.fr td,table.fr th{border:1px solid #000;padding:5px 6px;vertical-align:middle;word-wrap:break-word}'+
+'table.fr td,table.fr th{border:1px solid #000;padding:5px 6px;vertical-align:middle;word-wrap:break-word;overflow-wrap:anywhere}'+
+'table.fr .rq{text-align:right}table.fr tr.it td{font-size:10px}'+   /* 09/12/2026 (dono): valores dos itens não invadem a célula do lado */
 'table.fr .titulo{font-size:16px;font-weight:bold;text-align:center;padding:14px 6px}'+
 'table.fr .hdr{background:#00296B;color:#fff;font-weight:bold;text-align:center}'+
 'table.fr .lbl{background:#e2e2e2;font-weight:bold}'+
@@ -25956,7 +25957,7 @@ P("<b>28.</b> Para dirimir questões oriundas deste contrato, elegem o FORO de "
 '<tr><td colspan="13" class="c" style="font-size:10px;font-style:italic">**  Os pagamentos de sinais somente poderão ser efetuados após cadastro de medição  **</td></tr>'+
 '<tr class="sp"><td colspan="13"></td></tr>'+
 '<tr><td colspan="13" class="hdr">ITENS CONTRATADOS</td></tr>'+
-'<tr><th colspan="7" class="col" style="text-align:left">Descrição</th><th class="col">Qtd.</th><th class="col">Unid. Medida</th><th class="col">Preço Unitário</th><th class="col">Total</th><th colspan="2" class="col">Item Orçamento da Obra</th></tr>'+
+'<tr><th colspan="5" class="col" style="text-align:left">Descrição</th><th class="col">Qtd.</th><th class="col">Unid.</th><th colspan="2" class="col">Preço Unitário</th><th colspan="2" class="col">Total</th><th colspan="2" class="col">Item Orçamento da Obra</th></tr>'+
 itens+
 '<tr><td colspan="2" class="lbl">TOTAL DOS ITENS</td><td colspan="3" class="r"><b>'+brl(totItens)+'</b></td><td colspan="2" class="lbl">DESCONTO COMERCIAL</td><td colspan="2" class="r">'+(desconto?brl(desconto):"—")+'</td><td colspan="2" class="lbl">TOTAL DO CONTRATO</td><td colspan="2" class="r"><b>'+brl(valor)+'</b></td></tr>'+
 '<tr><td colspan="13" style="font-size:10px">** Deve ser informado, para todos os itens do contrato, a apropriação em item de orçamento da obra **<br>Os itens contratados que fazem parte de mais de um item do orçamento da obra, desmembrar os valores proporcionalmente.</td></tr>'+
