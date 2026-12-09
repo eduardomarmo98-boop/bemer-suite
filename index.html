@@ -859,7 +859,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.09.2';
+var VERSAO   = '2026.12.09.3';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -1855,7 +1855,11 @@ function abrirConfig(aba){
   CFG.aba = aba;
   $('cfg-abas').innerHTML = abas.map(function(a){
     return '<a href="#config/' + a[0] + '" class="' + (a[0] === aba ? 'ativa' : '') + '"' + (a[0] === aba ? ' aria-current="page"' : '') + '>' + esc(a[1]) + '</a>';
-  }).join('') + (MODULOS.configuracoes.url ? '<a href="' + esc(MODULOS.configuracoes.url + '?volta=config/' + aba) + '">Cadastros ↗</a>' : '');   // 03/11: o "←" dos Cadastros volta para esta aba
+  }).join('');
+  /* 09/12/2026 (dono): Cadastros e Configurações numa barra só — Pessoas, Permissões e Construtora abrem os Cadastros na aba certa */
+  if(ADMIN && MODULOS.configuracoes.url) $('cfg-abas').innerHTML = [['pessoas', 'Pessoas'], ['permissoes', 'Permissões'], ['construtora', 'Construtora']].map(function(c){
+      return '<a href="' + esc(MODULOS.configuracoes.url + '?aba=' + c[0] + '&volta=config/' + aba) + '">' + c[1] + '</a>'; }).join('')
+    + '<span aria-hidden="true" style="width:1px;background:var(--borda);margin:10px 4px;flex:none"></span>' + $('cfg-abas').innerHTML;
   ({ seguranca: telaSeguranca, ia: telaIA, email: telaEmail, acervo: telaAcervo, vercomo: telaVerComo })[aba]();
 }
 

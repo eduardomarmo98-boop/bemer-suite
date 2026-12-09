@@ -347,6 +347,10 @@ nav.abas .trilho::-webkit-scrollbar{display:none}
 nav.abas button{background:none;border:0;border-bottom:3px solid transparent;padding:13px 12px 10px;cursor:pointer;
   color:var(--texto2);font-weight:600;white-space:nowrap;min-height:46px}
 nav.abas button.ativa{color:var(--azul);border-bottom-color:var(--laranja)}
+/* 09/12/2026: abas das Configurações do portal, na mesma barra */
+nav.abas a.cfg{display:flex;align-items:center;border-bottom:3px solid transparent;padding:13px 12px 10px;color:var(--texto2);font-weight:600;white-space:nowrap;min-height:46px;text-decoration:none}
+nav.abas a.cfg:hover{color:var(--azul)}
+nav.abas .sep{width:1px;background:var(--borda);margin:12px 4px}
 nav.abas .n{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:var(--fundo);color:var(--texto2);font-size:11px;margin-left:4px}
 
 main{max-width:1100px;margin:0 auto;padding:18px 16px 60px}
@@ -467,6 +471,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 .faixa-atualizar button{background:var(--azul);color:#fff;border:0;border-radius:9px;padding:8px 14px;cursor:pointer;min-height:40px;font-weight:600}
 .carregando{padding:60px 16px;text-align:center;color:var(--texto2)}
 .rodape{text-align:center;color:var(--texto2);font-size:11px;padding:10px 0 24px}
+.link-perfil{background:none;border:0;padding:0;font:inherit;font-weight:700;color:var(--azul);cursor:pointer;text-align:left}.link-perfil:hover{text-decoration:underline;color:var(--laranja,#FE9400)}
 </style>
 </head>
 <body>
@@ -495,7 +500,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.09.2';
+var APP_VERSION = '2026.12.09.3';
 var AMBIENTE    = 'homologação';
 /* Edge function que cria o acesso (auth + core.pessoas + e-mail de senha). */
 var FUNCAO_CRIAR_PESSOA = 'core-criar-usuario';   // NUNCA 'criar-usuario': é a edge do Docs no mesmo projeto
@@ -678,7 +683,9 @@ sb.auth.getSession().then(function(s){
       if(!v) return;
       PODE = { admin:v[0], pessoas:v[1], folha:v[2], verPessoas:v[1] || v[3], verPermissoes:v[0] || v[4],
                obrasPessoa:v[5], construtora:v[6], gere:v[7] };
-      ABA = PODE.verPessoas ? 'pessoas' : PODE.verPermissoes ? 'perfis' : 'construtora';
+      ABA = PODE.verPessoas ? 'pessoas' : PODE.verPermissoes ? 'permissoes' : 'construtora';
+      /* 09/12/2026: veio de uma aba da barra única do portal (?aba=permissoes) */
+      var qa = /[?&]aba=(w+)/.exec(location.search); if(qa) ABA = qa[1];
       return recarregar();
     });
 }).catch(function(e){
@@ -756,7 +763,9 @@ function abas(){
      a empresa nasce no Docs e a obra em cada sistema. Setor saiu (26/09/2026):
      o perfil basta. */
   if(PODE.verPermissoes){
-    l.push(['perfis', 'Perfis', internosAtivos().length]);
+    /* 09/12/2026 (dono): a aba Perfis saiu — "Ver o módulo" em Permissões já liga o módulo, e criar/editar perfil
+       passou para lá (nome do perfil + "+ Novo perfil"). Volta só em banco sem a coluna docs_por_acoes. */
+    if(!docsPelaTabela()) l.push(['perfis', 'Perfis', internosAtivos().length]);
     l.push(['permissoes', 'Permissões', null]);
   }
   l.push(['construtora', 'Construtora', null]);
@@ -769,7 +778,10 @@ function desenhar(){
   $('trilho').innerHTML = l.map(function(a){
     return '<button type="button" data-aba="' + a[0] + '" class="' + (ABA === a[0] ? 'ativa' : '') + '">' + esc(a[1])
          + (a[2] != null ? '<span class="n">' + a[2] + '</span>' : '') + '</button>';
-  }).join('');
+  }).join('')
+    /* 09/12/2026 (dono): Cadastros e Configurações numa barra só — o administrador vê também as abas do portal */
+    + (PODE.admin ? '<span class="sep" aria-hidden="true"></span>' + [['seguranca', 'Segurança'], ['ia', 'Inteligência artificial'], ['email', 'E-mail'], ['acervo', 'Acervo e Storage'], ['vercomo', 'Ver como']]
+        .map(function(c){ return '<a class="cfg" href="../#config/' + c[0] + '">' + c[1] + '</a>'; }).join('') : '');
   var fn = { pessoas:telaPessoas, perfis:telaPerfis, permissoes:telaPermissoes, construtora:telaConstrutora }[ABA];
   var foco = seletorDoFoco();
   /* a tabela rola dentro da caixa: marcar uma caixa redesenha — volta ao mesmo ponto */
@@ -1356,7 +1368,7 @@ function abrirPerfil(codigo){
             + '<button type="button" data-v="0" class="' + (p.ativo ? '' : 'ativo') + '"' + (sistema ? ' disabled' : '') + '>Inativo</button></div>'
             + '<div class="sub">' + rotPessoas(total) + ' com este perfil. Inativo não aparece para novos cadastros.</div>', true))
     + (novo ? '' : campo('O que este perfil vê e faz hoje', resumoPerfil(p.codigo)
-        + '<div class="sub" style="margin-top:6px">Para mudar: módulos na aba Perfis (ou "Ver o módulo" em Permissões); o resto na aba Permissões.</div>', true))
+        + '<div class="sub" style="margin-top:6px">Para mudar: na aba Permissões — "Ver o módulo" liga o módulo; as outras caixas, o que ele faz lá.</div>', true))
     + (!so && !novo && !sistema && total === 0 ? '<div class="inteiro"><button type="button" class="botao perigo" id="f-excluir">Excluir perfil</button></div>' : '')
     + '</div>',
     so ? null : function(){
@@ -1519,7 +1531,14 @@ function temAcao(perfil, mod, acao){ return D.perfilAcoes.some(function(x){ retu
 function telaPermissoes(){
   var seg = '<div class="seg" style="margin-top:14px;max-width:700px">' + modPerm().map(function(x){
     return '<button type="button" data-acao="perm-vista" data-id="' + x[0] + '" class="' + (PERM_MOD === x[0] ? 'ativo' : '') + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
-  var topo = cabecalho('Permissões', 'O que cada perfil pode fazer dentro de cada módulo. Vale na hora, para todas as pessoas do perfil.' + (PODE.admin ? '' : ' Seu perfil só consulta.')) + seg;
+  /* 09/12/2026: com a aba Perfis fora, criar/editar perfil e ver os inativos ficam aqui */
+  var semAbaPerfis = docsPelaTabela();
+  var inativosP = semAbaPerfis ? D.perfis.filter(function(p){ return !p.eh_externo && !p.ativo; }).sort(ordemPerfis) : [];
+  var topo = cabecalho('Permissões', 'Os perfis (cargos) e o que cada um vê e faz em cada módulo. Vale na hora, para todas as pessoas do perfil.'
+              + (semAbaPerfis ? ' Clique no nome do perfil para editar.' : '') + (PODE.admin ? '' : ' Seu perfil só consulta.'),
+              semAbaPerfis && PODE.admin ? '<button class="botao" data-acao="novo-perfil">+ Novo perfil</button>' : '') + seg
+    + (inativosP.length ? '<div class="sub" style="margin-top:8px">Perfis inativos: ' + inativosP.map(function(p){
+        return '<button type="button" class="link-perfil" data-acao="perfil" data-id="' + esc(p.codigo) + '">' + esc(p.nome) + '</button>'; }).join(', ') + '</div>' : '');
   if(D.falta0030) return topo + '<div class="recado erro">Falta rodar a migração 0030 no banco.</div>';
   if(PERM_MOD === 'docs' && !temDocsAcoes()) return topo + telaDocs();
   if(PERM_MOD === 'geral') return topo + telaGeral();
@@ -1550,7 +1569,7 @@ function telaPermissoes(){
         var tr = travado(p.codigo, mod);
         var dentro = entra(p) || tr;
         var travaVer = tr || !ed || (p.codigo === 'ti' && (mod === 'configuracoes' || mod === 'docs')) || (mod === 'folha' && !PODE.folha);
-        return '<tr' + (tr ? ' class="travado"' : '') + '><td class="perfil"><b>' + esc(p.nome) + '</b><small>' + rotPessoas(qtdPessoas(p.codigo)) + (tr ? ' · tudo' : '') + '</small></td>'
+        return '<tr' + (tr ? ' class="travado"' : '') + '><td class="perfil"><b>' + (semAbaPerfis ? '<button type="button" class="link-perfil" data-acao="perfil" data-id="' + esc(p.codigo) + '" title="' + (PODE.admin ? 'Editar' : 'Ver') + ' o perfil">' + esc(p.nome) + '</button>' : esc(p.nome)) + '</b><small>' + rotPessoas(qtdPessoas(p.codigo)) + (tr ? ' · tudo' : '') + '</small></td>'
           + (comVer ? '<td><input type="checkbox" ' + (mod === 'docs' ? 'data-docs-perfil="' + esc(p.codigo) + '"' : 'data-mod-perfil="' + esc(p.codigo) + '" data-mod="' + mod + '"')
               + (dentro ? ' checked' : '') + (travaVer ? ' disabled' : '') + ' aria-label="Ver o módulo — ' + esc(p.nome) + '"></td>' : '')
           + acoes.map(function(a){
@@ -1563,12 +1582,12 @@ function telaPermissoes(){
                    + (folha && ed && !tr ? ' title="Folha interna: só a diretoria ou o DP marcam"' : naoRecebe && ed && !tr ? ' title="Só perfis da diretoria ou do DP recebem"' : fora && ed && !tr ? ' title="Marque Ver o módulo antes"' : '')
                    + ' aria-label="' + esc(a.nome) + ' — ' + esc(p.nome) + '"></td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table></div>'
-    : '<div class="lista"><div class="vazio">Nenhum perfil entra neste módulo. Ligue o módulo na aba Perfis.</div></div>';
+    : '<div class="lista"><div class="vazio">Nenhum perfil entra neste módulo.</div></div>';
   return topo
     + '<div class="dica" style="margin-top:14px">' + esc(NOTA_MOD[mod]) + '</div>'
     + corpo
     + (mod === 'docs' && !docsPelaTabela() ? '<h3 style="margin:22px 0 4px;font-size:15px;color:var(--azul)">As bases (tipo no Docs)</h3>' + telaDocs() : '')
-    + (sem_.length ? '<div class="sub" style="margin-top:8px">Sem este módulo: ' + sem_.map(function(p){ return esc(p.nome); }).join(', ') + ' — ligue na aba Perfis.</div>' : '')
+    + (sem_.length ? '<div class="sub" style="margin-top:8px">Sem este módulo: ' + sem_.map(function(p){ return esc(p.nome); }).join(', ') + ' — ligue em "Ver o módulo".</div>' : '')
     + '<div class="legenda">' + acoes.map(function(a){
         return '<div><b>' + esc(a.nome) + '</b>' + (a.consulta ? ' <span class="chip cinza">só consulta</span>' : '') + '<br>' + esc(a.descricao) + '</div>'; }).join('') + '</div>';
 }
@@ -1578,7 +1597,7 @@ function telaGeral(){
   return '<div class="dica" style="margin-top:14px">O que cada perfil vê e faz em todos os módulos, em frases. Para mudar: nas abas de cada módulo aqui ao lado (a primeira coluna, "Ver o módulo", é a entrada no módulo).</div>'
     + l.map(function(p){
         return '<div class="cartao" style="margin-top:10px;padding:14px"><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:8px">'
-          + '<b style="color:var(--azul);font-size:15px">' + esc(p.nome) + '</b><span class="sub">' + rotPessoas(qtdPessoas(p.codigo)) + '</span></div>'
+          + '<b style="color:var(--azul);font-size:15px">' + (docsPelaTabela() ? '<button type="button" class="link-perfil" data-acao="perfil" data-id="' + esc(p.codigo) + '">' + esc(p.nome) + '</button>' : esc(p.nome)) + '</b><span class="sub">' + rotPessoas(qtdPessoas(p.codigo)) + '</span></div>'
           + resumoPerfil(p.codigo) + '</div>';
       }).join('');
 }
@@ -1586,7 +1605,7 @@ function telaGeral(){
 function telaDocs(){
   var ativos = internosAtivos();
   function usam(t){ return ativos.filter(function(p){ return (p.tipo_docs || '') === t; }).map(function(p){ return esc(p.nome); }).join(', ') || '<span class="trava">—</span>'; }
-  return '<div class="dica" style="margin-top:14px">No Docs vale o <b>tipo no Docs</b> de cada perfil — as regras de dentro do Docs não mudam por aqui. Para mudar o que um perfil faz no Docs, troque o tipo dele na aba Perfis.</div>'
+  return '<div class="dica" style="margin-top:14px">No Docs vale o <b>tipo no Docs</b> de cada perfil — as regras de dentro do Docs não mudam por aqui. Para mudar o que um perfil faz no Docs, troque o tipo dele na ficha do perfil (clique no nome).</div>'
     + '<div class="tabela-rolagem"><table class="perm docs-tab"><thead><tr><th class="perfil">Tipo no Docs</th><th>O que faz no Docs</th><th>Perfis que usam</th></tr></thead><tbody>'
     + TIPOS_DOCS.map(function(t){
         return '<tr><td class="perfil"><b>' + esc(t[1]) + '</b>' + (TIPOS_FOLHA.indexOf(t[0]) >= 0 ? '<small>vê a folha interna</small>' : '') + '</td>'
