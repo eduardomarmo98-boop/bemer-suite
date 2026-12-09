@@ -16378,7 +16378,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.09.1';
+var APP_VERSION = '2026.12.09.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -24439,18 +24439,35 @@ window.finCarregarAcoes = async function(cli){
     while(d<hoje-3000*864e5) d+=9000*864e5;
     return new Date(d).toISOString().slice(0,10);
   }
+  /* 09/12/2026 (arquivos reais do Sienge): conta de consumo / tributo — código de barras começa com 8.
+     Linha digitável com 48 dígitos (4 blocos de 11 + DV) ou barras com 44. O 3º dígito diz o cálculo do DV
+     (6/7 = módulo 10; 8/9 = módulo 11) e se há valor real nas posições 5-15. Vai no segmento O (forma 11). */
+  function mod11Arrec(s){ var soma=0,p=2; for(var i=s.length-1;i>=0;i--){ soma+=+s[i]*p; p=p===9?2:p+1; } var r=soma%11; return (r===0||r===1)?0:11-r; }
+  function lerConsumo(d,r){
+    var calc=(d[2]==="6"||d[2]==="7")?mod10:(d[2]==="8"||d[2]==="9")?mod11Arrec:null;
+    if(!calc){ r.erro="conta de consumo/tributo com identificador de valor inválido (3º dígito)"; return r; }
+    if(d.length===48){
+      for(var k=0;k<4;k++){ var bl=d.slice(k*12,k*12+11); if(calc(bl)!==+d[k*12+11]){ r.erro="linha digitável inválida (DV do "+(k+1)+"º bloco)"; return r; } }
+      r.barras=d.slice(0,11)+d.slice(12,23)+d.slice(24,35)+d.slice(36,47); r.linha=d;
+    } else if(d.length===44){ r.barras=d; r.linha=""; }
+    else { r.erro="conta de consumo/tributo com "+d.length+" dígitos (precisa 48)"; return r; }
+    var b=r.barras;
+    if(calc(b.slice(0,3)+b.slice(4))!==+b[3]){ r.erro="código de barras inválido (DV geral)"; return r; }
+    r.consumo=true; r.banco=""; r.valor=(d[2]==="6"||d[2]==="8")?(+b.slice(4,15))/100:0; r.vencimento=""; r.ok=true;
+    return r;
+  }
   /* aceita linha digitável (47) ou código de barras (44); confere os DVs */
   function lerBoleto(entrada,hojeIso){
     var d=dig(entrada), r={ok:false,barras:"",linha:"",banco:"",valor:0,vencimento:"",erro:""};
     if(!d){ r.erro="sem linha digitável"; return r; }
-    if(d[0]==="8"){ r.erro="conta de consumo/tributo (começa com 8) — não vai como boleto"; return r; }
+    if(d[0]==="8") return lerConsumo(d,r);
     if(d.length===47){
       if(mod10(d.slice(0,9))!==+d[9]) { r.erro="linha digitável inválida (DV do 1º campo)"; return r; }
       if(mod10(d.slice(10,20))!==+d[20]){ r.erro="linha digitável inválida (DV do 2º campo)"; return r; }
       if(mod10(d.slice(21,31))!==+d[31]){ r.erro="linha digitável inválida (DV do 3º campo)"; return r; }
       r.barras=linhaParaBarras(d); r.linha=d;
     } else if(d.length===44){ r.barras=d; r.linha=barrasParaLinha(d); }
-    else { r.erro="linha digitável com "+d.length+" dígitos (precisa 47)"; return r; }
+    else { r.erro="linha digitável com "+d.length+" dígitos (precisa 47; conta de consumo tem 48)"; return r; }
     var b=r.barras;
     if(mod11Barras(b.slice(0,4)+b.slice(5))!==+b[4]){ r.erro="linha digitável inválida (DV geral)"; return r; }
     if(b[3]!=="9"){ r.erro="moeda do boleto não é Real"; return r; }
@@ -24466,11 +24483,11 @@ window.finCarregarAcoes = async function(cli){
     if(it.forma==="cc") return it.fav&&it.fav.tipoConta==="poupanca"?"05":"01";
     if(it.forma==="ted") return dig(it.fav&&it.fav.doc)===dig(cfg.cnpj)?"43":"41";
     if(it.forma==="pix") return "45";
-    if(it.forma==="boleto") return String(it.boleto&&it.boleto.barras||"").slice(0,3)==="237"?"30":"31";
+    if(it.forma==="boleto"){ var bb=String(it.boleto&&it.boleto.barras||""); return bb[0]==="8"?"11":bb.slice(0,3)==="237"?"30":"31"; }
     throw new Error("Forma de pagamento desconhecida: "+it.forma);
   }
   var NOME_FORMA={"01":"Crédito em conta corrente Bradesco","05":"Crédito em poupança Bradesco","41":"TED outra titularidade","43":"TED mesma titularidade",
-    "45":"PIX transferência","30":"Boleto Bradesco","31":"Boleto outros bancos"};
+    "45":"PIX transferência","30":"Boleto Bradesco","31":"Boleto outros bancos","11":"Contas de consumo e tributos"};
   function contaPartes(conta){ var s=String(conta||"").toUpperCase().replace(/[\s.]/g,""), m=s.match(/^(\d+)-?([0-9A-Z]{1,2})$/); if(!m||s.indexOf("-")<0) return {n:dig(s),dv:""}; return {n:m[1],dv:m[2]}; }
   function agPartes(ag){ var s=String(ag||"").toUpperCase().replace(/\s/g,""), m=s.match(/^(\d+)-([0-9A-Z])$/); return m?{n:m[1],dv:m[2]}:{n:dig(s),dv:""}; }
   function chavePix(tipo,chave){
@@ -24496,8 +24513,9 @@ window.finCarregarAcoes = async function(cli){
       .a(o.pix?"PIX":"",3).b(17).b(20).b(29).fim("header de arquivo");
   }
   function headerLote(cfg,lote,forma){
-    var titulos=forma==="30"||forma==="31", e=cfg.endereco||{};
-    var L=new Linha().n("237",3).n(lote,4).n("1",1).a("C",1).n(cfg.tipoServico||"20",2).n(forma,2).n(titulos?(cfg.versaoLoteTitulos||"040"):(cfg.versaoLoteCredito||"045"),3).b(1);
+    var titulos=forma==="30"||forma==="31", consumo=forma==="11", e=cfg.endereco||{};
+    var L=new Linha().n("237",3).n(lote,4).n("1",1).a("C",1).n(consumo?"22":(cfg.tipoServico||"20"),2).n(forma,2)
+      .n(consumo?"012":titulos?(cfg.versaoLoteTitulos||"040"):(cfg.versaoLoteCredito||"045"),3).b(1);
     empresa(L,cfg);
     L.b(40).a(e.logradouro,30).n(dig(e.numero).slice(0,5),5).a(e.complemento,15).a(e.cidade,20).n(dig(e.cep).slice(0,5),5).a(dig(e.cep).slice(5,8),3).a(e.uf,2);
     if(titulos) L.b(8); else L.n("01",2).b(6);
@@ -24519,7 +24537,7 @@ window.finCarregarAcoes = async function(cli){
       .a(f.nome,30).a(it.seuNumero,20).n(dataCnab(it.data),8).a("BRL",3).z(15).v(it.valor,15).b(20).z(8).z(15)
       .b(40)                                         /* informação 2 */
       .b(2)                                          /* finalidade DOC (extinto) */
-      .a(ted?(cfg.finalidadeTed||"00005"):"",5)      /* finalidade TED (Bacen) */
+      .a(ted?(cfg.finalidadeTed||"00010"):"",5)      /* finalidade TED (Bacen) */
       .a(ted?(f.tipoConta==="poupanca"?"PP":"CC"):"",2)
       .b(3).n(cfg.avisoFavorecido||"0",1).b(10).fim("segmento A");
   }
@@ -24530,26 +24548,33 @@ window.finCarregarAcoes = async function(cli){
       var docPix=(f.pixTipo==="cpf"||f.pixTipo==="cnpj")?chave:dig(f.doc);
       var iniCampo=cfg.pixIniciacaoFmt==="zeros"?"0"+ini:ini;
       return inicio(lote,seq,"B").a(iniCampo,3).n(tipoInsc(docPix),1).n(docPix,14,"CPF/CNPJ do favorecido")
-        .b(35).b(60).a(ini==="03"?"":chave,99,true).z(6).z(8).fim("segmento B (PIX)");
+        .b(35).b(60).a(chave,98,ini==="04").b(1).z(6).b(8).fim("segmento B (PIX)");   /* 09/12: chave em 128-225 (inclusive CPF/CNPJ), como o Sienge */
     }
     var e=f.endereco||{};
     return inicio(lote,seq,"B").b(3).n(tipoInsc(f.doc),1).n(f.doc,14,"CPF/CNPJ do favorecido")
       .a(e.logradouro,30).n(dig(e.numero).slice(0,5),5).a(e.complemento,15).a(e.bairro,15).a(e.cidade,20).n(dig(e.cep).slice(0,5),5).a(dig(e.cep).slice(5,8),3).a(e.uf,2)
-      .n(dataCnab(it.data),8).v(it.valor,15).z(15).z(15).z(15).z(15).b(15).n(cfg.avisoFavorecido||"0",1).z(6).z(8).fim("segmento B");
+      .n(dataCnab(it.data),8).v(it.valor,15).z(15).z(15).z(15).z(15).b(15).n(cfg.avisoFavorecido||"0",1).z(6)
+      [(forma==="01"||forma==="05")?"b":"z"](8).fim("segmento B");   /* real: crédito Bradesco com brancos no fim; TED com zeros */
   }
   function segJ(cfg,lote,seq,it){
     var b=it.boleto||{}, f=it.fav||{};
     return inicio(lote,seq,"J").n("0",1).n("00",2).n(b.barras,44,"código de barras").a(f.nome,30).n(dataCnab(b.vencimento||it.data),8)
-      .v(b.valorTitulo||it.valor,15).z(15).z(15).n(dataCnab(it.data),8).v(it.valor,15).z(15).a(it.seuNumero,20).b(20).n("09",2).b(6).b(10).fim("segmento J");
+      .v(b.valorTitulo||it.valor,15).v(Math.max(0,(b.valorTitulo||it.valor)-it.valor),15).v(Math.max(0,it.valor-(b.valorTitulo||it.valor)),15).n(dataCnab(it.data),8)   /* 09/12: desconto/acréscimo como o Sienge (evita CD) */.v(it.valor,15).z(15).a(it.seuNumero,20).b(20).n("09",2).b(6).b(10).fim("segmento J");
   }
   function segJ52(cfg,lote,seq,it){
     var f=it.fav||{};
     return inicio(lote,seq,"J").b(1).n(cfg.j52Movimento||"00",2).n("52",2)
       .n("2",1).n(cfg.cnpj,15).a(cfg.nome,40)
       .n(tipoInsc(f.doc),1).n(f.doc,15).a(f.nome,40)
-      .n("0",1).z(15).b(40).b(53).fim("segmento J-52");
+      .n(tipoInsc(f.doc),1).n(f.doc,15).a(f.nome,40).b(53).fim("segmento J-52");
   }
 
+  /* 09/12/2026: conta de consumo / tributo com código de barras (forma 11, serviço 22, lote 012) — como o Sienge gera */
+  function segO(cfg,lote,seq,it){
+    var b=it.boleto||{}, f=it.fav||{};
+    return inicio(lote,seq,"O").n("0",1).n("00",2).n(b.barras,44,"código de barras").a(f.nome,30)
+      .n(dataCnab(b.vencimento||it.data),8).n(dataCnab(it.data),8).v(it.valor,15).a(it.seuNumero,20).b(20).b(68).b(10).fim("segmento O");
+  }
   /* PIX vai em arquivo próprio (manual v5) — separa antes de numerar */
   function separarArquivos(itens){
     var out=[], semPix=itens.filter(function(i){ return i.forma!=="pix"; }), pix=itens.filter(function(i){ return i.forma==="pix"; });
@@ -24573,6 +24598,7 @@ window.finCarregarAcoes = async function(cli){
       var lote=i+1, seq=0, soma=0, L=[headerLote(cfg,lote,forma)];
       grupos[forma].forEach(function(it){
         if(forma==="30"||forma==="31"){ L.push(segJ(cfg,lote,++seq,it)); L.push(segJ52(cfg,lote,++seq,it)); }
+        else if(forma==="11") L.push(segO(cfg,lote,++seq,it));
         else { L.push(segA(cfg,lote,++seq,it,forma)); L.push(segB(cfg,lote,++seq,it,forma)); }
         soma+=centavos(it.valor);
       });
@@ -24630,8 +24656,8 @@ window.finCarregarAcoes = async function(cli){
       if(l.length<240){ r.erros.push("Linha "+(i+1)+" com "+l.length+" posições."); l=l+" ".repeat(240-l.length); }
       var tipo=l[7], lote=l.slice(3,7);
       if(tipo==="0"){ r.header={banco:l.slice(0,3),cnpj:l.slice(18,32),convenio:l.slice(32,52).trim(),agencia:l.slice(52,57),conta:l.slice(58,70),
-        codigo:l[142],data:dataIso(l.slice(143,151)),hora:l.slice(151,157),nsa:+l.slice(157,163),pix:l.slice(171,174)==="PIX"}; return; }
-      if(tipo==="1"){ r.lotes[lote]={forma:l.slice(11,13),ocorrencias:ocorrencias(l.slice(230,240))}; return; }
+        codigo:l[142],layout:l.slice(163,166),data:dataIso(l.slice(143,151)),hora:l.slice(151,157),nsa:+l.slice(157,163),pix:l.slice(171,174)==="PIX"}; return; }
+      if(tipo==="1"){ r.lotes[lote]={forma:l.slice(11,13),servico:l.slice(9,11),ocorrencias:ocorrencias(l.slice(230,240))}; return; }
       if(tipo==="5"){ var lt=r.lotes[lote]||(r.lotes[lote]={}); lt.ocorrenciasTrailer=ocorrencias(l.slice(230,240)); lt.qtd=+l.slice(17,23); lt.soma=(+l.slice(23,41))/100; return; }
       if(tipo!=="3") return;
       var seg=l[13];
@@ -24641,6 +24667,9 @@ window.finCarregarAcoes = async function(cli){
       if(seg==="J"&&l[14]!==" "){   /* J-52 tem branco na posição 15 */ ult={linha:i+1,lote:lote,segmento:"J",forma:(r.lotes[lote]||{}).forma||"",seuNumero:l.slice(182,202).trim(),
         nossoNumero:l.slice(202,222).trim(),dataPagamento:dataIso(l.slice(144,152)),valor:(+l.slice(152,167))/100,dataReal:dataIso(l.slice(144,152)),valorReal:(+l.slice(152,167))/100,
         favorecido:l.slice(61,91).trim(),barras:l.slice(17,61),ocorrencias:ocorrencias(l.slice(230,240))}; r.itens.push(ult); return; }
+      if(seg==="O"){ ult={linha:i+1,lote:lote,segmento:"O",forma:(r.lotes[lote]||{}).forma||"",seuNumero:l.slice(122,142).trim(),nossoNumero:l.slice(142,162).trim(),
+        dataPagamento:dataIso(l.slice(99,107)),valor:(+l.slice(107,122))/100,dataReal:dataIso(l.slice(99,107)),valorReal:(+l.slice(107,122))/100,
+        favorecido:l.slice(61,91).trim(),barras:l.slice(17,61),ocorrencias:ocorrencias(l.slice(230,240))}; r.itens.push(ult); return; }
       if(seg==="Z"&&ult){ ult.autenticacao=l.slice(14,78).trim(); ult.protocolo=l.slice(78,103).trim(); return; }
     });
     /* lote recusado inteiro: o código do header/trailer vale para quem veio sem código próprio */
@@ -24649,6 +24678,8 @@ window.finCarregarAcoes = async function(cli){
       if(!it.ocorrencias.length&&dl.length) it.ocorrencias=dl;
       var c=classificar(it.ocorrencias); it.situacao=c.situacao; it.motivo=c.motivo;
     });
+    if(r.header&&(r.header.layout==="000"||Object.keys(r.lotes).some(function(k){ return r.lotes[k].servico==="03"; })))
+      r.erros.push("Este arquivo é do DDA (boletos em nome da empresa), não é retorno de pagamentos. Importe o retorno do Multipag (PI…ret).");
     if(!r.header) r.erros.push("Arquivo sem header (registro 0).");
     else if(r.header.banco!=="237") r.erros.push("O arquivo não é do Bradesco (banco "+r.header.banco+").");
     else if(r.header.codigo!=="2") r.erros.push("O arquivo não é de retorno (posição 143 = "+r.header.codigo+"; retorno é 2).");
@@ -24662,8 +24693,8 @@ window.finCarregarAcoes = async function(cli){
       if(tipo==="0") l=l.slice(0,142)+"2"+l.slice(143);
       if(tipo==="1"||tipo==="5") l=l.slice(0,230)+alfa("BD",10);   /* lote aceito */
       var z=null;
-      if(tipo==="3"&&(l[13]==="A"||(l[13]==="J"&&l[14]!==" "))){
-        var sn=(l[13]==="A"?l.slice(73,93):l.slice(182,202)).trim(), cod=mapa[sn]||"BD";
+      if(tipo==="3"&&(l[13]==="A"||l[13]==="O"||(l[13]==="J"&&l[14]!==" "))){
+        var sn=(l[13]==="A"?l.slice(73,93):l[13]==="O"?l.slice(122,142):l.slice(182,202)).trim(), cod=mapa[sn]||"BD";
         if(l[13]==="A"&&cod==="00") l=l.slice(0,134)+alfa("NN"+sn.slice(-10),20)+num(dig(dataReal||"").length?dataCnab(dataReal):l.slice(93,101),8)+l.slice(119,134)+l.slice(177);
         l=l.slice(0,230)+alfa(cod,10);
         if(cod==="00") z=l.slice(0,13)+"Z"+alfa("AUT"+sn,64)+alfa("PROT"+sn.slice(-8),25)+" ".repeat(137);
@@ -24718,7 +24749,7 @@ window.finCarregarAcoes = async function(cli){
   /* ---------- ⚙ Configuração › Banco — Bradesco ---------- */
   var CFG_CAMPOS=[["cnpj","CNPJ da empresa pagadora","00.000.000/0000-00",2],["nome","Nome da empresa (como no contrato do banco)","",4],
     ["agencia","Agência (sem dígito)","0000",1],["agenciaDv","Dígito da agência","0",1],["conta","Conta corrente (sem dígito)","0000000",1],["contaDv","Dígito da conta","0",1],
-    ["convenio","Código do convênio Multipag","fornecido pelo Bradesco",2],["nsaInicial","Próximo nº do arquivo (NSA)","1",1],["finalidadeTed","Finalidade TED (Bacen)","00005",1],
+    ["convenio","Código do convênio Multipag","fornecido pelo Bradesco",2],["nsaInicial","Próximo nº do arquivo (NSA)","1",1],["finalidadeTed","Finalidade TED (Bacen)","00010",1],
     ["e_logradouro","Endereço (logradouro)","",2],["e_numero","Número","",1],["e_complemento","Complemento","",1],["e_cidade","Cidade","",1],["e_cep","CEP","00000-000",1],["e_uf","UF","SP",1]];
   var _rc=window.renderConfig, _bc=window.bindConfig;
   if(typeof _rc==="function") window.renderConfig=function(){
@@ -24729,7 +24760,7 @@ window.finCarregarAcoes = async function(cli){
       var c=cfgB(), en=c.endereco||{};
       var val=function(k){ if(k.indexOf("e_")===0) return en[k.slice(2)]||""; if(k==="cnpj") return c.cnpj?fmtDoc(c.cnpj):(S.config.empresaCnpj||""); if(k==="nome") return c.nome||S.config.empresaRazao||""; return c[k]==null?"":c[k]; };
       var sel=function(id,rot,ops,v){ return '<div><label class="text-xs font-semibold uppercase text-slate-600">'+rot+'</label><select id="bb-'+id+'" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm">'+ops.map(function(o){ return '<option value="'+o[0]+'"'+(String(v)===o[0]?" selected":"")+'>'+e(o[1])+'</option>'; }).join("")+'</select></div>'; };
-      var corpo='<p class="text-sm text-slate-600 mb-3">Dados do convênio <b>Multipag Bradesco</b> (pagamento a fornecedores, CNAB 240). Saem no cabeçalho do arquivo de remessa gerado em <b>Financeiro › 🏦 Remessa Bradesco</b>. Peça ao gerente do Bradesco o código do convênio e a homologação do arquivo.</p>'+
+      var corpo='<p class="text-sm text-slate-600 mb-3">Dados do convênio <b>Multipag Bradesco</b> (pagamento a fornecedores, CNAB 240). Saem no cabeçalho do arquivo de remessa gerado em <b>Financeiro › 🏦 Remessa Bradesco</b>. O convênio é o mesmo que o Sienge já usa: os dados estão no cabeçalho do arquivo de remessa dele. <b>Na virada</b>, o Sienge para de gerar remessas e o <b>Próximo nº do arquivo (NSA)</b> passa a ser o último do Sienge + 1 — dois sistemas com a mesma numeração fazem o banco recusar o arquivo (AA). Contas de consumo e tributos (código de barras começando com 8) também saem por aqui.</p>'+
         '<div class="grid sm:grid-cols-4 gap-3">'+CFG_CAMPOS.map(function(f){ return '<div class="sm:col-span-'+f[3]+'"><label class="text-xs font-semibold uppercase text-slate-600">'+e(f[1])+'</label><input id="bb-'+f[0]+'" value="'+e(val(f[0]))+'" placeholder="'+e(f[2])+'" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm"/></div>'; }).join("")+'</div>'+
         '<details class="mt-3"><summary class="text-xs font-semibold text-slate-500 cursor-pointer">Avançado (só mude se o Bradesco pedir na homologação)</summary><div class="grid sm:grid-cols-4 gap-3 mt-2">'+
           sel("avisoFavorecido","Aviso ao favorecido",[["0","Não emite"],["2","Só ao remetente"],["5","Só ao favorecido"],["6","Remetente e favorecido"]],c.avisoFavorecido||"0")+
@@ -24750,7 +24781,7 @@ window.finCarregarAcoes = async function(cli){
     b.onclick=function(){
       var v=function(k){ var x=el("bb-"+k); return x?String(x.value||"").trim():""; };
       var c={cnpj:dig(v("cnpj")),nome:ascii(v("nome")).trim(),agencia:dig(v("agencia")),agenciaDv:v("agenciaDv").toUpperCase(),conta:dig(v("conta")),contaDv:v("contaDv").toUpperCase(),
-        convenio:v("convenio"),nsaInicial:+dig(v("nsaInicial"))||1,finalidadeTed:dig(v("finalidadeTed"))||"00005",
+        convenio:v("convenio"),nsaInicial:+dig(v("nsaInicial"))||1,finalidadeTed:dig(v("finalidadeTed"))||"00010",
         endereco:{logradouro:v("e_logradouro"),numero:v("e_numero"),complemento:v("e_complemento"),cidade:v("e_cidade"),cep:dig(v("e_cep")),uf:v("e_uf").toUpperCase().slice(0,2)},
         avisoFavorecido:v("avisoFavorecido")||"0",pixIniciacaoFmt:v("pixIniciacaoFmt")||"esq",j52Movimento:dig(v("j52Movimento"))||"00",densidade:dig(v("densidade"))||"01600",tipoServico:v("tipoServico")||"20",
         atualizadoPor:quem(),atualizadoEm:new Date().toISOString()};
@@ -24781,7 +24812,7 @@ window.finCarregarAcoes = async function(cli){
   function valorPagar(f){ return Math.round(((+f.nfLiquido>0)?+f.nfLiquido:(+f.nfValor>0?+f.nfValor:+f.valor||0))*100)/100; }
   function noBanco(bp){ return bp&&(bp.situacao==="enviado"||bp.situacao==="agendado"); }
   var ELEGIVEL=["autorizado_emissao","nf_recebida","em_pgto_interno"];
-  function enderecoDe(fo){ var x=fo&&fo.endereco; if(!x) return {}; if(typeof x==="string") return {logradouro:x}; return {logradouro:x.logradouro||x.rua||"",numero:x.numero||"",complemento:x.complemento||"",bairro:x.bairro||"",cidade:x.cidade||x.municipio||"",cep:x.cep||"",uf:x.uf||x.estado||""}; }
+  function enderecoDe(fo){ var x=fo&&fo.endereco; if(!x) return {}; if(typeof x==="string"){ if(typeof parseEndStr==="function"){ try{ x=parseEndStr(x)||{logradouro:x}; }catch(er){ return {logradouro:x}; } } else return {logradouro:x}; }   /* 09/12: endereço antigo em texto — separa CEP/cidade/UF */ return {logradouro:x.logradouro||x.rua||"",numero:x.numero||"",complemento:x.complemento||"",bairro:x.bairro||"",cidade:x.cidade||x.municipio||"",cep:x.cep||"",uf:x.uf||x.estado||""}; }
 
   /* custos indiretos aprovados com parcela em aberto (só boleto — não têm conta de fornecedor) */
   function refsAbertasInd(c){
@@ -24875,7 +24906,7 @@ window.finCarregarAcoes = async function(cli){
         if(b.valor>0){ it.valor=b.valor; if(Math.abs(b.valor-l.valorBase)>0.009) l.difValor="boleto "+brl(b.valor)+" ≠ a pagar "+brl(l.valorBase); else l.difValor=""; }
       }
       var nome=l.tipo==="ind"?l.benefNome:l.forn, doc=l.tipo==="ind"?l.benefDoc:l.fornDoc;
-      if(!nome||nome==="—") er.push("nome do beneficiário"); if(!okDoc(doc)) er.push("CPF/CNPJ do beneficiário inválido");
+      if(!nome||nome==="—") er.push(b.consumo?"nome da concessionária / órgão":"nome do beneficiário"); if(!b.consumo&&!okDoc(doc)) er.push("CPF/CNPJ do beneficiário inválido");   /* 09/12: consumo/tributo (segmento O) não leva CPF/CNPJ */
       it.fav={nome:nome,doc:dig(doc)};
     } else {
       if(!l.conta&&(l.ld||l.temBoleto)) er.push("sem conta validada pela NF — este lançamento é pago por boleto");
@@ -24889,6 +24920,8 @@ window.finCarregarAcoes = async function(cli){
         var cp=contaPartes(c.conta); if(!cp.n||!cp.dv||cp.n.length>12) er.push("conta incompleta (com dígito)");
         if(l.forma==="cc"&&dig(c.bancoCod)!=="237") er.push("a conta não é Bradesco — use TED ou PIX");
         if(l.forma==="ted"&&dig(c.bancoCod)==="237") er.push("conta Bradesco — use crédito em conta");
+        /* 09/12/2026: o banco recusa sem endereço (AX/AW/AY) — no arquivo real do Sienge ele sempre vai completo */
+        var en=l.endereco||{}; if(dig(en.cep).length!==8||!String(en.cidade||"").trim()||!/^[A-Za-z]{2}$/.test(String(en.uf||"").trim())) er.push("endereço do fornecedor incompleto (CEP, cidade e UF) — complete no cadastro do fornecedor");
       }
       if(l.forma==="pix"){
         if(!c.pix||!c.pixTipo) er.push("conta sem chave PIX");
@@ -24910,7 +24943,7 @@ window.finCarregarAcoes = async function(cli){
     var formas=(l.soBoleto?["boleto"]:["cc","ted","pix","boleto"]).map(function(f){ return '<option value="'+f+'"'+(l.forma===f?" selected":"")+'>'+FORMAS[f].rot+'</option>'; }).join("");
     var det="";
     if(l.forma==="boleto"){
-      det='<input data-r="ld" data-i="'+i+'" value="'+e(l.ld)+'" placeholder="cole a linha digitável (47 dígitos)" class="w-full border rounded px-2 py-1 text-xs font-mono"/>';
+      det='<input data-r="ld" data-i="'+i+'" value="'+e(l.ld)+'" placeholder="cole a linha digitável (boleto 47 dígitos; consumo/tributo 48)" class="w-full border rounded px-2 py-1 text-xs font-mono"/>';
       if(l.tipo==="ind") det+='<div class="flex gap-1 mt-1"><input data-r="benefNome" data-i="'+i+'" value="'+e(l.benefNome||"")+'" placeholder="beneficiário" class="flex-1 border rounded px-2 py-1 text-xs"/><input data-r="benefDoc" data-i="'+i+'" value="'+e(l.benefDoc||"")+'" placeholder="CNPJ" class="w-36 border rounded px-2 py-1 text-xs"/></div>'+
         (l.refs&&l.refs.length>1?'<select data-r="ref" data-i="'+i+'" class="border rounded px-1 py-0.5 text-xs mt-1">'+l.refs.slice(0,24).map(function(r){ return '<option'+(r===l.ref?" selected":"")+'>'+e(r)+'</option>'; }).join("")+'</select>':"");
       else if(l.temBoleto) det+='<div class="text-[11px] text-slate-500">boleto anexado no lançamento</div>';
