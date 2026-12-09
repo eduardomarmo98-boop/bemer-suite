@@ -201,6 +201,87 @@
   if (document.body) faixa(); else document.addEventListener('DOMContentLoaded', faixa);
 })();
 </script>
+<script>
+/* =============================================================================
+   portal/arrastar.js — 09/12/2026 (dono: "em todo o sistema, onde é possível
+   inserir arquivos/imagens/vídeos, permita sempre ser por arrasto também").
+   O publicar.js põe este script no <head> de TODA página com login (portal,
+   módulos e Docs), junto do simular.js — mexer aqui muda todas as páginas:
+   suba a versão de todas.
+
+   Como funciona: soltar arquivo em cima de um campo de arquivo — ou do bloco
+   em volta dele (até 6 níveis acima, desde que o bloco tenha UM campo só) —
+   põe os arquivos no campo e dispara o "change", como se a pessoa tivesse
+   escolhido pelo botão. Respeita "multiple" e "accept". Onde a tela já tinha
+   a própria zona de arrastar, vale a dela (evento já tratado). Soltar fora de
+   qualquer campo não abre o arquivo no navegador (a página não se perde).
+   ============================================================================= */
+(function(){
+  if(window.__bmArrastar) return; window.__bmArrastar = true;
+  var CSS = '.bm-arrasta{outline:2px dashed #FE9400!important;outline-offset:3px;background-color:rgba(254,148,0,.07)!important;border-radius:8px}';
+  function estilo(){ try{ var s = document.createElement('style'); s.textContent = CSS; (document.head || document.documentElement).appendChild(s); }catch(e){} }
+  if(document.head) estilo(); else document.addEventListener('DOMContentLoaded', estilo);
+
+  /* Docs: com a janela de envio aberta (#dropZone), o Docs trata o arrasto da página inteira */
+  function temArquivo(e){ if(document.getElementById('dropZone')) return false;
+    return temArq(e); }
+  function temArq(e){ var t = e.dataTransfer && e.dataTransfer.types; if(!t) return false; for(var i = 0; i < t.length; i++) if(t[i] === 'Files') return true; return false; }
+  function campos(el){ return Array.prototype.filter.call(el.querySelectorAll('input[type=file]'), function(x){ return !x.disabled; }); }
+  /* o campo de arquivo do lugar onde soltou */
+  function alvo(el){
+    for(var n = 0, cur = el; cur && cur.nodeType === 1 && n < 7; n++, cur = cur.parentElement){
+      if(cur.tagName === 'INPUT' && cur.type === 'file') return cur.disabled ? null : { campo:cur, zona:cur };
+      if(cur === document.body || cur === document.documentElement) return null;
+      if(cur.tagName === 'LABEL' && cur.control && cur.control.type === 'file') return { campo:cur.control, zona:cur };
+      var c = campos(cur);
+      if(c.length === 1) return { campo:c[0], zona:cur };
+      if(c.length > 1) return null;
+    }
+    return null;
+  }
+  function aceita(campo, f){
+    var a = String(campo.getAttribute('accept') || '').trim(); if(!a) return true;
+    var nome = String(f.name || '').toLowerCase(), tipo = String(f.type || '').toLowerCase();
+    return a.split(',').some(function(x){
+      x = x.trim().toLowerCase(); if(!x) return false;
+      if(x.charAt(0) === '.') return nome.slice(-x.length) === x;
+      if(/\/\*$/.test(x)) return tipo.indexOf(x.slice(0, -1)) === 0;
+      return tipo === x;
+    });
+  }
+  var marcada = null;
+  function marca(z){ if(marcada === z) return; desmarca(); if(z){ z.classList.add('bm-arrasta'); marcada = z; } }
+  function desmarca(){ if(marcada){ marcada.classList.remove('bm-arrasta'); marcada = null; } }
+
+  document.addEventListener('dragover', function(e){
+    if(!temArquivo(e) || e.defaultPrevented) return;
+    var a = alvo(e.target);
+    e.preventDefault();                          /* nunca abre o arquivo no lugar da página */
+    if(e.dataTransfer) e.dataTransfer.dropEffect = a ? 'copy' : 'none';
+    marca(a && a.zona);
+  });
+  document.addEventListener('dragleave', function(e){ if(!e.relatedTarget || e.relatedTarget === document.documentElement) desmarca(); });
+  document.addEventListener('drop', function(e){
+    if(!temArquivo(e)) return;
+    desmarca();
+    if(e.defaultPrevented) return;               /* a tela tem a própria zona de arrastar */
+    e.preventDefault();
+    var a = alvo(e.target); if(!a) return;
+    var lista = Array.prototype.slice.call((e.dataTransfer && e.dataTransfer.files) || []);
+    var bons = lista.filter(function(f){ return aceita(a.campo, f); });
+    if(!bons.length){ alert('Este campo não aceita esse tipo de arquivo.'); return; }
+    if(!a.campo.multiple) bons = bons.slice(0, 1);
+    try{
+      var dt = new DataTransfer(); bons.forEach(function(f){ dt.items.add(f); });
+      a.campo.files = dt.files;
+    }catch(err){ alert('Este navegador não deixa arrastar aqui. Use o botão para escolher o arquivo.'); return; }
+    a.campo.dispatchEvent(new Event('input', { bubbles:true }));
+    a.campo.dispatchEvent(new Event('change', { bubbles:true }));
+    if(bons.length < lista.length && a.campo.multiple) alert((lista.length - bons.length) + ' arquivo(s) de tipo não aceito ficaram de fora.');
+  });
+  document.addEventListener('dragend', desmarca);
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -599,7 +680,7 @@ td.c,th.c{text-align:center}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.08.2';
+var APP_VERSION = '2026.12.09.1';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
