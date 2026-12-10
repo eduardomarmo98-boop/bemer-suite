@@ -693,6 +693,20 @@ span.pv-b{display:inline-flex;align-items:center;justify-content:center;min-widt
 .selo.fs-feita{background:var(--ok-fundo);color:var(--ok)}
 .av.fv-pendente{border-left-color:var(--laranja)} .av.fv-saida{border-left-color:var(--erro)} .av.fv-feita{border-left-color:#2E7D32}
 div.av{cursor:default}
+/* 10/12/2026: o que já foi feito, claro */
+.fv-blocos .bloco{text-align:left;cursor:pointer;font:inherit}
+.fv-blocos .bloco.on{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul) inset}
+.fv-blocos .bloco.ok .v{color:#2E7D32}
+.fv-obra-cab{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}
+.fv-obra-cab h2{margin:0}
+.fv-prog{font-size:12px;color:var(--texto2);min-width:220px}
+.fv-barra{height:6px;background:#E8ECF2;border-radius:4px;margin-top:4px;overflow:hidden}
+.fv-barra i{display:block;height:100%;background:#2E7D32;border-radius:4px}
+.av.fv-feita{background:#F5FBF6}
+.fv-feito{margin-top:4px;font-size:13px;color:#2E7D32;font-weight:600}
+.fv-feito .dica{font-weight:400}
+.fv-feito.cinza{color:var(--texto2);font-weight:500}
+.fv-bts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 .fv-crit{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--borda)}
 .fv-esc{display:flex;gap:5px;flex-shrink:0}
 .fv-n{width:42px;height:42px;border-radius:9px;border:1px solid var(--borda-forte);background:#fff;font-weight:700;color:var(--texto2)}
@@ -811,14 +825,15 @@ window.OBRA = (function(){
   ];
   var SEGS = [ { v:'saude', n:'Saúde' }, { v:'industrial', n:'Industrial / logístico' }, { v:'educacional', n:'Educacional' }, { v:'corporativo', n:'Corporativo' } ];
   var RECON = { sim:'Sim', ressalvas:'Com ressalvas', nao:'Não' };
-  var SIT = { pendente:'A avaliar', saida:'Saída — avaliar', recente:'Entrou há pouco', feita:'Avaliada', pulada:'Não avaliada (motivo)' };
+  var SIT = { pendente:'A avaliar', saida:'Saída — avaliar', recente:'Entrou há pouco', feita:'✓ Avaliada', pulada:'Não avaliada (motivo)' };
+  var ORDEM_SIT = { saida:0, pendente:1, pulada:2, feita:3, recente:4 };   /* 10/12/2026: o que falta primeiro, o feito embaixo */
 
   var S = {
     modelos:[], provas:[], obras:[], carregado:false,
     fp:{ busca:'', res:'todas' },
     ficha:null, camada:null,
     forn:[], fav:[], fcarregado:false,
-    ff:{ obra:'', sit:'avaliar', busca:'', vista:'obras' }
+    ff:{ obra:'', sit:'todas', busca:'', vista:'obras' }
   };
 
   function podeProva(){ return PODE.prova_aplicar || PODE.prova_ver; }
@@ -1129,7 +1144,8 @@ window.OBRA = (function(){
       if(S.ff.obra === 'minhas' && !x.minha) return false;
       if(S.ff.obra && S.ff.obra !== 'minhas' && String(x.obra_id) !== S.ff.obra) return false;
       if(S.ff.sit === 'avaliar' && x.situacao !== 'pendente' && x.situacao !== 'saida') return false;
-      if(S.ff.sit === 'feitas' && x.situacao !== 'feita' && x.situacao !== 'pulada') return false;
+      if(S.ff.sit === 'feitas' && x.situacao !== 'feita') return false;
+      if(S.ff.sit === 'puladas' && x.situacao !== 'pulada') return false;
       if(S.ff.sit === 'recente' && x.situacao !== 'recente') return false;
       if(b && sem(x.empresa_nome + ' ' + (x.cnpj || '') + ' ' + x.obra_nome).indexOf(b) < 0) return false;
       return true;
@@ -1148,23 +1164,26 @@ window.OBRA = (function(){
     var temMinhas = S.forn.some(function(x){ return x.minha; });
     $('main').innerHTML = '<div class="cab"><h1>Fornecedores</h1><span class="selo cinza">' + trimestre() + '</span></div>'
       + '<p class="area-intro">A engenharia avalia cada empresa da obra a cada trimestre e quando ela sai da obra. Quem entrou há menos de 30 dias fica para o próximo trimestre. A lista vem do Docs (empresas com funcionário na obra). Suprimentos consulta as notas antes de contratar.</p>'
-      + '<div class="blocos">'
-      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'pendente'; }) + '</div><div class="r">a avaliar no trimestre</div></div>'
-      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'saida'; }) + '</div><div class="r">saíram — avaliação final</div></div>'
-      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'feita' || x.situacao === 'pulada'; }) + '</div><div class="r">resolvidas</div></div>'
-      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'recente'; }) + '</div><div class="r">entraram há pouco</div></div></div>'
+      + '<p class="area-intro">Cada pessoa da obra dá a sua avaliação; a nota da empresa na obra é a média de quem avaliou.</p>'
+      + '<div class="blocos fv-blocos">'
+      + '<button type="button" class="bloco' + (S.ff.sit === 'avaliar' ? ' on' : '') + '" data-bl="avaliar"><div class="v">' + c(function(x){ return x.situacao === 'pendente' || x.situacao === 'saida'; }) + '</div><div class="r">a avaliar' + (c(function(x){ return x.situacao === 'saida'; }) ? ' (' + c(function(x){ return x.situacao === 'saida'; }) + ' saíram)' : '') + '</div></button>'
+      + '<button type="button" class="bloco ok' + (S.ff.sit === 'feitas' ? ' on' : '') + '" data-bl="feitas"><div class="v">' + c(function(x){ return x.situacao === 'feita'; }) + '</div><div class="r">já avaliadas no trimestre</div></button>'
+      + '<button type="button" class="bloco' + (S.ff.sit === 'puladas' ? ' on' : '') + '" data-bl="puladas"><div class="v">' + c(function(x){ return x.situacao === 'pulada'; }) + '</div><div class="r">deixadas para depois</div></button>'
+      + '<button type="button" class="bloco' + (S.ff.sit === 'recente' ? ' on' : '') + '" data-bl="recente"><div class="v">' + c(function(x){ return x.situacao === 'recente'; }) + '</div><div class="r">entraram há pouco</div></button></div>'
       + '<div class="filtros">'
       + [['obras','Por obra'],['ranking','Notas por fornecedor']].map(function(v){ return '<button type="button" class="chip' + (S.ff.vista === v[0] ? ' ativo' : '') + '" data-vista="' + v[0] + '">' + v[1] + '</button>'; }).join('')
       + '</div>'
       + '<div class="busca fv-busca"><input type="search" id="fv-busca" placeholder="Buscar empresa, CNPJ ou obra" value="' + esc(S.ff.busca) + '">'
       + (S.ff.vista === 'obras' ? '<select id="fv-obra"><option value="">Todas as obras</option>' + (temMinhas ? '<option value="minhas"' + (S.ff.obra === 'minhas' ? ' selected' : '') + '>Minhas obras</option>' : '')
           + obras.map(function(o){ return '<option value="' + o.id + '"' + (S.ff.obra === String(o.id) ? ' selected' : '') + '>' + esc(o.nome) + '</option>'; }).join('') + '</select>'
-          + '<select id="fv-sit">' + [['avaliar','A avaliar'],['feitas','Resolvidas'],['recente','Entraram há pouco'],['todas','Todas']].map(function(s){ return '<option value="' + s[0] + '"' + (S.ff.sit === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>' : '')
+          + '<select id="fv-sit">' + [['todas','Todas'],['avaliar','A avaliar'],['feitas','Já avaliadas'],['puladas','Deixadas para depois'],['recente','Entraram há pouco']].map(function(s){ return '<option value="' + s[0] + '"' + (S.ff.sit === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>' : '')
       + '</div><div id="fv-lista"></div>';
     document.querySelectorAll('[data-vista]').forEach(function(b){ b.addEventListener('click', function(){ S.ff.vista = b.getAttribute('data-vista'); telaFornecedores(); }); });
     $('fv-busca').addEventListener('input', function(e){ S.ff.busca = e.target.value; desenharFornLista(); });
     if($('fv-obra')) $('fv-obra').addEventListener('change', function(e){ S.ff.obra = e.target.value; telaFornecedores(); });
-    if($('fv-sit')) $('fv-sit').addEventListener('change', function(e){ S.ff.sit = e.target.value; desenharFornLista(); });
+    if($('fv-sit')) $('fv-sit').addEventListener('change', function(e){ S.ff.sit = e.target.value; telaFornecedores(); });
+    document.querySelectorAll('[data-bl]').forEach(function(b){ b.addEventListener('click', function(){
+      var v = b.getAttribute('data-bl'); S.ff.sit = S.ff.sit === v ? 'todas' : v; S.ff.vista = 'obras'; telaFornecedores(); }); });
     desenharFornLista();
   }
 
@@ -1175,20 +1194,39 @@ window.OBRA = (function(){
     if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.ff.sit === 'avaliar' ? 'Nada a avaliar com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
     var grupos = {}, ordem = [];
     l.forEach(function(x){ if(!grupos[x.obra_id]){ grupos[x.obra_id] = []; ordem.push(x.obra_id); } grupos[x.obra_id].push(x); });
+    /* 10/12/2026 (dono): o que já foi feito precisa ficar claro — progresso da obra, quem avaliou, nota e "Ver" */
     el.innerHTML = ordem.map(function(oid){
-      var g = grupos[oid];
-      return '<div class="card"><h2>' + esc(g[0].obra_nome) + (g[0].minha ? ' <span class="selo cinza">minha obra</span>' : '') + '</h2><div class="lista">'
+      var g = grupos[oid].slice().sort(function(a, b){ return ORDEM_SIT[a.situacao] - ORDEM_SIT[b.situacao] || String(a.empresa_nome).localeCompare(b.empresa_nome); });
+      var tudo = S.forn.filter(function(z){ return z.obra_id === oid && z.situacao !== 'recente'; });
+      var feitas = tudo.filter(function(z){ return z.situacao === 'feita' || z.situacao === 'pulada'; }).length;
+      var pc = tudo.length ? Math.round(feitas / tudo.length * 100) : 0;
+      return '<div class="card"><div class="fv-obra-cab"><h2>' + esc(g[0].obra_nome) + (g[0].minha ? ' <span class="selo cinza">minha obra</span>' : '') + '</h2>'
+        + (tudo.length ? '<div class="fv-prog"><span><b>' + feitas + ' de ' + tudo.length + '</b> empresas resolvidas no trimestre</span><div class="fv-barra"><i style="width:' + pc + '%"></i></div></div>' : '') + '</div><div class="lista">'
         + g.map(function(x){
-            var av = x.av_id ? avDe(x.av_id) : null, ult = ultimaFeita(x.empresa_id, x.obra_id);
-            var sub = (x.ativos ? x.ativos + ' na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada)
-              + (x.saida ? ' · saiu ' + fmtData(x.saida) : '')
-              + (ult ? ' · última nota ' + n1(ult.media) + ' (' + fmtData(ult.criado_em) + ')' : '');
-            var bt = PODE.forn_avaliar ? '<button type="button" class="btn btn-sm ' + (x.situacao === 'pendente' || x.situacao === 'saida' ? 'btn-primary' : 'btn-secondary') + '" data-av="' + x.obra_id + '|' + x.empresa_id + '">'
-                       + (av ? 'Rever' : 'Avaliar') + '</button>' : '';
-            return '<div class="av fv-' + x.situacao + '"><div class="meio"><div class="nm">' + esc(x.empresa_nome) + '</div><div class="sub">' + sub + '</div></div>'
-              + '<span class="selo fs-' + x.situacao + '">' + (av && av.situacao === 'feita' ? 'Nota ' + n1(av.media) : SIT[x.situacao]) + '</span>' + bt + '</div>';
+            var meu = x.av_id ? avDe(x.av_id) : null;
+            var sub = (x.ativos ? x.ativos + ' funcionário(s) na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada) + (x.saida ? ' · saiu ' + fmtData(x.saida) : '');
+            var feito = '';
+            if(x.situacao === 'feita'){
+              feito = '<div class="fv-feito">✓ ' + (x.n_feitas > 1 ? x.n_feitas + ' avaliações · média ' : 'Nota ') + '<span class="nota-f ' + classe(x.media_obra) + '">' + n1(x.media_obra) + ' · ' + rotClasse(x.media_obra) + '</span>'
+                + ' <span class="dica">por ' + esc(x.avaliadores || '—') + ' · ' + fmtData(x.ultima_em) + '</span></div>';
+            } else if(x.situacao === 'pulada'){
+              var pl = S.fav.filter(function(a){ return a.obra_id === x.obra_id && a.empresa_id === x.empresa_id && a.situacao === 'pulada'; })[0];
+              feito = '<div class="fv-feito cinza">Deixada para depois por ' + esc(x.avaliadores || '—') + (pl && pl.comentario ? ': “' + esc(pl.comentario) + '”' : '') + '</div>';
+            } else {
+              var ult = ultimaFeita(x.empresa_id, x.obra_id);
+              if(ult) sub += ' · nota anterior ' + n1(ult.media) + ' (' + fmtData(ult.criado_em) + ')';
+            }
+            var pode = x.pode_avaliar == null ? PODE.forn_avaliar : x.pode_avaliar;
+            var bts = (x.situacao === 'feita' || x.situacao === 'pulada' ? '<button type="button" class="btn btn-sm btn-secondary" data-ver="' + x.obra_id + '|' + x.empresa_id + '">Ver</button>' : '')
+              + (pode ? '<button type="button" class="btn btn-sm ' + (x.situacao === 'pendente' || x.situacao === 'saida' ? 'btn-primary' : 'btn-secondary') + '" data-av="' + x.obra_id + '|' + x.empresa_id + '">'
+                  + (meu ? 'Editar a minha' : x.situacao === 'feita' ? 'Avaliar também' : 'Avaliar') + '</button>' : '');
+            return '<div class="av fv-' + x.situacao + '"><div class="meio"><div class="nm">' + esc(x.empresa_nome) + '</div><div class="sub">' + sub + '</div>' + feito + '</div>'
+              + (x.situacao === 'feita' ? '' : '<span class="selo fs-' + x.situacao + '">' + SIT[x.situacao] + '</span>') + '<div class="fv-bts">' + bts + '</div></div>';
           }).join('') + '</div></div>';
     }).join('');
+    el.querySelectorAll('[data-ver]').forEach(function(b){ b.addEventListener('click', function(){
+      var k = b.getAttribute('data-ver').split('|'); historico(+k[1], +k[0]);
+    }); });
     el.querySelectorAll('[data-av]').forEach(function(b){ b.addEventListener('click', function(){
       var k = b.getAttribute('data-av').split('|');
       var x = S.forn.find(function(z){ return String(z.obra_id) === k[0] && String(z.empresa_id) === k[1]; });
@@ -1203,10 +1241,13 @@ window.OBRA = (function(){
       e.avs.push(a); e.obras[a.obra_id] = a.obra_nome;
     });
     return Object.keys(m).map(function(k){
-      var e = m[k], ult = {};
-      e.avs.forEach(function(a){ if(!ult[a.obra_id]) ult[a.obra_id] = a; });   /* a mais recente de cada obra (lista vem da mais nova) */
-      var us = Object.keys(ult).map(function(o){ return ult[o]; });
-      e.media = Math.round(us.reduce(function(s, a){ return s + Number(a.media); }, 0) / us.length * 100) / 100;
+      var e = m[k], ult = {}, cic = {};
+      /* 10/12/2026: por obra, vale o trimestre mais recente; nele, a média de todos que avaliaram */
+      e.avs.forEach(function(a){ var ch = a.ciclo + a.tipo; if(!cic[a.obra_id] || ch > cic[a.obra_id]) cic[a.obra_id] = ch; });
+      e.avs.forEach(function(a){ if(a.ciclo + a.tipo === cic[a.obra_id]) (ult[a.obra_id] = ult[a.obra_id] || []).push(a); });
+      var porObra = Object.keys(ult).map(function(o){ return ult[o].reduce(function(s, a){ return s + Number(a.media); }, 0) / ult[o].length; });
+      var us = []; Object.keys(ult).forEach(function(o){ us = us.concat(ult[o]); });
+      e.media = Math.round(porObra.reduce(function(s, v){ return s + v; }, 0) / porObra.length * 100) / 100;
       var pc = {}; e.avs.forEach(function(a){ if(a.porte) pc[a.porte] = (pc[a.porte] || 0) + 1; });
       e.porte = Object.keys(pc).sort(function(a, b){ return pc[b] - pc[a]; })[0] || null;
       e.recon = us.map(function(a){ return a.recontrataria; });
@@ -1226,11 +1267,11 @@ window.OBRA = (function(){
             + '<td>' + (nao ? '<span class="selo res-nao">' + nao + '× não</span> ' : '') + (res ? '<span class="selo res-inc">' + res + '× com ressalvas</span> ' : '') + (!nao && !res ? '<span class="selo res-ok">sim</span>' : '') + '</td>'
             + '<td>' + (e.porte ? PORTES.find(function(p){ return p.v === e.porte; }).n : '—') + '</td>'
             + '<td class="n">' + Object.keys(e.obras).length + '</td><td>' + fmtData(e.ultima) + '</td></tr>';
-        }).join('') + '</tbody></table><div class="dica" style="margin-top:8px">Nota = média da última avaliação de cada obra (1 a 5). Toque na linha para ver o histórico.</div></div>';
+        }).join('') + '</tbody></table><div class="dica" style="margin-top:8px">Nota = média das obras (em cada obra, a média de quem avaliou no último trimestre), de 1 a 5. Toque na linha para ver o histórico.</div></div>';
     el.querySelectorAll('[data-emp]').forEach(function(tr){ tr.addEventListener('click', function(){ historico(+tr.getAttribute('data-emp')); }); });
   }
-  function historico(eid){
-    var avs = S.fav.filter(function(a){ return a.empresa_id === eid; });
+  function historico(eid, oid){
+    var avs = S.fav.filter(function(a){ return a.empresa_id === eid && (oid == null || a.obra_id === oid); });
     if(!avs.length) return;
     var h = avs.map(function(a){
       if(a.situacao === 'pulada') return '<div class="fv-hist"><b>' + esc(a.obra_nome) + '</b> · ' + a.ciclo.replace('-T', ' · ') + 'º tri · não avaliada: ' + esc(a.comentario || '') + '</div>';
@@ -1242,7 +1283,7 @@ window.OBRA = (function(){
         + ' · Contrataria de novo: <b>' + (RECON[a.recontrataria] || '—') + '</b></div>'
         + (a.comentario ? '<div class="fv-com">“' + esc(a.comentario) + '”</div>' : '') + '</div>';
     }).join('');
-    abrirModal(avs[0].empresa_nome, h, [{ rotulo:'Fechar' }]);
+    abrirModal(avs[0].empresa_nome + (oid != null ? ' · ' + avs[0].obra_nome : ''), h, [{ rotulo:'Fechar' }]);
   }
 
   function avaliar(x){
@@ -1251,7 +1292,9 @@ window.OBRA = (function(){
               segmentos: av ? (av.segmentos || []).slice() : [], recontrataria: av ? av.recontrataria : null,
               comentario: av ? (av.comentario || '') : '', pular:false };
     var ult = ultimaFeita(x.empresa_id, null);
-    var html = (x.tipo === 'saida' ? '<div class="pv-aviso">Avaliação de <b>saída</b>: a empresa não tem mais funcionário ativo nesta obra. Avalie o serviço inteiro.</div>' : '')
+    var outros = x.n_feitas - (av && av.situacao === 'feita' ? 1 : 0);
+    var html = (outros > 0 ? '<div class="dica" style="margin-bottom:8px">Esta é a <b>sua</b> avaliação. ' + (outros === 1 ? 'Já há 1 avaliação' : 'Já há ' + outros + ' avaliações') + ' de outra(s) pessoa(s) nesta obra (' + esc(x.avaliadores || '') + '); a nota da obra será a média.</div>' : '')
+      + (x.tipo === 'saida' ? '<div class="pv-aviso">Avaliação de <b>saída</b>: a empresa não tem mais funcionário ativo nesta obra. Avalie o serviço inteiro.</div>' : '')
       + '<div class="dica" style="margin-bottom:10px">' + esc(x.obra_nome) + ' · ' + (x.ativos ? x.ativos + ' funcionário(s) na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada)
       + (ult ? '<br>Última nota (qualquer obra): <b>' + n1(ult.media) + '</b> em ' + esc(ult.obra_nome) + ', ' + fmtData(ult.criado_em) : '') + '</div>'
       + CRIT_F.map(function(c){
@@ -1348,7 +1391,7 @@ window.OBRA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.1';
+var APP_VERSION = '2026.12.10.2';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
