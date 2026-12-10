@@ -693,6 +693,7 @@ function fmtBRLInput(v){
   const reaisFmt=reais.replace(/\B(?=(\d{3})+(?!\d))/g,".");
   return `R$ ${reaisFmt},${cents}`;
 }
+function bmVu(inp){ if(!inp) return 0; var d=inp.dataset&&inp.dataset.vu; if(d!=null&&d!==""&&inp.value===inp.dataset.vuTxt) return +d||0; return parseBRL(inp.value||"0"); }
 function maskBRLOnInput(input){
   if(!input||input._brlBound) return;
   input._brlBound=true;
@@ -2115,7 +2116,7 @@ function renderItemRow(it,i){
     <td class="px-2 py-1"><textarea data-if="descricao" rows="1" class="w-full border rounded px-2 py-1 text-sm desc-area" placeholder="Descrição" style="resize:vertical;min-height:32px">${esc(it.descricao||"")}</textarea></td>
     <td class="px-2 py-1"><input type="text" data-if="unidade" value="${esc(it.unidade||"")}" class="w-full border rounded px-2 py-1 text-sm" placeholder="un."/></td>
     <td class="px-2 py-1"><input type="number" data-if="qty" value="${it.qty||""}" class="w-full border rounded px-2 py-1 text-sm text-right" placeholder="0" step="any"/></td>
-    <td class="px-2 py-1"><input type="text" data-if="valorUnit" value="${esc(vuStr)}" class="w-full border rounded px-2 py-1 text-sm text-right" placeholder="R$ 0,00"/></td>
+    <td class="px-2 py-1"><input type="text" data-if="valorUnit" value="${esc(vuStr)}"${typeof it.valorUnit==="number"&&Math.abs(it.valorUnit*100-Math.round(it.valorUnit*100))>1e-6?` data-vu="${it.valorUnit}" data-vu-txt="${esc(vuStr)}"`:""} class="w-full border rounded px-2 py-1 text-sm text-right" placeholder="R$ 0,00"/></td>
     <td class="px-2 py-1 text-right text-sm font-semibold text-slate-700 item-total">${total?fmtBRL(total):"—"}</td>
     <td class="px-2 py-1"><select data-if="orcamentoItemId" class="w-full border rounded px-1 py-1 text-xs orc-item-sel"><option value="">— escolha —</option></select></td>
     <td class="px-1"><button type="button" data-rm-item class="text-slate-300 hover:text-red-500 text-xl leading-none">×</button></td>
@@ -2271,7 +2272,7 @@ function refreshOrcSaldo(){
     const orcId=row.querySelector("[data-if=orcamentoItemId]")?.value;
     if(!orcId)return;
     const qty=parseFloat(row.querySelector("[data-if=qty]")?.value)||0;
-    const vu=parseBRL(row.querySelector("[data-if=valorUnit]")?.value||"0");
+    const vu=bmVu(row.querySelector("[data-if=valorUnit]"));
     consumoSol[orcId]=(consumoSol[orcId]||0)+qty*vu;
   });
   const linhas=Object.keys(consumoSol).map(id=>{
@@ -2524,7 +2525,9 @@ function parsePasteItens(txt){
     const qty=map.qty>=0?(parseFloat(String(cells[map.qty]).replace(/\./g,"").replace(",","."))||0):0;
     const un=map.un>=0?(cells[map.un]||""):"";
     const vu=map.vu>=0?parseBRL(cells[map.vu]):0;
-    if(desc)items.push({descricao:desc,unidade:un,qty,valorUnit:vu,orcamentoItemId:""});
+    const tot=map.tot>=0?parseBRL(cells[map.tot]):0;
+    const vuX=(tot>0&&qty>0&&Math.abs(qty*vu-tot)>0.004)?Math.round(tot/qty*1e6)/1e6:vu;
+    if(desc)items.push({descricao:desc,unidade:un,qty,valorUnit:vuX,orcamentoItemId:""});
   });
   return items;
 }
@@ -2532,12 +2535,13 @@ function detectarColunas(data,headerRow,hasHeader){
   const cols=Math.max(...data.map(r=>r.length));
   // 1) Tenta pelo header
   if(hasHeader&&headerRow){
-    const m={desc:-1,qty:-1,un:-1,vu:-1};
+    const m={desc:-1,qty:-1,un:-1,vu:-1,tot:-1};
     headerRow.forEach((h,i)=>{
       const t=String(h||"").toLowerCase().replace(/[^a-zà-ÿ]/g,"");
       if(/desc|item|servico|produto/.test(t)&&m.desc<0)m.desc=i;
       else if(/qtd|quant|qte|qty/.test(t))m.qty=i;
       else if(/unid|unmed|^un$|medida/.test(t))m.un=i;
+      else if(/total/.test(t)){ if(m.tot<0) m.tot=i; }
       else if(/vlunit|prunit|preco|preunit|valor.*un/.test(t))m.vu=i;
     });
     if(m.desc>=0&&(m.qty>=0||m.un>=0||m.vu>=0))return m;
@@ -2562,6 +2566,7 @@ function detectarColunas(data,headerRow,hasHeader){
   if(m.desc<0)m.desc=0;
   // Pega 1ª currency disponível como VU
   m.vu=types.indexOf("currency");
+  m.tot=m.vu>=0?types.indexOf("currency",m.vu+1):-1;
   // qty = 1ª num; un = 1ª short
   m.qty=types.indexOf("num");
   m.un=types.indexOf("short");
@@ -2571,7 +2576,7 @@ function recalcItens(){
   let total=0;
   document.querySelectorAll("#itens-body tr").forEach(row=>{
     const qty=parseFloat(row.querySelector("[data-if=qty]")?.value)||0;
-    const vu=parseBRL(row.querySelector("[data-if=valorUnit]")?.value||"0");
+    const vu=bmVu(row.querySelector("[data-if=valorUnit]"));
     const t=qty*vu;total+=t;
     const tc=row.querySelector(".item-total");if(tc)tc.textContent=t?fmtBRL(t):"—";
   });
@@ -2893,7 +2898,7 @@ function salvarForm(novoStatus){
     descricao:row.querySelector("[data-if=descricao]").value.trim(),
     unidade:row.querySelector("[data-if=unidade]").value.trim(),
     qty:parseFloat(row.querySelector("[data-if=qty]").value)||0,
-    valorUnit:parseBRL(row.querySelector("[data-if=valorUnit]").value),
+    valorUnit:bmVu(row.querySelector("[data-if=valorUnit]")),
     orcamentoItemId:row.querySelector("[data-if=orcamentoItemId]")?.value||""
   })).filter(it=>it.descricao||it.qty);
   if(novoStatus==="pendente"&&!itens.length)return alert("Adicione ao menos um item na tabela.");
@@ -16379,7 +16384,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.10.2';
+var APP_VERSION = '2026.12.10.3';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
