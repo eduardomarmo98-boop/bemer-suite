@@ -44,6 +44,8 @@ textarea{min-height:110px;resize:vertical}
 .aviso{background:var(--erro-fundo);color:var(--erro);border-radius:10px;padding:12px 14px;margin-top:12px;line-height:1.45}
 .fim{background:var(--ok-fundo);color:var(--ok);border-radius:12px;padding:22px;text-align:center;line-height:1.55}
 .fim b{display:block;font-size:20px;margin-bottom:6px}
+.sigilo{background:#FFF1DC;border:2px solid var(--laranja);color:#7A4300;border-radius:12px;padding:12px 14px;margin-bottom:16px;line-height:1.5;font-size:14.5px}
+.sigilo b{color:#B3261E}
 .carregando{padding:40px 0;text-align:center;color:var(--texto2)}
 </style>
 </head>
@@ -66,6 +68,7 @@ function erro(m){ $('corpo').innerHTML = '<h1>Não foi possível abrir</h1><div 
 function desenhar(){
   var h = '<h1>Como foi trabalhar com a B&amp;M?</h1>'
     + '<p class="p"><b>' + esc(D.empresa) + '</b> · obra <b>' + esc(D.obra) + '</b><br>Sua opinião ajuda a melhorar a forma como a nossa equipe trabalha com os fornecedores. Dê nota de 1 a 5 a cada departamento; se não teve contato com algum, marque “Não tive contato”. Leva 2 minutos.</p>'
+    + '<div class="sigilo">🔒 <b>Avaliação confidencial.</b> Suas respostas vão <b>apenas para a Diretoria</b> da Brandão &amp; Marmo. A equipe da obra não vê o que você escreveu. Seja sincero.</div>'
     + '<p class="leg">1 Muito ruim · 2 Ruim · 3 Regular · 4 Bom · 5 Excelente</p>'
     + D.deptos.map(function(d){
         return '<div class="dep"><div class="n">' + esc(d.n) + '</div><div class="d">' + esc(d.d) + '</div><div class="esc" data-d="' + d.c + '">'
@@ -73,7 +76,7 @@ function desenhar(){
           + '<button type="button" class="nt" data-v="0">Não tive contato</button></div></div>';
       }).join('')
     + '<label for="com">O que a B&amp;M pode melhorar? O que funcionou bem?</label><textarea id="com" maxlength="3000"></textarea>'
-    + '<label for="nome">Seu nome *</label><input id="nome" maxlength="120" autocomplete="name">'
+    + '<label for="nome">Seu nome (opcional)</label><input id="nome" maxlength="120" autocomplete="name">'
     + '<div id="msg"></div><button type="button" class="btn" id="enviar">Enviar avaliação</button>';
   $('corpo').innerHTML = h;
   document.querySelectorAll('.esc button').forEach(function(b){ b.addEventListener('click', function(){
@@ -88,7 +91,6 @@ function enviar(){
   m.innerHTML = '';
   if(!Object.keys(NOTAS).length){ m.innerHTML = '<div class="aviso">Dê nota a pelo menos um departamento.</div>'; return; }
   if(Object.keys(NOTAS).some(function(k){ return NOTAS[k] <= 2; }) && com.length < 10){ m.innerHTML = '<div class="aviso">Nota 1 ou 2: conte no comentário o que aconteceu.</div>'; $('com').focus(); return; }
-  if(nome.length < 3){ m.innerHTML = '<div class="aviso">Escreva o seu nome.</div>'; $('nome').focus(); return; }
   var b = $('enviar'); b.disabled = true; b.textContent = 'Enviando…';
   chamar({ acao:'bm_responder', token:TOKEN, respostas:{ notas:NOTAS, respondente:nome, comentario:com } }).then(function(r){
     if(!r.ok){ m.innerHTML = '<div class="aviso">' + esc(r.erro || 'Não foi possível enviar.') + '</div>'; b.disabled = false; b.textContent = 'Enviar avaliação'; return; }

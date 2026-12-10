@@ -781,7 +781,7 @@ div.av{cursor:default}
 <div class="areas" id="areas">
   <button type="button" data-area="selecao" class="so-rh">Seleção de candidatos<small>RH · vagas e cargos</small></button>
   <button type="button" data-area="mao" class="so-prova">Prova de mão de obra<small>Obra · ajudante, pedreiro, azulejista</small></button>
-  <button type="button" data-area="forn" class="so-forn">Fornecedores<small>Engenharia · avaliação por obra</small></button>
+  <button type="button" data-area="forn" class="so-forn">Fornecedores<small>Nós avaliamos · eles avaliam a B&amp;M</small></button>
   <button type="button" data-area="equipe" class="so-equipe">Equipe B&amp;M<small>Avaliação anual · por nome</small></button>
 </div>
 <div class="trilho" id="trilho-sel">
@@ -1221,7 +1221,7 @@ window.OBRA = (function(){
     rs.forEach(function(r){ if(r.error) throw r.error; });
     S.forn = rs[0].data || []; S.fav = rs[1].data || [];
     /* 0151: links para a empresa avaliar a B&M (banco sem a tabela = sem o botão) */
-    var rb = await P().from('bm_avaliacoes').select('obra_id,empresa_id,token,expira_em,enviado_em,enviado_por_nome,respondido_em,respondente');
+    var rb = !PODE.bm_pedir ? { error:1 } : await P().from('bm_avaliacoes').select('obra_id,empresa_id,token,expira_em,enviado_em,enviado_por_nome,respondido_em,respondente');
     S.bm = rb.error ? null : (rb.data || []);
     if(!S.fcarregado && !S.ff.obra && S.forn.some(function(x){ return x.minha; })) S.ff.obra = 'minhas';
     S.fcarregado = true;
@@ -1304,15 +1304,15 @@ window.OBRA = (function(){
             } else if(x.situacao === 'pulada'){
               var pl = S.fav.filter(function(a){ return a.obra_id === x.obra_id && a.empresa_id === x.empresa_id && a.situacao === 'pulada'; })[0];
               feito = '<div class="fv-feito cinza">Deixada para depois por ' + esc(x.avaliadores || '—') + (pl && pl.comentario ? ': “' + esc(pl.comentario) + '”' : '') + '</div>';
-            } else {
-              var ult = ultimaFeita(x.empresa_id, x.obra_id);
-              if(ult) sub += ' · nota anterior ' + n1(ult.media) + ' (' + fmtData(ult.criado_em) + ')';
             }
+            /* 0152 (dono: "e quando for avaliada em mais de uma obra?"): as outras obras da mesma empresa */
+            var outras = outrasObras(x);
+            if(outras) feito += '<div class="fv-quem">Em outras obras: ' + outras + '</div>';
             var pode = x.pode_avaliar == null ? PODE.forn_avaliar : x.pode_avaliar;
             var bts = (x.situacao === 'feita' || x.situacao === 'pulada' ? '<button type="button" class="btn btn-sm btn-secondary" data-ver="' + x.obra_id + '|' + x.empresa_id + '">Ver</button>' : '')
               + (pode ? '<button type="button" class="btn btn-sm ' + (x.situacao !== 'feita' ? 'btn-primary' : 'btn-secondary') + '" data-av="' + x.obra_id + '|' + x.empresa_id + '">'
                   + (meu ? 'Editar a minha' : x.situacao === 'feita' ? 'Avaliar também' : 'Avaliar') + '</button>' : '')
-              + (pode && S.bm ? botaoBm(x) : '');
+              + (PODE.bm_pedir && S.bm ? botaoBm(x) : '');   /* 0152: por enquanto, só a Diretoria */
             return '<div class="av fv-' + x.situacao + '"><div class="meio"><div class="nm">' + esc(x.empresa_nome) + '</div><div class="sub">' + sub + '</div>' + feito + '</div>'
               + (x.situacao === 'feita' ? '' : '<span class="selo fs-' + x.situacao + '">' + SIT[x.situacao] + '</span>') + '<div class="fv-bts">' + bts + '</div></div>';
           }).join('') + '</div></div>';
@@ -1360,6 +1360,16 @@ window.OBRA = (function(){
     ]);
   }
 
+  function outrasObras(x){
+    var por = {};
+    S.fav.forEach(function(a){
+      if(a.empresa_id !== x.empresa_id || a.obra_id === x.obra_id || a.situacao !== 'feita') return;
+      (por[a.obra_id] = por[a.obra_id] || { nome:a.obra_nome, v:[] }).v.push(Number(a.media));
+    });
+    return Object.keys(por).map(function(o){ var p = por[o], m = p.v.reduce(function(s, v){ return s + v; }, 0) / p.v.length;
+      return esc(p.nome) + ' <span class="nota-f ' + classe(m) + '">' + n1(m) + '</span>' + (p.v.length > 1 ? ' <span class="dica">(' + p.v.length + ' pessoas)</span>' : ''); }).join(' · ');
+  }
+
   function resumoEmpresas(){
     var m = {};
     S.fav.filter(function(a){ return a.situacao === 'feita'; }).forEach(function(a){
@@ -1385,15 +1395,15 @@ window.OBRA = (function(){
     var b = sem(S.ff.busca);
     var l = resumoEmpresas().filter(function(e){ return !b || sem(e.nome + ' ' + (e.cnpj || '')).indexOf(b) >= 0; });
     if(!l.length){ el.innerHTML = '<div class="vazio">Nenhuma avaliação feita ainda.</div>'; return; }
-    el.innerHTML = '<div class="card rolar"><table><thead><tr><th>Fornecedor</th><th class="n">Nota</th><th>Contrataria de novo</th><th>Porte</th><th class="n">Obras</th><th>Última</th></tr></thead><tbody>'
+    el.innerHTML = '<div class="card rolar"><table><thead><tr><th>Fornecedor</th><th class="n">Nota</th><th>Contrataria de novo</th><th>Porte</th><th class="n">Obras</th><th class="n">Avaliações</th><th>Última</th></tr></thead><tbody>'
       + l.map(function(e){
           var nao = e.recon.filter(function(r){ return r === 'nao'; }).length, res = e.recon.filter(function(r){ return r === 'ressalvas'; }).length;
           return '<tr class="fv-linha" data-emp="' + e.id + '"><td><b>' + esc(e.nome) + '</b>' + (e.cnpj ? '<div class="dica">' + esc(e.cnpj) + '</div>' : '') + '</td>'
             + '<td class="n"><span class="nota-f ' + classe(e.media) + '">' + n1(e.media) + '</span></td>'
             + '<td>' + (nao ? '<span class="selo res-nao">' + nao + '× não</span> ' : '') + (res ? '<span class="selo res-inc">' + res + '× com ressalvas</span> ' : '') + (!nao && !res ? '<span class="selo res-ok">sim</span>' : '') + '</td>'
             + '<td>' + (e.porte ? PORTES.find(function(p){ return p.v === e.porte; }).n : '—') + '</td>'
-            + '<td class="n">' + Object.keys(e.obras).length + '</td><td>' + fmtData(e.ultima) + '</td></tr>';
-        }).join('') + '</tbody></table><div class="dica" style="margin-top:8px">Nota = média das obras (em cada obra, a média de quem avaliou), de 1 a 5. Toque na linha para ver o histórico.</div></div>';
+            + '<td class="n">' + Object.keys(e.obras).length + '</td><td class="n">' + e.avs.length + '</td><td>' + fmtData(e.ultima) + '</td></tr>';
+        }).join('') + '</tbody></table><div class="dica" style="margin-top:8px">Nota = média das obras (em cada obra, a média das pessoas que avaliaram); “Avaliações” = quantas pessoas, somando as obras, de 1 a 5. Toque na linha para ver o histórico.</div></div>';
     el.querySelectorAll('[data-emp]').forEach(function(tr){ tr.addEventListener('click', function(){ historico(+tr.getAttribute('data-emp')); }); });
   }
   function historico(eid, oid){
@@ -1709,12 +1719,12 @@ window.EQUIPE = (function(){
     });
     $('main').innerHTML = '<div class="cab"><h1>A B&amp;M vista pelos fornecedores</h1></div>'
       + (OBRA.podeForn() ? '<div class="filtros"><button type="button" class="chip" data-ir="fornecedores">Fornecedores</button><button type="button" class="chip ativo">A B&amp;M vista pelos fornecedores</button></div>' : '')
-      + '<p class="area-intro">Quando o serviço de uma empresa termina, a engenharia manda a ela um link (em Fornecedores › “Pedir avaliação da B&amp;M”). A empresa dá nota de 1 a 5 a cada departamento, sem login.</p>'
+      + '<p class="area-intro">A Diretoria manda à empresa um link (em Fornecedores › “Pedir avaliação da B&amp;M”). A empresa dá nota de 1 a 5 a cada departamento, sem login. <b>Confidencial: só a Diretoria vê.</b></p>'
       + (l.length ? '<div class="card"><h2>Média por departamento · ' + l.length + ' resposta(s)</h2><table class="eq-tab"><tbody>'
           + med.map(function(x){ return '<tr><td>' + esc(x.n) + '</td><td class="n">' + (x.m == null ? '<span class="dica">sem nota</span>' : nota(x.m) + ' <span class="dica">(' + x.q + ')</span>') + '</td></tr>'; }).join('')
           + '</tbody></table></div>'
           + '<div class="card"><h2>Respostas</h2>' + l.map(function(a){
-              return '<div class="fv-hist"><b>' + esc(a.empresa_nome) + '</b> · ' + esc(a.obra_nome) + '<div class="dica">Respondida por ' + esc(a.respondente || '—') + ' em ' + fmtData(a.respondido_em) + ' · link enviado por ' + esc(a.enviado_por_nome || '—') + '</div>'
+              return '<div class="fv-hist"><b>' + esc(a.empresa_nome) + '</b> · ' + esc(a.obra_nome) + '<div class="dica">Respondida por ' + esc(a.respondente || 'sem nome') + ' em ' + fmtData(a.respondido_em) + ' · link enviado por ' + esc(a.enviado_por_nome || '—') + '</div>'
                 + '<div class="fv-notas">' + DEPTOS.filter(function(d){ return (a.notas || {})[d.c]; }).map(function(d){ return '<span>' + esc(d.n) + ': <b>' + a.notas[d.c] + '</b></span>'; }).join('') + '</div>'
                 + (a.comentario ? '<div class="fv-com">“' + esc(a.comentario) + '”</div>' : '') + '</div>';
             }).join('') + '</div>'
@@ -1740,7 +1750,7 @@ window.EQUIPE = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.8';
+var APP_VERSION = '2026.12.10.9';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -1750,7 +1760,7 @@ function $(id){ return document.getElementById(id); }
 
 var EU = null;
 var PODE = { ver:false, rh:false, aplicar:false, configurar:false, excluir:false, prova_aplicar:false, prova_ver:false, forn_avaliar:false, forn_ver:false,
-             equipe_auto:false, equipe_avaliar:false, equipe_ver:false, bm_ver:false };
+             equipe_auto:false, equipe_avaliar:false, equipe_ver:false, bm_ver:false, bm_pedir:false };
 var D = { vagas:[], avaliacoes:[], candidatos:[], pessoas:[], questoes:null, itens:null, carregadoEm:0 };
 var ABA = 'painel';
 var FILTRO = { busca:'', vaga:'', de:'', ate:'', status:'todas' };
@@ -3126,7 +3136,7 @@ async function iniciar(){
              rh: a.data.rh == null ? !!a.data.ver : !!a.data.rh,
              prova_aplicar:!!a.data.prova_aplicar, prova_ver:!!a.data.prova_ver, forn_avaliar:!!a.data.forn_avaliar, forn_ver:!!a.data.forn_ver,
              /* 0151: Equipe B&M */
-             equipe_auto:!!a.data.equipe_auto, equipe_avaliar:!!a.data.equipe_avaliar, equipe_ver:!!a.data.equipe_ver, bm_ver:!!a.data.bm_ver };
+             equipe_auto:!!a.data.equipe_auto, equipe_avaliar:!!a.data.equipe_avaliar, equipe_ver:!!a.data.equipe_ver, bm_ver:!!a.data.bm_ver, bm_pedir:!!a.data.bm_pedir };
     if(!PODE.ver){
       semAcesso('Sem acesso às Avaliações', 'As Avaliações são liberadas por perfil (Cadastros › Permissões). Se você precisa dele, peça à diretoria.');
       return;
