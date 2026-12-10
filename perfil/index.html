@@ -637,6 +637,87 @@ td.c,th.c{text-align:center}
   .rel-anexo[open]{break-before:page;border-top:0}
   .rel-anexo>summary{list-style:none}
 }
+/* OBRA:CSS:INI */
+/* ---- 09/12/2026 (0146): prova prática e fornecedores (fonte: _fontes/obra.css) ---- */
+.so-imprimir{display:none}
+.selo.res-ok{background:var(--ok-fundo);color:var(--ok)}
+.selo.res-nao{background:var(--erro-fundo);color:var(--erro)}
+.selo.res-inc{background:var(--laranja-claro);color:var(--laranja-txt)}
+.av.pv-contratar{border-left-color:#2E7D32} .av.pv-nao_contratar{border-left-color:var(--erro)} .av.pv-incompleta{border-left-color:var(--laranja)}
+.pv-funcoes{display:flex;flex-direction:column;gap:8px}
+.pv-funcao{text-align:left;border:1px solid var(--borda-forte);border-radius:10px;padding:12px;display:flex;flex-direction:column;gap:3px;background:#fff}
+.pv-funcao:hover{border-color:var(--azul);background:#F4F7FC}
+.pv-funcao span{font-size:12px;color:var(--texto2)}
+.pv-titulo{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
+.pv-titulo h1{font-size:18px;color:var(--azul)}
+.pv-emp{font-size:11px;font-weight:700;color:var(--texto2);letter-spacing:.3px}
+.pv-aviso{background:var(--laranja-claro);color:var(--laranja-txt);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:13px;line-height:1.5}
+.pv-aviso.ok{background:var(--ok-fundo);color:var(--ok)}
+.pv-leg{font-size:12px;color:var(--texto2);margin:0 0 10px;line-height:1.9}
+.pv-th{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.pv-th h2{margin:0}
+.pv-mt{font-weight:700;color:var(--azul);font-size:16px}
+.pv-crit{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--borda)}
+.pv-cn{flex:1;min-width:0}
+.pv-bts{display:flex;gap:6px;flex-shrink:0}
+.pv-b{min-width:52px;min-height:44px;border-radius:9px;border:1px solid var(--borda-forte);background:#fff;font-weight:700;color:var(--texto2)}
+span.pv-b{display:inline-flex;align-items:center;justify-content:center;min-width:28px;min-height:22px;font-size:11px;border-radius:6px;vertical-align:middle}
+.pv-b.S.on,span.pv-b.S{background:#2E7D32;border-color:#2E7D32;color:#fff}
+.pv-b.PS.on,span.pv-b.PS{background:var(--laranja);border-color:var(--laranja);color:var(--azul)}
+.pv-b.I.on,span.pv-b.I{background:var(--erro);border-color:var(--erro);color:#fff}
+.pv-b:disabled{cursor:default}
+.pv-res{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom));z-index:5;border-width:2px}
+.pv-res.r-contratar{border-color:#2E7D32} .pv-res.r-nao_contratar{border-color:var(--erro)} .pv-res.r-incompleta{border-color:var(--borda-forte)}
+.pv-rl{display:flex;justify-content:space-between;align-items:flex-end;gap:10px}
+.pv-media{font-size:26px;font-weight:700;color:var(--azul)}
+.pv-resultado{font-size:20px;font-weight:700}
+.r-contratar .pv-resultado{color:#2E7D32} .r-nao_contratar .pv-resultado{color:var(--erro)} .r-incompleta .pv-resultado{color:var(--texto2)}
+.pv-motivo{margin-top:6px;font-weight:600;color:var(--erro);font-size:13px}
+.pv-motivo.ac{color:var(--laranja-txt)}
+.pv-rodape{margin-bottom:30px}
+.fv-busca{grid-template-columns:2fr 1.4fr 1fr}
+.selo.fs-pendente{background:var(--laranja-claro);color:var(--laranja-txt)}
+.selo.fs-saida{background:var(--erro-fundo);color:var(--erro)}
+.selo.fs-recente,.selo.fs-pulada{background:#EEF0F3;color:#5B6576}
+.selo.fs-feita{background:var(--ok-fundo);color:var(--ok)}
+.av.fv-pendente{border-left-color:var(--laranja)} .av.fv-saida{border-left-color:var(--erro)} .av.fv-feita{border-left-color:#2E7D32}
+div.av{cursor:default}
+.fv-crit{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--borda)}
+.fv-esc{display:flex;gap:5px;flex-shrink:0}
+.fv-n{width:42px;height:42px;border-radius:9px;border:1px solid var(--borda-forte);background:#fff;font-weight:700;color:var(--texto2)}
+.fv-n.on{background:var(--azul);border-color:var(--azul);color:#fff}
+.fv-portes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.fv-porte{text-align:left;border:1px solid var(--borda-forte);border-radius:10px;padding:10px;background:#fff;display:flex;flex-direction:column;gap:3px}
+.fv-porte span{font-size:11px;color:var(--texto2);line-height:1.35}
+.fv-porte.on{border-color:var(--azul);background:#EEF2F9;box-shadow:inset 0 0 0 1px var(--azul)}
+.fv-recon{display:flex;gap:8px}
+.fv-r{flex:1;min-height:44px;border-radius:9px;border:1px solid var(--borda-forte);background:#fff;font-weight:600}
+.fv-r.r-sim.on{background:#2E7D32;color:#fff;border-color:#2E7D32}
+.fv-r.r-ressalvas.on{background:var(--laranja);color:var(--azul);border-color:var(--laranja)}
+.fv-r.r-nao.on{background:var(--erro);color:#fff;border-color:var(--erro)}
+.fv-media{font-weight:600;text-align:right}
+.nota-f{display:inline-block;font-weight:700;border-radius:8px;padding:2px 8px;background:#EEF2F9;color:var(--azul);white-space:nowrap}
+.nota-f.bom{background:var(--ok-fundo);color:var(--ok)} .nota-f.reg{background:var(--laranja-claro);color:var(--laranja-txt)} .nota-f.ruim{background:var(--erro-fundo);color:var(--erro)}
+.fv-linha{cursor:pointer} .fv-linha:hover td{background:#F7F9FC}
+.fv-hist{border-bottom:1px solid var(--borda);padding:10px 0;font-size:13px;line-height:1.5}
+.fv-hist:last-child{border-bottom:0}
+.fv-notas{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:var(--texto2);margin:4px 0}
+.fv-com{font-style:italic;color:var(--texto2);margin-top:4px}
+@media (max-width:768px){
+  .pv-crit,.fv-crit{flex-direction:column;align-items:stretch}
+  .pv-bts .pv-b,.fv-esc .fv-n{flex:1}
+  .fv-portes,.fv-busca{grid-template-columns:1fr}
+}
+@media print{
+  .pv-res{position:static}
+  .pv-b.on,span.pv-b,.pv-res,.selo{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .pv-bts .pv-b:not(.on){opacity:.35}
+  .so-imprimir.pv-ass{display:flex!important;gap:40px;margin-top:40px}
+  .pv-ass div{flex:1;text-align:center;font-size:12px}
+  .pv-ass span{display:block;border-top:1px solid #000;margin-bottom:4px;height:30px}
+  .pv-teste{break-inside:avoid}
+}
+/* OBRA:CSS:FIM */
 </style>
 </head>
 <body>
@@ -654,11 +735,13 @@ td.c,th.c{text-align:center}
 </header>
 
 <nav class="abas oculto" id="abas"><div class="trilho">
-  <button type="button" data-aba="painel">Painel</button>
-  <button type="button" data-aba="avaliacoes">Avaliações</button>
-  <button type="button" data-aba="comparar">Comparar</button>
+  <button type="button" data-aba="painel" class="so-rh">Painel</button>
+  <button type="button" data-aba="avaliacoes" class="so-rh">Avaliações</button>
+  <button type="button" data-aba="comparar" class="so-rh">Comparar</button>
   <button type="button" data-aba="vagas" class="so-config">Vagas</button>
   <button type="button" data-aba="perguntas" class="so-config">Perguntas</button>
+  <button type="button" data-aba="provas" class="so-prova">Prova prática</button>
+  <button type="button" data-aba="fornecedores" class="so-forn">Fornecedores</button>
 </div></nav>
 <main id="main"><div class="carregando">Carregando…</div></main>
 <button type="button" class="btn btn-laranja fab oculto" id="fab">+ Nova avaliação</button>
@@ -675,12 +758,579 @@ td.c,th.c{text-align:center}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.js"></script>
+<script>/* OBRA:INI */
+/* =====================================================================
+   AVALIAÇÕES DE OBRA (09/12/2026, migração 0146) — embutido no index.html
+   por _fontes/embutir-obra.js entre os marcadores OBRA:INI / OBRA:FIM.
+   Não edite no index.html: edite aqui e rode o embutir.
+   ---------------------------------------------------------------------
+   · Prova prática (ajudante, pedreiro, azulejista): S / PS / I por teste
+     e critério; a tela mostra a conta na hora, o BANCO grava a que vale
+     (perfil._prova_calc).
+   · Fornecedores: a engenharia avalia cada empresa de cada obra do Docs
+     a cada trimestre e na saída (perfil.forn_lista / forn_salvar).
+   Usa do script principal (só em tempo de execução): $, esc, toast,
+   msgErro, abrirModal, fecharModal, fmtData, hoje, sem, P, EU, PODE, Volta.
+   ===================================================================== */
+window.OBRA = (function(){
+  'use strict';
+  var NOTA = { S:10, PS:5, I:0 };
+  var ROT = { S:'Satisfatório', PS:'Parcialmente', I:'Insatisfatório' };
+  var RES = { contratar:'CONTRATAR', nao_contratar:'NÃO CONTRATAR', incompleta:'INCOMPLETA' };
+  var CRIT_F = [
+    { c:'qualidade',    n:'Qualidade do serviço',  d:'Acabamento, retrabalho, segue o projeto.' },
+    { c:'prazo',        n:'Prazo',                 d:'Cumpre o cronograma e mobiliza gente quando pedido.' },
+    { c:'seguranca',    n:'Segurança',             d:'EPI, NRs, atende ao SESMT e ao TST.' },
+    { c:'organizacao',  n:'Organização e limpeza', d:'Frente de serviço limpa, descarte e material no lugar.' },
+    { c:'comunicacao',  n:'Comunicação',           d:'Encarregado presente, responde e resolve.' },
+    { c:'documentacao', n:'Documentação dos funcionários', d:'ASO, integração, registros e documentos do Docs em dia; ninguém barrado na portaria por papel.' }
+  ];
+  var ESCALA = ['', 'Muito ruim', 'Ruim', 'Regular', 'Bom', 'Excelente'];
+  var PORTES = [
+    { v:'pequena', n:'Pequena', d:'Reformas e serviços pontuais; equipe de até ~5 pessoas.' },
+    { v:'media',   n:'Média',   d:'Mantém de ~6 a 15 pessoas com encarregado próprio.' },
+    { v:'grande',  n:'Grande',  d:'Obra grande ou complexa (hospital, indústria): 15+ pessoas e várias frentes ao mesmo tempo.' }
+  ];
+  var SEGS = [ { v:'saude', n:'Saúde' }, { v:'industrial', n:'Industrial / logístico' }, { v:'educacional', n:'Educacional' }, { v:'corporativo', n:'Corporativo' } ];
+  var RECON = { sim:'Sim', ressalvas:'Com ressalvas', nao:'Não' };
+  var SIT = { pendente:'A avaliar', saida:'Saída — avaliar', recente:'Entrou há pouco', feita:'Avaliada', pulada:'Não avaliada (motivo)' };
+
+  var S = {
+    modelos:[], provas:[], obras:[], carregado:false,
+    fp:{ busca:'', res:'todas' },
+    ficha:null, camada:null,
+    forn:[], fav:[], fcarregado:false,
+    ff:{ obra:'', sit:'avaliar', busca:'', vista:'obras' }
+  };
+
+  function podeProva(){ return PODE.prova_aplicar || PODE.prova_ver; }
+  function podeForn(){ return PODE.forn_avaliar || PODE.forn_ver; }
+  function n2(v){ return v == null ? '—' : Number(v).toFixed(2).replace('.', ','); }
+  function n1(v){ return v == null ? '—' : Number(v).toFixed(1).replace('.', ','); }
+  function soDig(s){ return String(s || '').replace(/\D/g, ''); }
+  function fmtCpf(s){ var d = soDig(s); return d.length === 11 ? d.slice(0,3)+'.'+d.slice(3,6)+'.'+d.slice(6,9)+'-'+d.slice(9) : (s || ''); }
+  function cpfOk(s){
+    var d = soDig(s); if(d.length !== 11 || /^(\d)\1+$/.test(d)) return false;
+    for(var t = 9; t < 11; t++){ var sm = 0; for(var i = 0; i < t; i++) sm += +d[i] * (t + 1 - i); if(((sm * 10) % 11) % 10 !== +d[t]) return false; }
+    return true;
+  }
+  function nomeFuncao(f){ var m = S.modelos.find(function(x){ return x.funcao === f; }); return m ? m.nome : f; }
+  function trimestre(){ var d = new Date(); return (Math.floor(d.getMonth() / 3) + 1) + 'º trimestre de ' + d.getFullYear(); }
+
+  /* ---------- a conta da prova (igual a perfil._prova_calc) ---------- */
+  function calc(m, notas){
+    var medias = [], falta = false, trava = null, porTeste = {};
+    (m.testes || []).forEach(function(t){
+      var soma = 0, pesos = 0, nt = (notas || {})[t.id] || {};
+      (m.criterios || []).forEach(function(c){
+        var v = nt[c.c];
+        if(!(v in NOTA)){ falta = true; return; }
+        soma += NOTA[v] * c.peso; pesos += c.peso;
+        if(v === 'I' && c.trava && !trava) trava = c.n + ' insatisfatória em ' + t.n;
+      });
+      if(pesos >= 0.999){ var x = Math.round(soma / pesos * 100) / 100; medias.push(x); porTeste[t.id] = x; }
+    });
+    if(falta || !medias.length) return { media:null, resultado:'incompleta', motivo:null, acompanhar:false, porTeste:porTeste };
+    var media = Math.round(medias.reduce(function(a, b){ return a + b; }, 0) / medias.length * 100) / 100;
+    if(trava) return { media:media, resultado:'nao_contratar', motivo:trava, acompanhar:false, porTeste:porTeste };
+    var corte = m.corte == null ? 5 : m.corte, ac = m.acompanhar == null ? 7 : m.acompanhar;
+    if(media >= corte) return { media:media, resultado:'contratar', motivo:null, acompanhar:media < ac, porTeste:porTeste };
+    return { media:media, resultado:'nao_contratar', motivo:'Média abaixo de ' + n1(corte), acompanhar:false, porTeste:porTeste };
+  }
+
+  /* =================================================================
+     PROVA PRÁTICA
+     ================================================================= */
+  async function carregarProvas(){
+    var rs = await Promise.all([
+      P().from('prova_modelos').select('*').eq('ativo', true).order('funcao'),
+      P().from('provas').select('*').order('numero', { ascending:false }),
+      P().rpc('obras_docs')
+    ]);
+    rs.forEach(function(r){ if(r.error) throw r.error; });
+    S.modelos = rs[0].data || []; S.provas = rs[1].data || []; S.obras = rs[2].data || [];
+    S.carregado = true;
+  }
+
+  function seloRes(p){
+    var cls = p.resultado === 'contratar' ? 'res-ok' : p.resultado === 'nao_contratar' ? 'res-nao' : 'res-inc';
+    return '<span class="selo ' + cls + '">' + RES[p.resultado] + '</span>';
+  }
+  function linhaProva(p){
+    return '<button type="button" class="av pv-' + p.resultado + '" data-prova="' + p.id + '">'
+      + '<div class="meio"><div class="nm">' + esc(p.candidato_nome) + '</div>'
+      + '<div class="sub">nº ' + p.numero + ' · ' + esc(nomeFuncao(p.funcao)) + ' · ' + fmtData(p.data) + (p.obra_nome ? ' · ' + esc(p.obra_nome) : '')
+      + (p.media != null ? ' · média ' + n2(p.media) : '') + '</div></div>'
+      + '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + seloRes(p)
+      + (p.visto_em ? '<span class="selo cinza">✓ visto RH</span>' : '') + '</div></button>';
+  }
+  function provasFiltradas(){
+    var b = sem(S.fp.busca), bd = soDig(S.fp.busca);
+    return S.provas.filter(function(p){
+      if(S.fp.res === 'sem_visto' && (p.visto_em || p.resultado === 'incompleta')) return false;
+      if(['contratar','nao_contratar','incompleta'].indexOf(S.fp.res) >= 0 && p.resultado !== S.fp.res) return false;
+      if(b && sem(p.candidato_nome + ' ' + (p.obra_nome || '') + ' ' + nomeFuncao(p.funcao)).indexOf(b) < 0 && !(bd.length >= 3 && soDig(p.candidato_cpf).indexOf(bd) >= 0)) return false;
+      return true;
+    });
+  }
+
+  async function telaProvas(){
+    if(S.ficha){ return desenharFicha(); }
+    if(!S.carregado){
+      $('main').innerHTML = '<div class="carregando">Carregando…</div>';
+      try { await carregarProvas(); } catch(e){ $('main').innerHTML = '<div class="cartao-aviso"><h1>Não foi possível carregar</h1><p>' + esc(msgErro(e)) + '</p></div>'; return; }
+      if(ABA !== 'provas' || S.ficha) return;
+    }
+    var cont = function(k){ return S.provas.filter(function(p){ return k === 'sem_visto' ? (!p.visto_em && p.resultado !== 'incompleta') : p.resultado === k; }).length; };
+    var chips = [['todas','Todas',S.provas.length],['contratar','Contratar',cont('contratar')],['nao_contratar','Não contratar',cont('nao_contratar')],['incompleta','Incompletas',cont('incompleta')]];
+    if(PODE.prova_ver) chips.push(['sem_visto','Sem visto do RH',cont('sem_visto')]);
+    $('main').innerHTML = '<div class="cab"><h1>Prova prática</h1>'
+      + (PODE.prova_aplicar ? '<button type="button" class="btn btn-laranja so-pc" id="pv-nova">+ Nova prova</button>' : '') + '</div>'
+      + '<p class="dica" style="margin:-6px 0 12px">Ajudante, pedreiro e azulejista: quem aplica marca S, PS ou I em cada teste e o sistema dá o resultado. '
+      + (PODE.prova_ver ? 'Você vê as provas de todas as obras.' : 'Você vê as provas que aplicou.') + '</p>'
+      + '<div class="filtros">' + chips.map(function(c){ return '<button type="button" class="chip' + (S.fp.res === c[0] ? ' ativo' : '') + '" data-res="' + c[0] + '">' + c[1] + '<span class="n">' + c[2] + '</span></button>'; }).join('') + '</div>'
+      + '<div class="campo"><input type="search" id="pv-busca" placeholder="Buscar por nome, CPF, obra ou função" value="' + esc(S.fp.busca) + '"></div>'
+      + '<div class="lista" id="pv-lista"></div>';
+    desenharListaProvas();
+    var nb = $('pv-nova'); if(nb) nb.addEventListener('click', novaProva);
+    document.querySelectorAll('[data-res]').forEach(function(b){ b.addEventListener('click', function(){ S.fp.res = b.getAttribute('data-res'); telaProvas(); }); });
+    $('pv-busca').addEventListener('input', function(e){ S.fp.busca = e.target.value; desenharListaProvas(); });
+  }
+  function desenharListaProvas(){
+    var l = provasFiltradas();
+    $('pv-lista').innerHTML = l.length ? l.map(linhaProva).join('') : '<div class="vazio">' + (S.provas.length ? 'Nada com esse filtro.' : 'Nenhuma prova ainda.' + (PODE.prova_aplicar ? ' Toque em “+ Nova prova”.' : '')) + '</div>';
+    document.querySelectorAll('[data-prova]').forEach(function(b){ b.addEventListener('click', function(){ abrirProva(b.getAttribute('data-prova')); }); });
+  }
+
+  function novaProva(){
+    if(!PODE.prova_aplicar) return;
+    if(!S.carregado){ carregarProvas().then(novaProva, function(e){ toast(msgErro(e), 'err'); }); return; }
+    var minhas = S.obras.filter(function(o){ return o.minha; });
+    var html = '<div class="campo"><label class="rot">Função avaliada</label><div class="pv-funcoes">'
+      + S.modelos.map(function(m){ return '<button type="button" class="pv-funcao" data-f="' + m.funcao + '"><b>' + esc(m.nome) + '</b><span>' + m.modelo.testes.length + ' testes · ' + m.modelo.testes.map(function(t){ return esc(t.n); }).join(', ') + '</span></button>'; }).join('')
+      + '</div></div>';
+    abrirModal('Nova prova prática', html, [{ rotulo:'Cancelar' }]);
+    document.querySelectorAll('.pv-funcao').forEach(function(b){ b.addEventListener('click', function(){
+      var f = b.getAttribute('data-f'), m = S.modelos.find(function(x){ return x.funcao === f; });
+      fecharModal();
+      abrirFicha({ id:null, funcao:f, modelo:m.modelo, modelo_versao:m.versao, candidato_nome:'', candidato_cpf:'', candidato_telefone:'', experiencia:'',
+                   obra_id: minhas.length === 1 ? minhas[0].id : null, obra_nome: minhas.length === 1 ? minhas[0].nome : '', data:hoje(), notas:{}, observacoes:'',
+                   avaliador_id: EU.id, resultado:'incompleta' });
+    }); });
+  }
+  function abrirProva(id){
+    var p = S.provas.find(function(x){ return x.id === id; }); if(!p) return;
+    abrirFicha(JSON.parse(JSON.stringify(p)));
+  }
+  function editavel(p){ return !p.visto_em && (!p.id ? PODE.prova_aplicar : p.avaliador_id === EU.id); }
+
+  function abrirFicha(p){
+    S.ficha = { p:p, sujo:false, anteriores:null };
+    S.camada = Volta.abrir('ficha', function(){ S.camada = null; sairFicha(true); });
+    $('fab').classList.add('oculto');
+    window.scrollTo(0, 0);
+    desenharFicha();
+    if(p.candidato_cpf) buscarAnteriores();
+  }
+  function sairFicha(daVolta){
+    if(!daVolta && S.ficha && S.ficha.sujo && !confirm('Sair sem salvar as notas marcadas?')) return;
+    S.ficha = null;
+    if(!daVolta && S.camada){ var c = S.camada; S.camada = null; Volta.fechou(c); }
+    desenhar();
+  }
+
+  function desenharFicha(){
+    var F = S.ficha, p = F.p, m = p.modelo, ed = editavel(p), r = calc(m, p.notas);
+    var obrasOpc = '<option value="">— escolha —</option>'
+      + S.obras.filter(function(o){ return o.minha; }).concat(S.obras.filter(function(o){ return !o.minha; }))
+          .map(function(o){ return '<option value="' + o.id + '"' + (String(o.id) === String(p.obra_id) ? ' selected' : '') + '>' + esc(o.nome) + (o.minha ? ' ★' : '') + '</option>'; }).join('')
+      + (p.obra_id && !S.obras.some(function(o){ return String(o.id) === String(p.obra_id); }) ? '<option value="' + p.obra_id + '" selected>' + esc(p.obra_nome || 'obra') + '</option>' : '');
+    var dis = ed ? '' : ' disabled';
+    var h = '<div class="cab nao-imprimir"><button type="button" class="btn btn-secondary" id="pv-voltar">← Voltar</button>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (p.id ? '<button type="button" class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>' : '') + '</div></div>'
+      + '<div class="pv-doc">'
+      + '<div class="pv-titulo"><div><div class="pv-emp">BRANDÃO &amp; MARMO ENGENHARIA E CONSTRUÇÕES</div><h1>Ficha de avaliação prática — ' + esc(nomeFuncao(p.funcao)) + '</h1></div>'
+      + (p.numero ? '<span class="selo cinza">nº ' + p.numero + '</span>' : '') + '</div>'
+      + (p.visto_em ? '<div class="pv-aviso ok nao-imprimir">✓ Visto do RH em ' + fmtData(p.visto_em) + '. A prova não muda mais.</div>' : (!ed && p.id ? '<div class="pv-aviso nao-imprimir">Só quem aplicou altera esta prova.</div>' : ''))
+      + '<div class="card"><div class="lado">'
+      + '<div class="campo"><label class="rot">Candidato *</label><input id="pv-nome" maxlength="120" value="' + esc(p.candidato_nome) + '"' + dis + '></div>'
+      + '<div class="campo"><label class="rot">CPF</label><input id="pv-cpf" inputmode="numeric" maxlength="14" value="' + esc(fmtCpf(p.candidato_cpf)) + '"' + dis + '><div class="dica" id="pv-cpf-aviso"></div></div>'
+      + '<div class="campo"><label class="rot">Telefone</label><input id="pv-tel" inputmode="tel" maxlength="30" value="' + esc(p.candidato_telefone || '') + '"' + dis + '></div>'
+      + '<div class="campo"><label class="rot">Experiência na função</label><input id="pv-exp" maxlength="200" placeholder="Ex.: 8 anos, últimas obras em hospital" value="' + esc(p.experiencia || '') + '"' + dis + '></div>'
+      + '<div class="campo"><label class="rot">Obra</label><select id="pv-obra"' + dis + '>' + obrasOpc + '</select></div>'
+      + '<div class="campo"><label class="rot">Data</label><input type="date" id="pv-data" value="' + esc(p.data || hoje()) + '"' + dis + '></div>'
+      + '</div>' + (p.id ? '<div class="dica">Avaliador: ' + esc(nomeAval(p)) + '</div>' : '') + '</div>'
+      + '<div id="pv-anteriores"></div>'
+      + '<div class="pv-leg"><b>Como marcar:</b> <span class="pv-b S">S</span> Satisfatório (10) · <span class="pv-b PS">PS</span> Parcialmente (5) · <span class="pv-b I">I</span> Insatisfatório (0). '
+      + 'Pesos: ' + m.criterios.map(function(c){ return esc(c.n) + ' ' + Math.round(c.peso * 100) + '%'; }).join(' · ') + '. '
+      + '<b>“I” em ' + m.criterios.filter(function(c){ return c.trava; }).map(function(c){ return esc(c.n); }).join(' ou ') + ' reprova.</b></div>'
+      + m.testes.map(function(t){
+          var nt = p.notas[t.id] || {};
+          return '<div class="card pv-teste"><div class="pv-th"><h2>' + esc(t.n) + '</h2><span class="pv-mt" id="pv-mt-' + t.id + '">' + (r.porTeste[t.id] != null ? n2(r.porTeste[t.id]) : '—') + '</span></div>'
+            + '<div class="dica" style="margin-bottom:8px">' + esc(t.dica || '') + '</div>'
+            + m.criterios.map(function(c){
+                return '<div class="pv-crit"><div class="pv-cn"><b>' + esc(c.n) + '</b> <span class="dica">' + Math.round(c.peso * 100) + '%</span><div class="dica">' + esc(c.dica || '') + '</div></div>'
+                  + '<div class="pv-bts">' + ['S','PS','I'].map(function(v){
+                      return '<button type="button" class="pv-b ' + v + (nt[c.c] === v ? ' on' : '') + '" data-t="' + t.id + '" data-c="' + c.c + '" data-v="' + v + '" title="' + ROT[v] + '"' + dis + '>' + v + '</button>';
+                    }).join('') + '</div></div>';
+              }).join('') + '</div>';
+        }).join('')
+      + '<div class="card pv-res" id="pv-res"></div>'
+      + '<div class="card"><label class="rot">Observações / parecer do avaliador</label><textarea id="pv-obs" maxlength="3000"' + dis + '>' + esc(p.observacoes || '') + '</textarea></div>'
+      + '<div class="so-imprimir pv-ass"><div><span></span>Assinatura do avaliador</div><div><span></span>Visto RH</div></div>'
+      + '</div>'
+      + '<div class="acoes nao-imprimir pv-rodape">'
+      + (ed ? '<button type="button" class="btn btn-primary" id="pv-salvar">Salvar</button>' : '')
+      + (p.id && PODE.prova_ver && p.resultado !== 'incompleta' && !p.visto_em ? '<button type="button" class="btn btn-laranja" id="pv-visto">✓ Dar o visto do RH</button>' : '')
+      + (p.id && PODE.prova_ver && p.visto_em ? '<button type="button" class="btn btn-secondary" id="pv-tirar">Tirar o visto</button>' : '')
+      + (p.id && ((p.avaliador_id === EU.id && !p.visto_em) || PODE.excluir) ? '<button type="button" class="btn btn-danger" id="pv-excluir">Excluir</button>' : '')
+      + '</div>';
+    $('main').innerHTML = h;
+    desenharRes();
+    desenharAnteriores();
+    $('pv-voltar').addEventListener('click', function(){ sairFicha(false); });
+    if(ed){
+      document.querySelectorAll('.pv-bts .pv-b').forEach(function(b){ b.addEventListener('click', function(){
+        var t = b.getAttribute('data-t'), c = b.getAttribute('data-c'), v = b.getAttribute('data-v');
+        p.notas[t] = p.notas[t] || {};
+        p.notas[t][c] = p.notas[t][c] === v ? undefined : v;
+        if(!p.notas[t][c]) delete p.notas[t][c];
+        F.sujo = true;
+        b.parentNode.querySelectorAll('.pv-b').forEach(function(x){ x.classList.toggle('on', x === b && !!p.notas[t][c]); });
+        desenharRes();
+      }); });
+      [['pv-nome','candidato_nome'],['pv-tel','candidato_telefone'],['pv-exp','experiencia'],['pv-data','data'],['pv-obs','observacoes']].forEach(function(x){
+        $(x[0]).addEventListener('input', function(e){ p[x[1]] = e.target.value; F.sujo = true; });
+      });
+      $('pv-cpf').addEventListener('input', function(e){ p.candidato_cpf = soDig(e.target.value); F.sujo = true; });
+      $('pv-cpf').addEventListener('blur', function(e){ e.target.value = fmtCpf(p.candidato_cpf); buscarAnteriores(); });
+      $('pv-obra').addEventListener('change', function(e){ var o = S.obras.find(function(x){ return String(x.id) === e.target.value; }); p.obra_id = o ? o.id : null; p.obra_nome = o ? o.nome : ''; F.sujo = true; });
+      $('pv-salvar').addEventListener('click', salvarProva);
+    }
+    var bv = $('pv-visto'); if(bv) bv.addEventListener('click', function(){ visto(false); });
+    var bt = $('pv-tirar'); if(bt) bt.addEventListener('click', function(){ visto(true); });
+    var bx = $('pv-excluir'); if(bx) bx.addEventListener('click', excluirProva);
+  }
+  function nomeAval(p){ return p.avaliador_nome || (p.avaliador_id === EU.id ? EU.nome : '—'); }
+  function desenharRes(){
+    var p = S.ficha.p, r = calc(p.modelo, p.notas), el = $('pv-res'); if(!el) return;
+    Object.keys(r.porTeste).concat(p.modelo.testes.map(function(t){ return t.id; })).forEach(function(id){ var x = $('pv-mt-' + id); if(x) x.textContent = r.porTeste[id] != null ? n2(r.porTeste[id]) : '—'; });
+    var feitas = 0, total = p.modelo.testes.length * p.modelo.criterios.length;
+    p.modelo.testes.forEach(function(t){ p.modelo.criterios.forEach(function(c){ if(((p.notas || {})[t.id] || {})[c.c]) feitas++; }); });
+    el.className = 'card pv-res r-' + r.resultado;
+    el.innerHTML = '<div class="pv-rl"><div><div class="dica">Média geral</div><div class="pv-media">' + n2(r.media) + '</div></div>'
+      + '<div style="text-align:right"><div class="dica">Resultado</div><div class="pv-resultado">' + RES[r.resultado] + '</div></div></div>'
+      + (r.resultado === 'incompleta' ? '<div class="dica">Marcadas ' + feitas + ' de ' + total + '. Pode salvar e completar depois.</div>' : '')
+      + (r.motivo ? '<div class="pv-motivo">' + esc(r.motivo) + '</div>' : '')
+      + (r.acompanhar ? '<div class="pv-motivo ac">Passou com média abaixo de ' + n1(p.modelo.acompanhar || 7) + ': acompanhar de perto no período de experiência.</div>' : '')
+      + '<div class="dica" style="margin-top:6px">Média ≥ ' + n1(p.modelo.corte || 5) + ' = contratar. Média de cada teste = soma das notas × peso.</div>';
+  }
+  async function buscarAnteriores(){
+    var F = S.ficha; if(!F) return;
+    var d = soDig(F.p.candidato_cpf), av = $('pv-cpf-aviso');
+    if(av) av.textContent = d && !cpfOk(d) ? 'CPF inválido — confira os números.' : '';
+    if(!cpfOk(d)){ F.anteriores = null; desenharAnteriores(); return; }
+    var r = await P().rpc('prova_anteriores', { p_cpf:d });
+    if(S.ficha !== F) return;
+    F.anteriores = (r.data || []).filter(function(x){ return x.numero !== F.p.numero; });
+    desenharAnteriores();
+  }
+  function desenharAnteriores(){
+    var el = $('pv-anteriores'), F = S.ficha; if(!el || !F) return;
+    var a = F.anteriores || [];
+    el.innerHTML = a.length ? '<div class="pv-aviso nao-imprimir"><b>Este CPF já fez prova:</b><br>' + a.map(function(x){
+      return 'nº ' + x.numero + ' em ' + fmtData(x.data) + ' · ' + esc(nomeFuncao(x.funcao)) + (x.obra_nome ? ' · ' + esc(x.obra_nome) : '') + ' · <b>' + RES[x.resultado] + '</b>' + (x.media != null ? ' (' + n2(x.media) + ')' : '');
+    }).join('<br>') + '</div>' : '';
+  }
+  async function salvarProva(){
+    var F = S.ficha, p = F.p, b = $('pv-salvar');
+    if(String(p.candidato_nome || '').trim().length < 3){ toast('Escreva o nome do candidato.', 'err'); $('pv-nome').focus(); return; }
+    if(p.candidato_cpf && !cpfOk(p.candidato_cpf)){ toast('CPF inválido. Corrija ou deixe em branco.', 'err'); $('pv-cpf').focus(); return; }
+    b.disabled = true; b.textContent = 'Salvando…';
+    try {
+      var corpo = { funcao:p.funcao, candidato_nome:p.candidato_nome, candidato_cpf:p.candidato_cpf || '', candidato_telefone:p.candidato_telefone || '',
+                    experiencia:p.experiencia || '', obra_id:p.obra_id || '', obra_nome:p.obra_nome || '', data:p.data, notas:p.notas, observacoes:p.observacoes || '' };
+      if(p.id){ corpo.id = p.id; corpo.versao = p.atualizado_em; }
+      var r = await P().rpc('prova_salvar', { p:corpo });
+      if(r.error) throw r.error;
+      var novo = r.data, i = S.provas.findIndex(function(x){ return x.id === novo.id; });
+      if(i >= 0) S.provas[i] = novo; else S.provas.unshift(novo);
+      F.p = JSON.parse(JSON.stringify(novo)); F.sujo = false;
+      toast(novo.resultado === 'incompleta' ? 'Salva (incompleta).' : 'Salva: ' + RES[novo.resultado] + '.');
+      desenharFicha();
+    } catch(e){
+      toast(msgErro(e), 'err'); b.disabled = false; b.textContent = 'Salvar';
+    }
+  }
+  async function visto(tirar){
+    var p = S.ficha.p;
+    var r = await P().rpc('prova_visto', { p_id:p.id, p_tirar:!!tirar });
+    if(r.error){ toast(msgErro(r.error), 'err'); return; }
+    await recarregarProva(p.id);
+    toast(tirar ? 'Visto retirado.' : 'Visto do RH registrado.');
+  }
+  async function recarregarProva(id){
+    var r = await P().from('provas').select('*').eq('id', id).maybeSingle();
+    if(r.error || !r.data) return;
+    var i = S.provas.findIndex(function(x){ return x.id === id; }); if(i >= 0) S.provas[i] = r.data;
+    S.ficha.p = JSON.parse(JSON.stringify(r.data)); S.ficha.sujo = false; desenharFicha();
+  }
+  function excluirProva(){
+    var p = S.ficha.p;
+    abrirModal('Excluir prova nº ' + p.numero, '<p>Apagar a prova de <b>' + esc(p.candidato_nome) + '</b>? Não tem volta.</p>', [
+      { rotulo:'Cancelar' },
+      { rotulo:'Excluir', cls:'btn-danger', salvando:'Excluindo…', fn: async function(){
+          var r = await P().rpc('prova_excluir', { p_id:p.id }); if(r.error) throw r.error;
+          S.provas = S.provas.filter(function(x){ return x.id !== p.id; });
+          S.ficha.sujo = false; setTimeout(function(){ sairFicha(false); toast('Prova excluída.'); }, 0);
+        } }
+    ]);
+  }
+
+  /* =================================================================
+     FORNECEDORES
+     ================================================================= */
+  async function carregarForn(){
+    var rs = await Promise.all([
+      P().rpc('forn_lista'),
+      P().from('forn_avaliacoes').select('*').order('criado_em', { ascending:false })
+    ]);
+    rs.forEach(function(r){ if(r.error) throw r.error; });
+    S.forn = rs[0].data || []; S.fav = rs[1].data || [];
+    if(!S.fcarregado && !S.ff.obra && S.forn.some(function(x){ return x.minha; })) S.ff.obra = 'minhas';
+    S.fcarregado = true;
+  }
+  function classe(media){ return media == null ? '' : media >= 4 ? 'bom' : media >= 3 ? 'reg' : 'ruim'; }
+  function rotClasse(media){ return media == null ? '' : media >= 4 ? 'Bom' : media >= 3 ? 'Regular' : 'Ruim'; }
+  function avDe(id){ return S.fav.find(function(a){ return a.id === id; }) || null; }
+  function ultimaFeita(eid, oid){ return S.fav.find(function(a){ return a.empresa_id === eid && (oid == null || a.obra_id === oid) && a.situacao === 'feita'; }) || null; }
+
+  function fornFiltrados(){
+    var b = sem(S.ff.busca);
+    return S.forn.filter(function(x){
+      if(S.ff.obra === 'minhas' && !x.minha) return false;
+      if(S.ff.obra && S.ff.obra !== 'minhas' && String(x.obra_id) !== S.ff.obra) return false;
+      if(S.ff.sit === 'avaliar' && x.situacao !== 'pendente' && x.situacao !== 'saida') return false;
+      if(S.ff.sit === 'feitas' && x.situacao !== 'feita' && x.situacao !== 'pulada') return false;
+      if(S.ff.sit === 'recente' && x.situacao !== 'recente') return false;
+      if(b && sem(x.empresa_nome + ' ' + (x.cnpj || '') + ' ' + x.obra_nome).indexOf(b) < 0) return false;
+      return true;
+    });
+  }
+
+  async function telaFornecedores(){
+    if(!S.fcarregado){
+      $('main').innerHTML = '<div class="carregando">Carregando…</div>';
+      try { await carregarForn(); } catch(e){ $('main').innerHTML = '<div class="cartao-aviso"><h1>Não foi possível carregar</h1><p>' + esc(msgErro(e)) + '</p></div>'; return; }
+      if(ABA !== 'fornecedores') return;
+    }
+    var base = S.forn.filter(function(x){ return S.ff.obra === 'minhas' ? x.minha : !S.ff.obra || String(x.obra_id) === S.ff.obra; });
+    var c = function(f){ return base.filter(f).length; };
+    var obras = []; S.forn.forEach(function(x){ if(!obras.some(function(o){ return o.id === x.obra_id; })) obras.push({ id:x.obra_id, nome:x.obra_nome }); });
+    var temMinhas = S.forn.some(function(x){ return x.minha; });
+    $('main').innerHTML = '<div class="cab"><h1>Fornecedores</h1><span class="selo cinza">' + trimestre() + '</span></div>'
+      + '<p class="dica" style="margin:-6px 0 12px">A engenharia avalia cada empresa da obra a cada trimestre e quando ela sai da obra. Quem entrou há menos de 30 dias fica para o próximo trimestre. A lista vem do Docs (empresas com funcionário na obra).</p>'
+      + '<div class="blocos">'
+      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'pendente'; }) + '</div><div class="r">a avaliar no trimestre</div></div>'
+      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'saida'; }) + '</div><div class="r">saíram — avaliação final</div></div>'
+      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'feita' || x.situacao === 'pulada'; }) + '</div><div class="r">resolvidas</div></div>'
+      + '<div class="bloco"><div class="v">' + c(function(x){ return x.situacao === 'recente'; }) + '</div><div class="r">entraram há pouco</div></div></div>'
+      + '<div class="filtros">'
+      + [['obras','Por obra'],['ranking','Notas por fornecedor']].map(function(v){ return '<button type="button" class="chip' + (S.ff.vista === v[0] ? ' ativo' : '') + '" data-vista="' + v[0] + '">' + v[1] + '</button>'; }).join('')
+      + '</div>'
+      + '<div class="busca fv-busca"><input type="search" id="fv-busca" placeholder="Buscar empresa, CNPJ ou obra" value="' + esc(S.ff.busca) + '">'
+      + (S.ff.vista === 'obras' ? '<select id="fv-obra"><option value="">Todas as obras</option>' + (temMinhas ? '<option value="minhas"' + (S.ff.obra === 'minhas' ? ' selected' : '') + '>Minhas obras</option>' : '')
+          + obras.map(function(o){ return '<option value="' + o.id + '"' + (S.ff.obra === String(o.id) ? ' selected' : '') + '>' + esc(o.nome) + '</option>'; }).join('') + '</select>'
+          + '<select id="fv-sit">' + [['avaliar','A avaliar'],['feitas','Resolvidas'],['recente','Entraram há pouco'],['todas','Todas']].map(function(s){ return '<option value="' + s[0] + '"' + (S.ff.sit === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select>' : '')
+      + '</div><div id="fv-lista"></div>';
+    document.querySelectorAll('[data-vista]').forEach(function(b){ b.addEventListener('click', function(){ S.ff.vista = b.getAttribute('data-vista'); telaFornecedores(); }); });
+    $('fv-busca').addEventListener('input', function(e){ S.ff.busca = e.target.value; desenharFornLista(); });
+    if($('fv-obra')) $('fv-obra').addEventListener('change', function(e){ S.ff.obra = e.target.value; telaFornecedores(); });
+    if($('fv-sit')) $('fv-sit').addEventListener('change', function(e){ S.ff.sit = e.target.value; desenharFornLista(); });
+    desenharFornLista();
+  }
+
+  function desenharFornLista(){
+    var el = $('fv-lista'); if(!el) return;
+    if(S.ff.vista === 'ranking') return desenharRanking(el);
+    var l = fornFiltrados();
+    if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.ff.sit === 'avaliar' ? 'Nada a avaliar com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
+    var grupos = {}, ordem = [];
+    l.forEach(function(x){ if(!grupos[x.obra_id]){ grupos[x.obra_id] = []; ordem.push(x.obra_id); } grupos[x.obra_id].push(x); });
+    el.innerHTML = ordem.map(function(oid){
+      var g = grupos[oid];
+      return '<div class="card"><h2>' + esc(g[0].obra_nome) + (g[0].minha ? ' <span class="selo cinza">minha obra</span>' : '') + '</h2><div class="lista">'
+        + g.map(function(x){
+            var av = x.av_id ? avDe(x.av_id) : null, ult = ultimaFeita(x.empresa_id, x.obra_id);
+            var sub = (x.ativos ? x.ativos + ' na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada)
+              + (x.saida ? ' · saiu ' + fmtData(x.saida) : '')
+              + (ult ? ' · última nota ' + n1(ult.media) + ' (' + fmtData(ult.criado_em) + ')' : '');
+            var bt = PODE.forn_avaliar ? '<button type="button" class="btn btn-sm ' + (x.situacao === 'pendente' || x.situacao === 'saida' ? 'btn-primary' : 'btn-secondary') + '" data-av="' + x.obra_id + '|' + x.empresa_id + '">'
+                       + (av ? 'Rever' : 'Avaliar') + '</button>' : '';
+            return '<div class="av fv-' + x.situacao + '"><div class="meio"><div class="nm">' + esc(x.empresa_nome) + '</div><div class="sub">' + sub + '</div></div>'
+              + '<span class="selo fs-' + x.situacao + '">' + (av && av.situacao === 'feita' ? 'Nota ' + n1(av.media) : SIT[x.situacao]) + '</span>' + bt + '</div>';
+          }).join('') + '</div></div>';
+    }).join('');
+    el.querySelectorAll('[data-av]').forEach(function(b){ b.addEventListener('click', function(){
+      var k = b.getAttribute('data-av').split('|');
+      var x = S.forn.find(function(z){ return String(z.obra_id) === k[0] && String(z.empresa_id) === k[1]; });
+      if(x) avaliar(x);
+    }); });
+  }
+
+  function resumoEmpresas(){
+    var m = {};
+    S.fav.filter(function(a){ return a.situacao === 'feita'; }).forEach(function(a){
+      var e = m[a.empresa_id] = m[a.empresa_id] || { id:a.empresa_id, nome:a.empresa_nome, cnpj:a.cnpj, avs:[], obras:{} };
+      e.avs.push(a); e.obras[a.obra_id] = a.obra_nome;
+    });
+    return Object.keys(m).map(function(k){
+      var e = m[k], ult = {};
+      e.avs.forEach(function(a){ if(!ult[a.obra_id]) ult[a.obra_id] = a; });   /* a mais recente de cada obra (lista vem da mais nova) */
+      var us = Object.keys(ult).map(function(o){ return ult[o]; });
+      e.media = Math.round(us.reduce(function(s, a){ return s + Number(a.media); }, 0) / us.length * 100) / 100;
+      var pc = {}; e.avs.forEach(function(a){ if(a.porte) pc[a.porte] = (pc[a.porte] || 0) + 1; });
+      e.porte = Object.keys(pc).sort(function(a, b){ return pc[b] - pc[a]; })[0] || null;
+      e.recon = us.map(function(a){ return a.recontrataria; });
+      e.ultima = e.avs[0].criado_em;
+      return e;
+    }).sort(function(a, b){ return b.media - a.media || String(a.nome).localeCompare(b.nome); });
+  }
+  function desenharRanking(el){
+    var b = sem(S.ff.busca);
+    var l = resumoEmpresas().filter(function(e){ return !b || sem(e.nome + ' ' + (e.cnpj || '')).indexOf(b) >= 0; });
+    if(!l.length){ el.innerHTML = '<div class="vazio">Nenhuma avaliação feita ainda.</div>'; return; }
+    el.innerHTML = '<div class="card rolar"><table><thead><tr><th>Fornecedor</th><th class="n">Nota</th><th>Contrataria de novo</th><th>Porte</th><th class="n">Obras</th><th>Última</th></tr></thead><tbody>'
+      + l.map(function(e){
+          var nao = e.recon.filter(function(r){ return r === 'nao'; }).length, res = e.recon.filter(function(r){ return r === 'ressalvas'; }).length;
+          return '<tr class="fv-linha" data-emp="' + e.id + '"><td><b>' + esc(e.nome) + '</b>' + (e.cnpj ? '<div class="dica">' + esc(e.cnpj) + '</div>' : '') + '</td>'
+            + '<td class="n"><span class="nota-f ' + classe(e.media) + '">' + n1(e.media) + '</span></td>'
+            + '<td>' + (nao ? '<span class="selo res-nao">' + nao + '× não</span> ' : '') + (res ? '<span class="selo res-inc">' + res + '× com ressalvas</span> ' : '') + (!nao && !res ? '<span class="selo res-ok">sim</span>' : '') + '</td>'
+            + '<td>' + (e.porte ? PORTES.find(function(p){ return p.v === e.porte; }).n : '—') + '</td>'
+            + '<td class="n">' + Object.keys(e.obras).length + '</td><td>' + fmtData(e.ultima) + '</td></tr>';
+        }).join('') + '</tbody></table><div class="dica" style="margin-top:8px">Nota = média da última avaliação de cada obra (1 a 5). Toque na linha para ver o histórico.</div></div>';
+    el.querySelectorAll('[data-emp]').forEach(function(tr){ tr.addEventListener('click', function(){ historico(+tr.getAttribute('data-emp')); }); });
+  }
+  function historico(eid){
+    var avs = S.fav.filter(function(a){ return a.empresa_id === eid; });
+    if(!avs.length) return;
+    var h = avs.map(function(a){
+      if(a.situacao === 'pulada') return '<div class="fv-hist"><b>' + esc(a.obra_nome) + '</b> · ' + a.ciclo.replace('-T', ' · ') + 'º tri · não avaliada: ' + esc(a.comentario || '') + '</div>';
+      return '<div class="fv-hist"><div style="display:flex;justify-content:space-between;gap:8px"><b>' + esc(a.obra_nome) + '</b><span class="nota-f ' + classe(a.media) + '">' + n1(a.media) + '</span></div>'
+        + '<div class="dica">' + (a.tipo === 'saida' ? 'Avaliação de saída' : a.ciclo.replace('-T', ' · ') + 'º trimestre') + ' · ' + fmtData(a.criado_em) + ' · ' + esc(a.avaliador_nome || '') + '</div>'
+        + '<div class="fv-notas">' + CRIT_F.map(function(c){ return '<span>' + esc(c.n) + ': <b>' + (a.notas || {})[c.c] + '</b></span>'; }).join('') + '</div>'
+        + '<div>Porte: <b>' + (a.porte ? PORTES.find(function(p){ return p.v === a.porte; }).n : '—') + '</b>'
+        + (a.segmentos && a.segmentos.length ? ' · ' + a.segmentos.map(function(s){ return SEGS.find(function(x){ return x.v === s; }).n; }).join(', ') : '')
+        + ' · Contrataria de novo: <b>' + (RECON[a.recontrataria] || '—') + '</b></div>'
+        + (a.comentario ? '<div class="fv-com">“' + esc(a.comentario) + '”</div>' : '') + '</div>';
+    }).join('');
+    abrirModal(avs[0].empresa_nome, h, [{ rotulo:'Fechar' }]);
+  }
+
+  function avaliar(x){
+    var av = x.av_id ? avDe(x.av_id) : null;
+    var f = { notas: av && av.situacao === 'feita' ? JSON.parse(JSON.stringify(av.notas || {})) : {}, porte: av ? av.porte : null,
+              segmentos: av ? (av.segmentos || []).slice() : [], recontrataria: av ? av.recontrataria : null,
+              comentario: av ? (av.comentario || '') : '', pular:false };
+    var ult = ultimaFeita(x.empresa_id, null);
+    var html = (x.tipo === 'saida' ? '<div class="pv-aviso">Avaliação de <b>saída</b>: a empresa não tem mais funcionário ativo nesta obra. Avalie o serviço inteiro.</div>' : '')
+      + '<div class="dica" style="margin-bottom:10px">' + esc(x.obra_nome) + ' · ' + (x.ativos ? x.ativos + ' funcionário(s) na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada)
+      + (ult ? '<br>Última nota (qualquer obra): <b>' + n1(ult.media) + '</b> em ' + esc(ult.obra_nome) + ', ' + fmtData(ult.criado_em) : '') + '</div>'
+      + CRIT_F.map(function(c){
+          return '<div class="fv-crit"><div><b>' + esc(c.n) + '</b><div class="dica">' + esc(c.d) + '</div></div><div class="fv-esc">'
+            + [1,2,3,4,5].map(function(v){ return '<button type="button" class="fv-n' + (f.notas[c.c] === v ? ' on' : '') + '" data-c="' + c.c + '" data-v="' + v + '" title="' + ESCALA[v] + '">' + v + '</button>'; }).join('')
+            + '</div></div>';
+        }).join('')
+      + '<div class="dica" style="margin:-2px 0 12px">1 Muito ruim · 2 Ruim · 3 Regular · 4 Bom · 5 Excelente</div>'
+      + '<div class="campo"><label class="rot">Até que porte de obra ele dá conta? *</label><div class="fv-portes">'
+      + PORTES.map(function(p){ return '<button type="button" class="fv-porte' + (f.porte === p.v ? ' on' : '') + '" data-porte="' + p.v + '"><b>' + p.n + '</b><span>' + esc(p.d) + '</span></button>'; }).join('') + '</div></div>'
+      + '<div class="campo"><label class="rot">Segmentos em que ele trabalharia bem (opcional)</label><div class="filtros" style="flex-wrap:wrap">'
+      + SEGS.map(function(s){ return '<button type="button" class="chip' + (f.segmentos.indexOf(s.v) >= 0 ? ' ativo' : '') + '" data-seg="' + s.v + '">' + s.n + '</button>'; }).join('') + '</div></div>'
+      + '<div class="campo"><label class="rot">Contrataria de novo? *</label><div class="fv-recon">'
+      + ['sim','ressalvas','nao'].map(function(r){ return '<button type="button" class="fv-r r-' + r + (f.recontrataria === r ? ' on' : '') + '" data-rec="' + r + '">' + RECON[r] + '</button>'; }).join('') + '</div></div>'
+      + '<div class="campo"><label class="rot" id="fv-com-rot">Comentário</label><textarea id="fv-com" maxlength="2000" placeholder="O que foi bem, o que precisa melhorar">' + esc(f.comentario) + '</textarea></div>'
+      + '<div class="fv-media" id="fv-media"></div>';
+    abrirModal((x.tipo === 'saida' ? 'Saída · ' : 'Avaliar · ') + x.empresa_nome, html, [
+      { rotulo:'Não avaliar agora', cls:'btn-secondary', fn:function(){ return pular(x, av); } },
+      { rotulo:'Salvar avaliação', cls:'btn-primary', salvando:'Salvando…', fn:function(){ return salvarAv(x, av, f); } }
+    ]);
+    var body = $('modalBody');
+    function media(){
+      var vs = CRIT_F.map(function(c){ return f.notas[c.c]; }).filter(Boolean);
+      var mm = vs.length === CRIT_F.length ? vs.reduce(function(a, b){ return a + b; }, 0) / vs.length : null;
+      var baixa = vs.some(function(v){ return v <= 2; }) || (f.recontrataria && f.recontrataria !== 'sim');
+      $('fv-com-rot').textContent = baixa ? 'Comentário * (obrigatório: nota 1 ou 2, ou “não” / “com ressalvas”)' : 'Comentário';
+      $('fv-media').innerHTML = mm == null ? '<span class="dica">Notas: ' + vs.length + ' de ' + CRIT_F.length + '</span>' : 'Média: <span class="nota-f ' + classe(mm) + '">' + n1(mm) + ' · ' + rotClasse(mm) + '</span>';
+    }
+    body.querySelectorAll('.fv-n').forEach(function(b){ b.addEventListener('click', function(){
+      var c = b.getAttribute('data-c'); f.notas[c] = +b.getAttribute('data-v');
+      b.parentNode.querySelectorAll('.fv-n').forEach(function(z){ z.classList.toggle('on', z === b); }); media();
+    }); });
+    body.querySelectorAll('.fv-porte').forEach(function(b){ b.addEventListener('click', function(){
+      f.porte = b.getAttribute('data-porte'); body.querySelectorAll('.fv-porte').forEach(function(z){ z.classList.toggle('on', z === b); });
+    }); });
+    body.querySelectorAll('[data-seg]').forEach(function(b){ b.addEventListener('click', function(){
+      var s = b.getAttribute('data-seg'), i = f.segmentos.indexOf(s); if(i >= 0) f.segmentos.splice(i, 1); else f.segmentos.push(s); b.classList.toggle('ativo', i < 0);
+    }); });
+    body.querySelectorAll('.fv-r').forEach(function(b){ b.addEventListener('click', function(){
+      f.recontrataria = b.getAttribute('data-rec'); body.querySelectorAll('.fv-r').forEach(function(z){ z.classList.toggle('on', z === b); }); media();
+    }); });
+    $('fv-com').addEventListener('input', function(e){ f.comentario = e.target.value; });
+    media();
+  }
+  async function gravar(corpo){
+    var r = await P().rpc('forn_salvar', { p:corpo });
+    if(r.error) throw r.error;
+    await carregarForn();
+    if(ABA === 'fornecedores') telaFornecedores();
+  }
+  async function salvarAv(x, av, f){
+    var falta = CRIT_F.filter(function(c){ return !f.notas[c.c]; });
+    if(falta.length){ toast('Falta nota em: ' + falta.map(function(c){ return c.n; }).join(', ') + '.', 'err'); return false; }
+    if(!f.porte){ toast('Diga até que porte de obra ele dá conta.', 'err'); return false; }
+    if(!f.recontrataria){ toast('Responda se contrataria de novo.', 'err'); return false; }
+    var baixa = CRIT_F.some(function(c){ return f.notas[c.c] <= 2; }) || f.recontrataria !== 'sim';
+    if(baixa && f.comentario.trim().length < 10){ toast('Escreva no comentário o porquê da nota baixa ou da ressalva.', 'err'); $('fv-com').focus(); return false; }
+    await gravar({ obra_id:x.obra_id, empresa_id:x.empresa_id, tipo:x.tipo, situacao:'feita', notas:f.notas, porte:f.porte,
+                   segmentos:f.segmentos, recontrataria:f.recontrataria, comentario:f.comentario, versao: av ? av.atualizado_em : '' });
+    toast('Avaliação salva.');
+  }
+  function pular(x, av){
+    setTimeout(function(){
+      abrirModal('Não avaliar agora · ' + x.empresa_nome,
+        '<p class="dica" style="margin-bottom:8px">Ex.: entrou na obra há pouco, fez só um serviço pequeno, ainda não dá para avaliar. Some da lista deste trimestre.</p>'
+        + '<div class="campo"><label class="rot">Motivo *</label><textarea id="fv-motivo" maxlength="500"></textarea></div>', [
+        { rotulo:'Cancelar' },
+        { rotulo:'Confirmar', cls:'btn-primary', salvando:'Salvando…', fn: async function(){
+            var m = $('fv-motivo').value.trim();
+            if(m.length < 5){ toast('Escreva o motivo.', 'err'); return false; }
+            await gravar({ obra_id:x.obra_id, empresa_id:x.empresa_id, tipo:x.tipo, situacao:'pulada', comentario:m, versao: av ? av.atualizado_em : '' });
+            toast('Fica para o próximo trimestre.');
+          } }
+      ]);
+    }, 0);
+  }
+
+  return {
+    podeProva:podeProva, podeForn:podeForn, calc:calc, cpfOk:cpfOk,
+    tela:function(aba){ return aba === 'provas' ? telaProvas() : telaFornecedores(); },
+    novaProva:novaProva,
+    emFicha:function(){ return !!S.ficha; },
+    recarregar:function(aba){
+      if(S.ficha) return;
+      if(aba === 'provas' && S.carregado) carregarProvas().then(function(){ if(ABA === 'provas' && !S.ficha) telaProvas(); }, function(){});
+      if(aba === 'fornecedores' && S.fcarregado && !$('modal').classList.contains('show')) carregarForn().then(function(){ if(ABA === 'fornecedores') telaFornecedores(); }, function(){});
+    },
+    _S:S
+  };
+})();
+/* OBRA:FIM */</script>
 <script>
 /* ===================================================================== */
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.09.1';
+var APP_VERSION = '2026.12.09.2';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -689,7 +1339,7 @@ var P = function(){ return sb.schema('perfil'); };
 function $(id){ return document.getElementById(id); }
 
 var EU = null;
-var PODE = { ver:false, aplicar:false, configurar:false, excluir:false };
+var PODE = { ver:false, rh:false, aplicar:false, configurar:false, excluir:false, prova_aplicar:false, prova_ver:false, forn_avaliar:false, forn_ver:false };
 var D = { vagas:[], avaliacoes:[], candidatos:[], pessoas:[], questoes:null, itens:null, carregadoEm:0 };
 var ABA = 'painel';
 var FILTRO = { busca:'', vaga:'', de:'', ate:'', status:'todas' };
@@ -898,6 +1548,7 @@ document.addEventListener('keydown', function(e){ if(e.key === 'Escape' && $('mo
    DADOS
    ===================================================================== */
 async function carregar(){
+  if(!PODE.rh){ D.carregadoEm = Date.now(); return; }   /* 09/12 (0146): sem caixa do RH, nada do RH */
   var rs = await Promise.all([
     P().from('vagas').select('*').order('nome'),
     P().from('avaliacoes').select(COLS_AV + COLS_AV_PAR).order('numero', { ascending:false }),
@@ -986,16 +1637,29 @@ function lista(a){ return a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', 
    NAVEGAÇÃO
    ===================================================================== */
 document.querySelectorAll('#abas button').forEach(function(b){ b.addEventListener('click', function(){ irAba(b.getAttribute('data-aba')); }); });
-$('fab').addEventListener('click', function(){ novaAvaliacao(); });
+$('fab').addEventListener('click', function(){ if(ABA === 'provas') OBRA.novaProva(); else novaAvaliacao(); });
+/* 09/12/2026 (0146): abas que a pessoa pode abrir — o RH só para quem tem caixa do RH */
+function abasPermitidas(){
+  var l = [];
+  if(PODE.rh) l.push('painel', 'avaliacoes', 'comparar');
+  if(PODE.configurar) l.push('vagas', 'perguntas');
+  if(OBRA.podeProva()) l.push('provas');
+  if(OBRA.podeForn()) l.push('fornecedores');
+  return l;
+}
 function irAba(a){
-  if((a === 'vagas' || a === 'perguntas') && !PODE.configurar) a = 'painel';
+  var ok = abasPermitidas();
+  if(ok.indexOf(a) < 0) a = ok[0] || 'painel';
   ABA = a;
   document.querySelectorAll('#abas button').forEach(function(b){ b.classList.toggle('ativa', b.getAttribute('data-aba') === a); });
   try { history.replaceState(history.state, '', '#' + a); } catch(e){}
   desenhar();
 }
 function desenhar(){
-  $('fab').classList.toggle('oculto', !PODE.aplicar || ABA === 'rel');
+  var fabProva = ABA === 'provas' && PODE.prova_aplicar && !OBRA.emFicha();
+  $('fab').textContent = fabProva ? '+ Nova prova' : '+ Nova avaliação';
+  $('fab').classList.toggle('oculto', !(fabProva || (PODE.aplicar && ['painel','avaliacoes','comparar'].indexOf(ABA) >= 0)));
+  if(ABA === 'provas' || ABA === 'fornecedores') return OBRA.tela(ABA);
   if(ABA === 'painel') return telaPainel();
   if(ABA === 'avaliacoes') return telaAvaliacoes();
   if(ABA === 'comparar') return telaComparar();
@@ -2031,16 +2695,26 @@ async function iniciar(){
       }
       throw a.error;
     }
-    PODE = { ver:!!a.data.ver, aplicar:!!a.data.aplicar, configurar:!!a.data.configurar, excluir:!!a.data.excluir };
+    PODE = { ver:!!a.data.ver, aplicar:!!a.data.aplicar, configurar:!!a.data.configurar, excluir:!!a.data.excluir,
+             /* 0146: banco sem a coluna rh = antes da migração, o card valia como RH */
+             rh: a.data.rh == null ? !!a.data.ver : !!a.data.rh,
+             prova_aplicar:!!a.data.prova_aplicar, prova_ver:!!a.data.prova_ver, forn_avaliar:!!a.data.forn_avaliar, forn_ver:!!a.data.forn_ver };
     if(!PODE.ver){
       semAcesso('Sem acesso às Avaliações', 'As Avaliações são liberadas por perfil (Cadastros › Permissões). Se você precisa dele, peça à diretoria.');
       return;
     }
     await carregar();
     document.querySelectorAll('.so-config').forEach(function(b){ b.classList.toggle('oculto', !PODE.configurar); });
+    document.querySelectorAll('.so-rh').forEach(function(b){ b.classList.toggle('oculto', !PODE.rh); });
+    document.querySelectorAll('.so-prova').forEach(function(b){ b.classList.toggle('oculto', !OBRA.podeProva()); });
+    document.querySelectorAll('.so-forn').forEach(function(b){ b.classList.toggle('oculto', !OBRA.podeForn()); });
+    if(!abasPermitidas().length){
+      semAcesso('Sem acesso às Avaliações', 'Seu perfil tem o card, mas nenhuma caixa marcada (Cadastros › Permissões › Avaliações). Se você precisa, peça à diretoria.');
+      return;
+    }
     $('abas').classList.remove('oculto');
     var alvo = (location.hash || '').replace('#', '');
-    irAba(['painel', 'avaliacoes', 'comparar', 'vagas', 'perguntas'].indexOf(alvo) >= 0 ? alvo : 'painel');
+    irAba(alvo);
   } catch(e){
     $('main').innerHTML = '<div class="cartao-aviso"><h1>Não foi possível carregar</h1><p>' + esc(msgErro(e)) + '</p><p style="margin-top:14px"><a href="../">Voltar ao portal</a></p></div>';
   }
@@ -2048,6 +2722,7 @@ async function iniciar(){
 
 document.addEventListener('visibilitychange', function(){
   if(document.hidden || !PODE.ver || C || ABA === 'rel' || $('modal').classList.contains('show') || Date.now() - D.carregadoEm < 60000) return;
+  if(ABA === 'provas' || ABA === 'fornecedores'){ D.carregadoEm = Date.now(); OBRA.recarregar(ABA); return; }
   carregar().then(desenhar, function(){});
 });
 
