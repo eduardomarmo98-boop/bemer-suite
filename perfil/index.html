@@ -1257,12 +1257,12 @@ window.OBRA = (function(){
     var temMinhas = S.forn.some(function(x){ return x.minha; });
     $('main').innerHTML = '<div class="cab"><h1>Fornecedores</h1></div>'
       + (PODE.bm_ver ? '<div class="filtros"><button type="button" class="chip ativo">Fornecedores</button><button type="button" class="chip" data-irbm="1">A B&amp;M vista pelos fornecedores</button></div>' : '')
-      + '<p class="area-intro">Cada empresa é avaliada <b>uma vez por obra</b>, quando a engenharia achar que o serviço dela terminou. Cada pessoa da obra dá a sua; a nota da empresa na obra é a média, e o nome de quem avaliou fica à vista. A lista vem do Docs (empresas contratadas com funcionário na obra; subcontratada não entra, quem responde por ela é a contratada). Suprimentos consulta as notas antes de contratar.</p>'
+      + '<p class="area-intro">Cada empresa é avaliada <b>uma vez por obra</b>, quando a engenharia achar que o serviço dela terminou. Cada pessoa da obra dá a sua; a nota da empresa na obra é a média, e o nome de quem avaliou fica à vista. A lista vem do Docs (empresas contratadas com funcionário na obra; subcontratada não entra, quem responde por ela é a contratada). As notas são vistas só por quem tem permissão (Suprimentos consulta antes de contratar).</p>'
       + '<div class="blocos fv-blocos">'
       + '<button type="button" class="bloco' + (S.ff.sit === 'avaliar' ? ' on' : '') + '" data-bl="avaliar"><div class="v">' + c(function(x){ return x.situacao !== 'feita'; }) + '</div><div class="r">não avaliadas' + (c(function(x){ return x.situacao !== 'feita' && !x.ativos; }) ? ' (' + c(function(x){ return x.situacao !== 'feita' && !x.ativos; }) + ' já sem funcionário na obra)' : '') + '</div></button>'
       + '<button type="button" class="bloco ok' + (S.ff.sit === 'feitas' ? ' on' : '') + '" data-bl="feitas"><div class="v">' + c(function(x){ return x.situacao === 'feita'; }) + '</div><div class="r">avaliadas</div></button></div>'
       + '<div class="filtros">'
-      + [['obras','Por obra'],['ranking','Notas por fornecedor']].map(function(v){ return '<button type="button" class="chip' + (S.ff.vista === v[0] ? ' ativo' : '') + '" data-vista="' + v[0] + '">' + v[1] + '</button>'; }).join('')
+      + (PODE.forn_ver ? [['obras','Por obra'],['ranking','Notas por fornecedor']] : []).map(function(v){ return '<button type="button" class="chip' + (S.ff.vista === v[0] ? ' ativo' : '') + '" data-vista="' + v[0] + '">' + v[1] + '</button>'; }).join('')
       + '</div>'
       + '<div class="busca fv-busca"><input type="search" id="fv-busca" placeholder="Buscar empresa, CNPJ ou obra" value="' + esc(S.ff.busca) + '">'
       + (S.ff.vista === 'obras' ? '<select id="fv-obra"><option value="">Todas as obras</option>' + (temMinhas ? '<option value="minhas"' + (S.ff.obra === 'minhas' ? ' selected' : '') + '>Minhas obras</option>' : '')
@@ -1281,7 +1281,7 @@ window.OBRA = (function(){
 
   function desenharFornLista(){
     var el = $('fv-lista'); if(!el) return;
-    if(S.ff.vista === 'ranking') return desenharRanking(el);
+    if(S.ff.vista === 'ranking' && PODE.forn_ver) return desenharRanking(el);
     var l = fornFiltrados();
     if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.ff.sit === 'avaliar' ? 'Nada a avaliar com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
     var grupos = {}, ordem = [];
@@ -1298,7 +1298,9 @@ window.OBRA = (function(){
             var meu = x.av_id ? avDe(x.av_id) : null;
             var sub = (x.ativos ? x.ativos + ' funcionário(s) na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada) + (x.saida ? ' · saiu ' + fmtData(x.saida) : '');
             var feito = '';
-            if(x.situacao === 'feita'){
+            if(x.situacao === 'feita' && !PODE.forn_ver){   /* 0153: sem "ver", nada de notas nem nomes dos outros */
+              feito = '<div class="fv-feito">✓ Avaliada' + (meu && meu.situacao === 'feita' ? ' · sua nota <span class="nota-f ' + classe(meu.media) + '">' + n1(meu.media) + '</span>' : '') + '</div>';
+            } else if(x.situacao === 'feita'){
               feito = '<div class="fv-feito">✓ ' + (x.n_feitas > 1 ? x.n_feitas + ' avaliações · média ' : 'Nota ') + '<span class="nota-f ' + classe(x.media_obra) + '">' + n1(x.media_obra) + ' · ' + rotClasse(x.media_obra) + '</span>'
                 + '<div class="fv-quem">Avaliada por: <b>' + esc(x.avaliadores || '—') + '</b> <span class="dica">· última em ' + fmtData(x.ultima_em) + '</span></div></div>';
             } else if(x.situacao === 'pulada'){
@@ -1306,7 +1308,7 @@ window.OBRA = (function(){
               feito = '<div class="fv-feito cinza">Deixada para depois por ' + esc(x.avaliadores || '—') + (pl && pl.comentario ? ': “' + esc(pl.comentario) + '”' : '') + '</div>';
             }
             /* 0152 (dono: "e quando for avaliada em mais de uma obra?"): as outras obras da mesma empresa */
-            var outras = outrasObras(x);
+            var outras = PODE.forn_ver ? outrasObras(x) : '';
             if(outras) feito += '<div class="fv-quem">Em outras obras: ' + outras + '</div>';
             var pode = x.pode_avaliar == null ? PODE.forn_avaliar : x.pode_avaliar;
             var bts = (x.situacao === 'feita' || x.situacao === 'pulada' ? '<button type="button" class="btn btn-sm btn-secondary" data-ver="' + x.obra_id + '|' + x.empresa_id + '">Ver</button>' : '')
@@ -1427,8 +1429,8 @@ window.OBRA = (function(){
     var f = { notas: av && av.situacao === 'feita' ? JSON.parse(JSON.stringify(av.notas || {})) : {}, porte: av ? av.porte : null,
               segmentos: av ? (av.segmentos || []).slice() : [], recontrataria: av ? av.recontrataria : null,
               comentario: av ? (av.comentario || '') : '', pular:false };
-    var ult = ultimaFeita(x.empresa_id, null);
-    var outros = x.n_feitas - (av && av.situacao === 'feita' ? 1 : 0);
+    var ult = PODE.forn_ver ? ultimaFeita(x.empresa_id, null) : null;
+    var outros = PODE.forn_ver ? x.n_feitas - (av && av.situacao === 'feita' ? 1 : 0) : 0;
     var html = (outros > 0 ? '<div class="dica" style="margin-bottom:8px">Esta é a <b>sua</b> avaliação. ' + (outros === 1 ? 'Já há 1 avaliação' : 'Já há ' + outros + ' avaliações') + ' de outra(s) pessoa(s) nesta obra (' + esc(x.avaliadores || '') + '); a nota da obra será a média.</div>' : '')
       + '<div class="pv-aviso">Avalie o <b>serviço inteiro</b> desta empresa nesta obra. Dá para editar depois, se precisar.</div>'
       + '<div class="dica" style="margin-bottom:10px">' + esc(x.obra_nome) + ' · ' + (x.ativos ? x.ativos + ' funcionário(s) na obra' : 'sem funcionário ativo') + ' · entrou ' + fmtData(x.entrada)
@@ -1526,7 +1528,7 @@ window.OBRA = (function(){
    por _fontes/embutir-obra.js. Não edite no index.html.
    ---------------------------------------------------------------------
    · "Minha avaliação" (aba eu): autoavaliação anual + o que escreveram
-     sobre a pessoa, com o nome de quem escreveu (perfil.equipe_salvar).
+     só da pessoa que escreveu e da Diretoria (0153: sigilo; perfil.equipe_salvar).
    · "Equipe" (aba time): quem tem equipe_avaliar avalia qualquer
      colaborador; quem tem equipe_ver vê tudo e quem falta se avaliar.
    · "A B&M vista pelos fornecedores" (aba bm): notas que as empresas
@@ -1588,6 +1590,7 @@ window.EQUIPE = (function(){
       + (a.tipo === 'auto' ? 'Autoavaliação' : comAutor ? 'Por ' + esc(a.avaliador_nome || '—') : esc(a.avaliado_nome)) + '</b>' + nota(a.media) + '</div>'
       + '<div class="dica">' + esc(a.ciclo) + ' · ' + fmtData(a.atualizado_em) + (a.tipo === 'auto' || comAutor ? '' : ' · por ' + esc(a.avaliador_nome || '')) + '</div>'
       + '<div class="fv-notas">' + CRIT.map(function(c){ return '<span>' + esc(c.n) + ': <b>' + ((a.notas || {})[c.c] || '—') + '</b></span>'; }).join('') + '</div>'
+      + (a.observacao ? '<div class="eq-txt"><b>Observação:</b> ' + esc(a.observacao) + '</div>' : '')
       + (a.fortes ? '<div class="eq-txt"><b>Pontos fortes:</b> ' + esc(a.fortes) + '</div>' : '')
       + (a.melhorar ? '<div class="eq-txt"><b>O que melhorar:</b> ' + esc(a.melhorar) + '</div>' : '')
       + '</div>';
@@ -1598,20 +1601,12 @@ window.EQUIPE = (function(){
     if(!S.av){ carregando(); try { await carregarAv(); } catch(e){ return falhou(e); } if(ABA !== 'eu') return; }
     var minhas = S.av.filter(function(a){ return a.avaliado_id === EU.id; });
     var auto = minhas.find(function(a){ return a.tipo === 'auto' && a.ciclo === ano(); });
-    var sobre = minhas.filter(function(a){ return a.tipo === 'outro'; });
-    var anos = {}; sobre.forEach(function(a){ (anos[a.ciclo] = anos[a.ciclo] || []).push(a); });
+
     $('main').innerHTML = '<div class="cab"><h1>Minha avaliação</h1><span class="selo cinza">' + ano() + '</span></div>' + chips('eu')
-      + '<p class="area-intro">Uma vez por ano cada pessoa da B&amp;M se avalia, e os gestores e colegas avaliam por nome. Tudo o que escreverem sobre você aparece aqui, com o nome de quem escreveu.</p>'
+      + '<p class="area-intro">Uma vez por ano cada pessoa da B&amp;M se avalia. <b>Confidencial: só a Diretoria vê as avaliações.</b></p>'
       + '<div class="card"><h2>Autoavaliação ' + ano() + '</h2>'
       + (auto ? blocoAv(auto) + '<button type="button" class="btn btn-secondary" id="eq-auto">Editar a minha autoavaliação</button>'
               : '<p class="dica" style="margin-bottom:10px">Você ainda não se avaliou este ano. Leva uns 5 minutos.</p><button type="button" class="btn btn-primary" id="eq-auto">Fazer minha autoavaliação</button>')
-      + '</div>'
-      + '<div class="card"><h2>O que escreveram sobre você</h2>'
-      + (sobre.length ? Object.keys(anos).sort().reverse().map(function(y){
-            var m = anos[y].reduce(function(s, a){ return s + Number(a.media); }, 0) / anos[y].length;
-            return '<div class="eq-ano">' + esc(y) + ' · média ' + nota(m) + ' · ' + anos[y].length + ' avaliação(ões)</div>' + anos[y].map(function(a){ return blocoAv(a, true); }).join('');
-          }).join('')
-        : '<p class="dica">Ninguém avaliou você ainda.</p>')
       + '</div>';
     ligarChips();
     $('eq-auto').addEventListener('click', function(){ formulario({ id:EU.id, nome:EU.nome }, auto || null); });
@@ -1622,8 +1617,8 @@ window.EQUIPE = (function(){
     if(!S.lista || !S.av){ carregando(); try { await Promise.all([carregarLista(), carregarAv()]); } catch(e){ return falhou(e); } if(ABA !== 'time') return; }
     var l = S.lista, feitas = l.filter(function(x){ return x.auto_feita; }).length;
     $('main').innerHTML = '<div class="cab"><h1>Equipe</h1><span class="selo cinza">' + ano() + '</span></div>' + chips('time')
-      + '<p class="area-intro">' + (PODE.equipe_avaliar ? 'Avalie as pessoas com quem você trabalha, por nome, uma vez por ano. A pessoa avaliada vê o que você escreveu e o seu nome. ' : '')
-      + (PODE.equipe_ver ? 'Você vê todas as avaliações e quem ainda não se avaliou.' : '') + '</p>'
+      + '<p class="area-intro">' + (PODE.equipe_avaliar ? 'Avalie as pessoas com quem você trabalha, uma vez por ano. ' : '')
+      + '<b>Confidencial: só a Diretoria vê as avaliações; a pessoa avaliada não vê.</b>' + (PODE.equipe_ver ? ' Você vê todas, as notas e quem ainda não se avaliou.' : '') + '</p>'
       + (PODE.equipe_ver ? '<div class="blocos fv-blocos">'
           + '<button type="button" class="bloco' + (S.sit === 'sem_auto' ? ' on' : '') + '" data-sit="sem_auto"><div class="v">' + (l.length - feitas) + '</div><div class="r">ainda não se avaliaram</div></button>'
           + '<button type="button" class="bloco ok' + (S.sit === 'com_auto' ? ' on' : '') + '" data-sit="com_auto"><div class="v">' + feitas + '</div><div class="r">já se avaliaram</div></button>'
@@ -1651,8 +1646,8 @@ window.EQUIPE = (function(){
       return '<div class="card"><h2>' + esc(d) + '</h2><div class="lista">' + grupos[d].map(function(x){
         var eu = x.pessoa_id === EU.id;
         var info = (x.cargo ? esc(x.cargo) + ' · ' : '')
-          + (x.auto_feita ? '<span class="eq-ok">✓ se avaliou</span>' : '<span class="eq-falta">não se avaliou</span>')
-          + (PODE.equipe_ver ? ' · ' + (x.n_recebidas ? x.n_recebidas + ' avaliação(ões) · média ' + nota(x.media_recebidas) : 'ninguém avaliou') : '');
+          + (!PODE.equipe_ver ? '' : x.auto_feita ? '<span class="eq-ok">✓ se avaliou</span>' : '<span class="eq-falta">não se avaliou</span>')
+          + (PODE.equipe_ver ? ' · ' + (x.n_recebidas ? 'recebeu ' + x.n_recebidas + ' · média ' + nota(x.media_recebidas) : 'ninguém avaliou') + ' · <b>avaliou ' + (x.n_feitas || 0) + ' pessoa(s)</b>' : '');
         var bts = (PODE.equipe_ver ? '<button type="button" class="btn btn-sm btn-secondary" data-ver="' + x.pessoa_id + '">Ver</button>' : '')
           + (PODE.equipe_avaliar && !eu ? '<button type="button" class="btn btn-sm ' + (x.minha_id ? 'btn-secondary' : 'btn-primary') + '" data-av="' + x.pessoa_id + '">' + (x.minha_id ? 'Editar a minha' : 'Avaliar') + '</button>' : '');
         return '<div class="av"><div class="meio"><div class="nm">' + esc(x.nome) + (eu ? ' <span class="selo cinza">você</span>' : '') + '</div><div class="sub">' + info + '</div></div><div class="fv-bts">' + bts + '</div></div>';
@@ -1673,17 +1668,15 @@ window.EQUIPE = (function(){
   /* ---------------- formulário ---------------- */
   function formulario(p, av){
     var auto = p.id === EU.id;
-    var f = { notas: av ? JSON.parse(JSON.stringify(av.notas || {})) : {}, fortes: av ? (av.fortes || '') : '', melhorar: av ? (av.melhorar || '') : '' };
-    var html = '<div class="dica" style="margin-bottom:10px">' + (auto ? 'Seja sincero: ninguém é 5 em tudo. Isso serve para você e o seu gestor conversarem.'
-        : 'A pessoa vai ver o que você escrever, com o seu nome. Seja específico e respeitoso.') + '</div>'
+    var f = { notas: av ? JSON.parse(JSON.stringify(av.notas || {})) : {}, observacao: av ? (av.observacao || [av.fortes, av.melhorar].filter(Boolean).join('\n')) : '' };
+    var html = '<div class="dica" style="margin-bottom:10px">' + (auto ? 'Seja sincero: ninguém é 5 em tudo.' : 'Seja específico e justo.') + ' <b>Confidencial: só a Diretoria vê.</b>' + '</div>'
       + CRIT.map(function(c){
           return '<div class="fv-crit"><div><b>' + esc(c.n) + '</b><div class="dica">' + esc(c.d) + '</div></div><div class="fv-esc">'
             + [1,2,3,4,5].map(function(v){ return '<button type="button" class="fv-n' + (f.notas[c.c] === v ? ' on' : '') + '" data-c="' + c.c + '" data-v="' + v + '" title="' + ESCALA[v] + '">' + v + '</button>'; }).join('')
             + '</div></div>';
         }).join('')
       + '<div class="dica" style="margin:-2px 0 12px">1 Muito ruim · 2 Ruim · 3 Regular · 4 Bom · 5 Excelente</div>'
-      + '<div class="campo"><label class="rot">Pontos fortes</label><textarea id="eq-fortes" maxlength="2000" placeholder="' + (auto ? 'No que você é bom' : 'No que a pessoa se destaca') + '">' + esc(f.fortes) + '</textarea></div>'
-      + '<div class="campo"><label class="rot" id="eq-mel-rot">O que melhorar</label><textarea id="eq-melhorar" maxlength="2000" placeholder="' + (auto ? 'O que você quer desenvolver' : 'O que a pessoa pode fazer melhor') + '">' + esc(f.melhorar) + '</textarea></div>';
+      + '<div class="campo"><label class="rot">Observação (opcional)</label><textarea id="eq-obs" maxlength="3000" placeholder="Se quiser, comente alguma nota">' + esc(f.observacao) + '</textarea></div>';
     abrirModal((auto ? 'Autoavaliação ' : 'Avaliar · ' + p.nome + ' · ') + ano(), html, [
       { rotulo:'Cancelar' },
       { rotulo:'Salvar', cls:'btn-primary', salvando:'Salvando…', fn:function(){ return salvar(p, av, f); } }
@@ -1692,17 +1685,13 @@ window.EQUIPE = (function(){
     body.querySelectorAll('.fv-n').forEach(function(b){ b.addEventListener('click', function(){
       f.notas[b.getAttribute('data-c')] = +b.getAttribute('data-v');
       b.parentNode.querySelectorAll('.fv-n').forEach(function(z){ z.classList.toggle('on', z === b); });
-      $('eq-mel-rot').textContent = CRIT.some(function(c){ return f.notas[c.c] <= 2; }) ? 'O que melhorar * (obrigatório: nota 1 ou 2)' : 'O que melhorar';
     }); });
-    $('eq-fortes').addEventListener('input', function(e){ f.fortes = e.target.value; });
-    $('eq-melhorar').addEventListener('input', function(e){ f.melhorar = e.target.value; });
+    $('eq-obs').addEventListener('input', function(e){ f.observacao = e.target.value; });
   }
   async function salvar(p, av, f){
     var falta = CRIT.filter(function(c){ return !f.notas[c.c]; });
     if(falta.length){ toast('Falta nota em: ' + falta.map(function(c){ return c.n; }).join(', ') + '.', 'err'); return false; }
-    if(f.fortes.trim().length < 10 && f.melhorar.trim().length < 10){ toast('Escreva pelo menos os pontos fortes ou o que melhorar (uma frase).', 'err'); return false; }
-    if(CRIT.some(function(c){ return f.notas[c.c] <= 2; }) && f.melhorar.trim().length < 10){ toast('Nota 1 ou 2: escreva o que precisa melhorar.', 'err'); $('eq-melhorar').focus(); return false; }
-    var r = await P().rpc('equipe_salvar', { p:{ avaliado_id:p.id, notas:f.notas, fortes:f.fortes, melhorar:f.melhorar, versao: av ? av.atualizado_em : '' } });
+    var r = await P().rpc('equipe_salvar', { p:{ avaliado_id:p.id, notas:f.notas, observacao:f.observacao, versao: av ? av.atualizado_em : '' } });
     if(r.error) throw r.error;
     await Promise.all([carregarAv(), carregarLista()]);
     toast('Avaliação salva.');
@@ -1750,7 +1739,7 @@ window.EQUIPE = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.9';
+var APP_VERSION = '2026.12.10.10';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
