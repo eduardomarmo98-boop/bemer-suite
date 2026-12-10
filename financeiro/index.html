@@ -2467,7 +2467,7 @@ function abrirPasteItens(){
   m.className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4";
   m.innerHTML=`<div class="bg-white rounded-xl max-w-2xl w-full p-5">
     <h3 class="font-semibold mb-2 text-indigo-700">📋 Colar tabela do Excel / Google Sheets</h3>
-    <p class="text-sm text-slate-600 mb-3">Copie as células no Excel (incluindo cabeçalho se quiser), cole abaixo e clique em Importar. O sistema detecta automaticamente as colunas: <b>Descrição, Qtd, Un., Vl. Unit.</b></p>
+    <p class="text-sm text-slate-600 mb-3">Copie as células no Excel (incluindo cabeçalho se quiser), cole abaixo e clique em Importar. Vale a <b>ordem</b> das colunas, o nome não importa: <b>[Item] · Descrição · Un. · Qtd · Vl. Unit. · [Total]</b>. Com a coluna Total, o valor fica igual ao da planilha.</p>
     <textarea id="paste-area" rows="10" class="w-full border rounded-lg px-3 py-2 text-sm font-mono" placeholder="Cole aqui (Ctrl+V) — separe colunas por TAB e linhas por ENTER"></textarea>
     <div class="flex gap-2 mt-3 justify-end">
       <button id="paste-cancel" class="text-sm px-4 py-2 rounded-lg border">Cancelar</button>
@@ -2532,44 +2532,46 @@ function parsePasteItens(txt){
   return items;
 }
 function detectarColunas(data,headerRow,hasHeader){
-  const cols=Math.max(...data.map(r=>r.length));
-  // 1) Tenta pelo header
+  /* 10/12/2026 (dono: "independente do nome da coluna, tinha que colar com base na ordem"):
+     ordem esperada  [Item] | Descrição | Un | Qtd | Vl. Unit | [Total].
+     O cabeçalho só manda quando reconhece Descrição, Qtd e Unitário (aí a ordem pode ser outra);
+     senão vale a ORDEM: a descrição é a 1ª coluna de texto longo; depois dela, a 1ª coluna de texto
+     curto é a unidade e as colunas de número, na ordem, são Qtd, Unitário e Total. */
+  const cols=Math.max(...data.map(r=>r.length),headerRow?headerRow.length:0);
+  const norm=h=>String(h||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().replace(/[^a-z]/g,"");
   if(hasHeader&&headerRow){
     const m={desc:-1,qty:-1,un:-1,vu:-1,tot:-1};
     headerRow.forEach((h,i)=>{
-      const t=String(h||"").toLowerCase().replace(/[^a-zà-ÿ]/g,"");
-      if(/desc|item|servico|produto/.test(t)&&m.desc<0)m.desc=i;
-      else if(/qtd|quant|qte|qty/.test(t))m.qty=i;
-      else if(/unid|unmed|^un$|medida/.test(t))m.un=i;
-      else if(/total/.test(t)){ if(m.tot<0) m.tot=i; }
-      else if(/vlunit|prunit|preco|preunit|valor.*un/.test(t))m.vu=i;
+      const t=norm(h);if(!t)return;
+      if(m.tot<0&&/total/.test(t))m.tot=i;
+      else if(m.vu<0&&/unit|preco|^pu$|^vu$|^vlun|^valorun|^prun/.test(t))m.vu=i;
+      else if(m.qty<0&&/^(qt|qtd|qtde|quant|qte|qty)/.test(t))m.qty=i;
+      else if(m.un<0&&/^(un|und|unid|unidade|um|medida|unmed)$/.test(t))m.un=i;
+      else if(m.desc<0&&/desc|discrim|servico|produto|especific|insumo/.test(t))m.desc=i;
     });
-    if(m.desc>=0&&(m.qty>=0||m.un>=0||m.vu>=0))return m;
+    if(m.desc>=0&&m.qty>=0&&m.vu>=0)return m;
   }
-  // 2) Por tipo de conteúdo: analisa cada coluna nas 5 primeiras linhas
-  const types=[];
+  const tipo=[];
   for(let c=0;c<cols;c++){
-    let nLong=0,nShort=0,nNum=0,nCurr=0;
-    data.slice(0,5).forEach(row=>{
-      const cell=String(row[c]||"").trim();if(!cell)return;
-      const hasMonetary=/R\$/.test(cell)||/^\d{1,3}(\.\d{3})+,\d{2}$/.test(cell)||/\d+,\d{2}$/.test(cell);
-      const isPureNum=/^[\d.,]+$/.test(cell);
-      if(hasMonetary)nCurr++;
-      else if(isPureNum)nNum++;
-      else if(cell.length<=6&&!/\d/.test(cell))nShort++;
-      else nLong++;
+    let nTxt=0,nCurto=0,nNum=0,soma=0;
+    data.slice(0,30).forEach(row=>{
+      const cell=String(row[c]==null?"":row[c]).trim();if(!cell)return;
+      if(/^[R$\s\d.,%-]+$/.test(cell)&&/\d/.test(cell)){nNum++;return;}
+      if(cell.length<=6&&!/\s/.test(cell))nCurto++; else nTxt++;
+      soma+=cell.length;
     });
-    const max=Math.max(nLong,nShort,nNum,nCurr);
-    types[c]=max===0?"empty":nCurr===max?"currency":nLong===max?"long":nShort===max?"short":"num";
+    const max=Math.max(nTxt,nCurto,nNum);
+    tipo[c]=max===0?"vazio":nNum===max?"num":nTxt===max?"texto":"curto";
   }
-  const m={desc:types.indexOf("long"),qty:-1,un:-1,vu:-1};
-  if(m.desc<0)m.desc=0;
-  // Pega 1ª currency disponível como VU
-  m.vu=types.indexOf("currency");
-  m.tot=m.vu>=0?types.indexOf("currency",m.vu+1):-1;
-  // qty = 1ª num; un = 1ª short
-  m.qty=types.indexOf("num");
-  m.un=types.indexOf("short");
+  const m={desc:tipo.indexOf("texto"),qty:-1,un:-1,vu:-1,tot:-1};
+  if(m.desc<0)m.desc=tipo.indexOf("curto")>=0?tipo.indexOf("curto"):0;
+  const nums=[];
+  for(let c=m.desc+1;c<cols;c++){
+    if(tipo[c]==="num")nums.push(c);
+    else if((tipo[c]==="curto"||tipo[c]==="texto")&&m.un<0&&!nums.length)m.un=c;
+  }
+  if(nums.length===1)m.qty=nums[0];
+  else{ m.qty=nums[0]??-1; m.vu=nums[1]??-1; m.tot=nums[2]??-1; }
   return m;
 }
 function recalcItens(){
@@ -16384,7 +16386,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.10.3';
+var APP_VERSION = '2026.12.10.4';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
