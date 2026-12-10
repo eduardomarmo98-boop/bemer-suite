@@ -913,8 +913,7 @@ window.OBRA = (function(){
   function provasFiltradas(){
     var b = sem(S.fp.busca), bd = soDig(S.fp.busca);
     return S.provas.filter(function(p){
-      if(S.fp.res === 'sem_visto' && (p.visto_em || p.resultado === 'incompleta')) return false;
-      if(['contratar','nao_contratar','incompleta'].indexOf(S.fp.res) >= 0 && p.resultado !== S.fp.res) return false;
+      if(['contratar','nao_contratar'].indexOf(S.fp.res) >= 0 && p.resultado !== S.fp.res) return false;
       if(b && sem(p.candidato_nome + ' ' + (p.obra_nome || '') + ' ' + nomeFuncao(p.funcao)).indexOf(b) < 0 && !(bd.length >= 3 && soDig(p.candidato_cpf).indexOf(bd) >= 0)) return false;
       return true;
     });
@@ -927,9 +926,10 @@ window.OBRA = (function(){
       try { await carregarProvas(); } catch(e){ $('main').innerHTML = '<div class="cartao-aviso"><h1>Não foi possível carregar</h1><p>' + esc(msgErro(e)) + '</p></div>'; return; }
       if(ABA !== 'provas' || S.ficha) return;
     }
-    var cont = function(k){ return S.provas.filter(function(p){ return k === 'sem_visto' ? (!p.visto_em && p.resultado !== 'incompleta') : p.resultado === k; }).length; };
-    var chips = [['todas','Todas',S.provas.length],['contratar','Contratar',cont('contratar')],['nao_contratar','Não contratar',cont('nao_contratar')],['incompleta','Incompletas',cont('incompleta')]];
-    if(PODE.prova_ver) chips.push(['sem_visto','Sem visto do RH',cont('sem_visto')]);
+    /* 10/12/2026 (dono): sem os filtros Incompletas e Sem visto do RH — tudo fica em Todas */
+    if(['todas','contratar','nao_contratar'].indexOf(S.fp.res) < 0) S.fp.res = 'todas';
+    var cont = function(k){ return S.provas.filter(function(p){ return p.resultado === k; }).length; };
+    var chips = [['todas','Todas',S.provas.length],['contratar','Contratar',cont('contratar')],['nao_contratar','Não contratar',cont('nao_contratar')]];
     $('main').innerHTML = '<div class="cab"><h1>Prova de mão de obra</h1>'
       + (PODE.prova_aplicar ? '<button type="button" class="btn btn-laranja so-pc" id="pv-nova">+ Nova prova</button>' : '') + '</div>'
       + '<p class="area-intro">Prova prática no canteiro para ajudante, pedreiro e azulejista: a obra aplica e marca S, PS ou I em cada teste, o sistema dá o resultado e o RH dá o visto. '
@@ -1418,7 +1418,7 @@ window.OBRA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.3';
+var APP_VERSION = '2026.12.10.4';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
