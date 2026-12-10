@@ -908,7 +908,7 @@ window.OBRA = (function(){
       + '<div class="sub">nº ' + p.numero + ' · ' + esc(nomeFuncao(p.funcao)) + ' · ' + fmtData(p.data) + (p.obra_nome ? ' · ' + esc(p.obra_nome) : '')
       + (p.media != null ? ' · média ' + n2(p.media) : '') + '</div></div>'
       + '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' + seloRes(p)
-      + (p.visto_em ? '<span class="selo cinza">✓ visto RH</span>' : '') + '</div></button>';
+      + '</div></button>';
   }
   function provasFiltradas(){
     var b = sem(S.fp.busca), bd = soDig(S.fp.busca);
@@ -932,7 +932,7 @@ window.OBRA = (function(){
     var chips = [['todas','Todas',S.provas.length],['contratar','Contratar',cont('contratar')],['nao_contratar','Não contratar',cont('nao_contratar')]];
     $('main').innerHTML = '<div class="cab"><h1>Prova de mão de obra</h1>'
       + (PODE.prova_aplicar ? '<button type="button" class="btn btn-laranja so-pc" id="pv-nova">+ Nova prova</button>' : '') + '</div>'
-      + '<p class="area-intro">Prova prática no canteiro para ajudante, pedreiro e azulejista: a obra aplica e marca S, PS ou I em cada teste, o sistema dá o resultado e o RH dá o visto. '
+      + '<p class="area-intro">Prova prática no canteiro para ajudante, pedreiro e azulejista: a obra aplica e marca S, PS ou I em cada teste feito e o sistema dá o resultado. '
       + (PODE.prova_ver ? 'Você vê as provas de todas as obras.' : 'Você vê as provas que aplicou.') + '</p>'
       + '<div class="filtros">' + chips.map(function(c){ return '<button type="button" class="chip' + (S.fp.res === c[0] ? ' ativo' : '') + '" data-res="' + c[0] + '">' + c[1] + '<span class="n">' + c[2] + '</span></button>'; }).join('') + '</div>'
       + '<div class="campo"><input type="search" id="pv-busca" placeholder="Buscar por nome, CPF, obra ou função" value="' + esc(S.fp.busca) + '"></div>'
@@ -993,7 +993,7 @@ window.OBRA = (function(){
       + (p.obra_id && !S.obras.some(function(o){ return String(o.id) === String(p.obra_id); }) ? '<option value="' + p.obra_id + '" selected>' + esc(p.obra_nome || 'obra') + '</option>' : '');
     var dis = ed ? '' : ' disabled';
     var h = '<div class="cab nao-imprimir"><button type="button" class="btn btn-secondary" id="pv-voltar">← Voltar</button>'
-      + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (p.id ? '<button type="button" class="btn btn-secondary" onclick="window.print()">🖨 Imprimir</button>' : '') + '</div></div>'
+      + '<div style="display:flex;gap:8px;flex-wrap:wrap">' + (p.id ? '<button type="button" class="btn btn-secondary" id="pv-imprimir">🖨 Imprimir</button>' : '') + '</div></div>'
       + '<div class="pv-doc">'
       + '<div class="pv-titulo"><div><div class="pv-emp">BRANDÃO &amp; MARMO ENGENHARIA E CONSTRUÇÕES</div><h1>Ficha de avaliação prática — ' + esc(nomeFuncao(p.funcao)) + '</h1></div>'
       + (p.numero ? '<span class="selo cinza">nº ' + p.numero + '</span>' : '') + '</div>'
@@ -1025,12 +1025,9 @@ window.OBRA = (function(){
         }).join('')
       + '<div class="card pv-res" id="pv-res"></div>'
       + '<div class="card"><label class="rot">Observações / parecer do avaliador</label><textarea id="pv-obs" maxlength="3000"' + dis + '>' + esc(p.observacoes || '') + '</textarea></div>'
-      + '<div class="so-imprimir pv-ass"><div><span></span>Assinatura do avaliador</div><div><span></span>Visto RH</div></div>'
       + '</div>'
       + '<div class="acoes nao-imprimir pv-rodape">'
       + (ed ? '<button type="button" class="btn btn-primary" id="pv-salvar">Salvar</button>' : '')
-      + (p.id && PODE.prova_ver && p.resultado !== 'incompleta' && !p.visto_em ? '<button type="button" class="btn btn-laranja" id="pv-visto">✓ Dar o visto do RH</button>' : '')
-      + (p.id && PODE.prova_ver && p.visto_em ? '<button type="button" class="btn btn-secondary" id="pv-tirar">Tirar o visto</button>' : '')
       + (p.id && ((p.avaliador_id === EU.id && !p.visto_em) || PODE.excluir) ? '<button type="button" class="btn btn-danger" id="pv-excluir">Excluir</button>' : '')
       + '</div>';
     $('main').innerHTML = h;
@@ -1060,9 +1057,62 @@ window.OBRA = (function(){
       $('pv-obra').addEventListener('change', function(e){ var o = S.obras.find(function(x){ return String(x.id) === e.target.value; }); p.obra_id = o ? o.id : null; p.obra_nome = o ? o.nome : ''; F.sujo = true; });
       $('pv-salvar').addEventListener('click', salvarProva);
     }
-    var bv = $('pv-visto'); if(bv) bv.addEventListener('click', function(){ visto(false); });
-    var bt = $('pv-tirar'); if(bt) bt.addEventListener('click', function(){ visto(true); });
+    var bi = $('pv-imprimir'); if(bi) bi.addEventListener('click', function(){ imprimirProva(p); });
     var bx = $('pv-excluir'); if(bx) bx.addEventListener('click', excluirProva);
+  }
+  /* 10/12/2026 (dono): "a impressão está ruim" — folha própria (A4), em tabela, sem os botões da tela */
+  function imprimirProva(p){
+    var m = p.modelo, r = calc(m, p.notas), nf = {};
+    r.naoFeitos.forEach(function(t){ nf[t.id] = 1; });
+    var cor = r.resultado === 'contratar' ? '#1B7F3B' : r.resultado === 'nao_contratar' ? '#B42318' : '#B45309';
+    function cel(v){ return v ? '<span class="m m' + v + '">' + v + '</span>' : '<span class="vz">—</span>'; }
+    var linhas = m.testes.map(function(t){
+      var nt = (p.notas || {})[t.id] || {};
+      if(nf[t.id]) return '<tr class="nf"><td><b>' + esc(t.n) + '</b></td><td colspan="' + (m.criterios.length + 1) + '" class="c">Não realizado</td></tr>';
+      return '<tr><td><b>' + esc(t.n) + '</b>' + (t.dica ? '<div class="d">' + esc(t.dica) + '</div>' : '') + '</td>'
+        + m.criterios.map(function(c){ return '<td class="c">' + cel(nt[c.c]) + '</td>'; }).join('')
+        + '<td class="c b">' + (r.porTeste[t.id] != null ? n2(r.porTeste[t.id]) : 'incompleto') + '</td></tr>';
+    }).join('');
+    function campo(rot, v){ return '<div><span>' + rot + '</span><b>' + (v ? esc(v) : '&nbsp;') + '</b></div>'; }
+    var h = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Prova nº ' + (p.numero || '') + ' — ' + esc(p.candidato_nome || '') + '</title>'
+      + '<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">'
+      + '<style>@page{size:A4;margin:14mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+      + 'body{font-family:Poppins,Arial,sans-serif;color:#1F2937;font-size:11px;margin:0}'
+      + '.topo{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #FE9400;padding-bottom:8px;margin-bottom:12px}'
+      + '.emp{font-size:10px;font-weight:600;color:#00296B;letter-spacing:.4px}h1{font-size:17px;color:#00296B;margin:2px 0 0}'
+      + '.num{text-align:right;font-size:10px;color:#6B7280}.num b{display:block;font-size:14px;color:#00296B}'
+      + '.dados{display:grid;grid-template-columns:2fr 1fr 1fr;gap:6px 14px;border:1px solid #D1D5DB;border-radius:6px;padding:8px 10px;margin-bottom:12px}'
+      + '.dados div{display:flex;flex-direction:column;min-width:0}.dados span{font-size:9px;text-transform:uppercase;color:#6B7280;letter-spacing:.3px}.dados b{font-weight:600;font-size:11px;border-bottom:1px dotted #D1D5DB;min-height:15px}'
+      + 'table{width:100%;border-collapse:collapse;margin-bottom:6px}th{background:#00296B;color:#fff;font-weight:600;font-size:10px;padding:5px 6px;text-align:center}th:first-child{text-align:left}'
+      + 'th small{display:block;font-weight:400;opacity:.85}td{border:1px solid #D1D5DB;padding:5px 6px;vertical-align:middle}td.c{text-align:center}td.b{font-weight:700;color:#00296B;font-size:12px}'
+      + '.d{font-size:9px;color:#6B7280;font-weight:400}tr.nf td{color:#9CA3AF;background:#F9FAFB;font-style:italic}tr.nf td b{color:#9CA3AF}'
+      + '.m{display:inline-block;min-width:26px;padding:2px 4px;border-radius:4px;font-weight:700}.mS{background:#DCFCE7;color:#166534}.mPS{background:#FEF3C7;color:#92400E}.mI{background:#FEE2E2;color:#991B1B}.vz{color:#9CA3AF}'
+      + '.leg{font-size:9px;color:#6B7280;margin-bottom:12px}'
+      + '.res{display:flex;justify-content:space-between;align-items:center;border:2px solid ' + cor + ';border-radius:8px;padding:10px 14px;margin-bottom:12px}'
+      + '.res .md span,.res .rs span{display:block;font-size:9px;text-transform:uppercase;color:#6B7280}.res .md b{font-size:22px;color:#00296B}.res .rs{text-align:right}.res .rs b{font-size:20px;color:' + cor + '}'
+      + '.mot{font-size:10px;margin-top:2px;color:' + cor + '}.obs{border:1px solid #D1D5DB;border-radius:6px;padding:8px 10px;min-height:60px;white-space:pre-wrap;margin-bottom:34px}'
+      + 'h2{font-size:10px;text-transform:uppercase;color:#00296B;margin:0 0 4px;letter-spacing:.3px}'
+      + '.ass{display:flex;gap:40px}.ass div{flex:1;text-align:center;border-top:1px solid #111;padding-top:4px;font-size:10px}.ass small{display:block;color:#6B7280}'
+      + '.rod{margin-top:18px;font-size:8px;color:#9CA3AF;text-align:center}</style></head><body>'
+      + '<div class="topo"><div><div class="emp">BRANDÃO &amp; MARMO ENGENHARIA E CONSTRUÇÕES</div><h1>Prova prática de mão de obra — ' + esc(nomeFuncao(p.funcao)) + '</h1></div>'
+      + '<div class="num">' + (p.numero ? 'Prova<b>nº ' + p.numero + '</b>' : '') + '</div></div>'
+      + '<div class="dados">' + campo('Candidato', p.candidato_nome) + campo('CPF', p.candidato_cpf ? fmtCpf(p.candidato_cpf) : '') + campo('Telefone', p.candidato_telefone)
+      + campo('Obra', p.obra_nome) + campo('Data da prova', p.data ? fmtData(p.data) : '') + campo('Avaliador', nomeAval(p))
+      + '<div style="grid-column:1/-1"><span>Experiência informada</span><b>' + (p.experiencia ? esc(p.experiencia) : '&nbsp;') + '</b></div></div>'
+      + '<table><thead><tr><th>Teste</th>' + m.criterios.map(function(c){ return '<th>' + esc(c.n) + '<small>peso ' + Math.round(c.peso * 100) + '%' + (c.trava ? ' · “I” reprova' : '') + '</small></th>'; }).join('') + '<th>Média do teste</th></tr></thead><tbody>' + linhas + '</tbody></table>'
+      + '<div class="leg">S = Satisfatório (10) · PS = Parcialmente satisfatório (5) · I = Insatisfatório (0). Média do teste = notas × pesos. A média geral considera só os testes realizados (' + r.feitos + ' de ' + m.testes.length + '). Média ≥ ' + n1(m.corte || 5) + ' = contratar.</div>'
+      + '<div class="res"><div class="md"><span>Média geral</span><b>' + n2(r.media) + '</b></div><div class="rs"><span>Resultado</span><b>' + RES[r.resultado] + '</b>'
+      + (r.motivo ? '<div class="mot">' + esc(r.motivo) + '</div>' : '')
+      + (r.acompanhar ? '<div class="mot" style="color:#B45309">Média abaixo de ' + n1(m.acompanhar || 7) + ': acompanhar na experiência</div>' : '') + '</div></div>'
+      + '<h2>Observações / parecer do avaliador</h2><div class="obs">' + (p.observacoes ? esc(p.observacoes) : '') + '</div>'
+      + '<div class="ass"><div>' + esc(nomeAval(p)) + '<small>Avaliador</small></div><div>' + esc(p.candidato_nome || '') + '<small>Candidato</small></div></div>'
+      + '<div class="rod">BeMer · Avaliações · impresso em ' + fmtData(hoje()) + '</div>'
+      + '<script>window.onload=function(){setTimeout(function(){window.print();},350);};<\/script></body></html>';
+    var w = window.open('', '_blank');
+    if(w){ w.document.open(); w.document.write(h); w.document.close(); return; }
+    var fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0';
+    document.body.appendChild(fr); fr.contentDocument.open(); fr.contentDocument.write(h.replace(/<script>[\s\S]*?<\/script>/, '')); fr.contentDocument.close();
+    setTimeout(function(){ fr.contentWindow.focus(); fr.contentWindow.print(); setTimeout(function(){ fr.remove(); }, 2000); }, 400);
   }
   function nomeAval(p){ return p.avaliador_nome || (p.avaliador_id === EU.id ? EU.nome : '—'); }
   function desenharRes(){
@@ -1418,7 +1468,7 @@ window.OBRA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.4';
+var APP_VERSION = '2026.12.10.5';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
