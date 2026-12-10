@@ -693,6 +693,12 @@ span.pv-b{display:inline-flex;align-items:center;justify-content:center;min-widt
 .selo.fs-feita{background:var(--ok-fundo);color:var(--ok)}
 .av.fv-pendente{border-left-color:var(--laranja)} .av.fv-saida{border-left-color:var(--erro)} .av.fv-feita{border-left-color:#2E7D32}
 div.av{cursor:default}
+/* 10/12/2026: teste não feito / incompleto na prova */
+.pv-limpar{margin-left:auto;margin-right:8px;font-size:12px;color:var(--texto2);text-decoration:underline;background:none;border:0;cursor:pointer}
+.pv-teste.pv-naofeito{opacity:.6}
+.pv-teste.pv-naofeito .pv-mt{background:#EEF0F3;color:#5B6576;font-size:12px}
+.pv-teste.pv-parcial{border-color:var(--laranja)}
+.pv-teste.pv-parcial .pv-mt{background:#FFF3E0;color:#B45309;font-size:12px}
 /* 10/12/2026: o que já foi feito, claro */
 .fv-blocos .bloco{text-align:left;cursor:pointer;font:inherit}
 .fv-blocos .bloco.on{border-color:var(--azul);box-shadow:0 0 0 2px var(--azul) inset}
@@ -851,24 +857,31 @@ window.OBRA = (function(){
   function trimestre(){ var d = new Date(); return (Math.floor(d.getMonth() / 3) + 1) + 'º trimestre de ' + d.getFullYear(); }
 
   /* ---------- a conta da prova (igual a perfil._prova_calc) ---------- */
+  /* 10/12/2026 (dono): só os testes feitos contam — teste sem marcação = não feito (fora da média);
+     começado e não terminado = incompleta. Igual a perfil._prova_calc (0148). */
   function calc(m, notas){
-    var medias = [], falta = false, trava = null, porTeste = {};
+    var medias = [], trava = null, porTeste = {}, naoFeitos = [], parciais = [], nc = (m.criterios || []).length;
     (m.testes || []).forEach(function(t){
-      var soma = 0, pesos = 0, nt = (notas || {})[t.id] || {};
+      var soma = 0, pesos = 0, marcas = 0, tr = null, nt = (notas || {})[t.id] || {};
       (m.criterios || []).forEach(function(c){
         var v = nt[c.c];
-        if(!(v in NOTA)){ falta = true; return; }
-        soma += NOTA[v] * c.peso; pesos += c.peso;
-        if(v === 'I' && c.trava && !trava) trava = c.n + ' insatisfatória em ' + t.n;
+        if(!(v in NOTA)) return;
+        marcas++; soma += NOTA[v] * c.peso; pesos += c.peso;
+        if(v === 'I' && c.trava && !tr) tr = c.n + ' insatisfatória em ' + t.n;
       });
-      if(pesos >= 0.999){ var x = Math.round(soma / pesos * 100) / 100; medias.push(x); porTeste[t.id] = x; }
+      if(!marcas){ naoFeitos.push(t); return; }
+      if(marcas < nc){ parciais.push(t); return; }
+      if(tr && !trava) trava = tr;
+      if(pesos > 0){ var x = Math.round(soma / pesos * 100) / 100; medias.push(x); porTeste[t.id] = x; }
     });
-    if(falta || !medias.length) return { media:null, resultado:'incompleta', motivo:null, acompanhar:false, porTeste:porTeste };
+    var extra = { porTeste:porTeste, naoFeitos:naoFeitos, parciais:parciais, feitos:medias.length };
+    function r(o){ for(var k in extra) o[k] = extra[k]; return o; }
+    if(parciais.length || !medias.length) return r({ media:null, resultado:'incompleta', motivo:null, acompanhar:false });
     var media = Math.round(medias.reduce(function(a, b){ return a + b; }, 0) / medias.length * 100) / 100;
-    if(trava) return { media:media, resultado:'nao_contratar', motivo:trava, acompanhar:false, porTeste:porTeste };
+    if(trava) return r({ media:media, resultado:'nao_contratar', motivo:trava, acompanhar:false });
     var corte = m.corte == null ? 5 : m.corte, ac = m.acompanhar == null ? 7 : m.acompanhar;
-    if(media >= corte) return { media:media, resultado:'contratar', motivo:null, acompanhar:media < ac, porTeste:porTeste };
-    return { media:media, resultado:'nao_contratar', motivo:'Média abaixo de ' + n1(corte), acompanhar:false, porTeste:porTeste };
+    if(media >= corte) return r({ media:media, resultado:'contratar', motivo:null, acompanhar:media < ac });
+    return r({ media:media, resultado:'nao_contratar', motivo:'Média abaixo de ' + n1(corte), acompanhar:false });
   }
 
   /* =================================================================
@@ -999,7 +1012,9 @@ window.OBRA = (function(){
       + '<b>“I” em ' + m.criterios.filter(function(c){ return c.trava; }).map(function(c){ return esc(c.n); }).join(' ou ') + ' reprova.</b></div>'
       + m.testes.map(function(t){
           var nt = p.notas[t.id] || {};
-          return '<div class="card pv-teste"><div class="pv-th"><h2>' + esc(t.n) + '</h2><span class="pv-mt" id="pv-mt-' + t.id + '">' + (r.porTeste[t.id] != null ? n2(r.porTeste[t.id]) : '—') + '</span></div>'
+          return '<div class="card pv-teste" id="pv-card-' + t.id + '"><div class="pv-th"><h2>' + esc(t.n) + '</h2>'
+            + (ed ? '<button type="button" class="pv-limpar nao-imprimir" data-limpar="' + t.id + '" title="Apagar as marcações deste teste (não foi feito)">limpar</button>' : '')
+            + '<span class="pv-mt" id="pv-mt-' + t.id + '">' + (r.porTeste[t.id] != null ? n2(r.porTeste[t.id]) : '—') + '</span></div>'
             + '<div class="dica" style="margin-bottom:8px">' + esc(t.dica || '') + '</div>'
             + m.criterios.map(function(c){
                 return '<div class="pv-crit"><div class="pv-cn"><b>' + esc(c.n) + '</b> <span class="dica">' + Math.round(c.peso * 100) + '%</span><div class="dica">' + esc(c.dica || '') + '</div></div>'
@@ -1032,6 +1047,11 @@ window.OBRA = (function(){
         b.parentNode.querySelectorAll('.pv-b').forEach(function(x){ x.classList.toggle('on', x === b && !!p.notas[t][c]); });
         desenharRes();
       }); });
+      document.querySelectorAll('[data-limpar]').forEach(function(b){ b.addEventListener('click', function(){
+        var t = b.getAttribute('data-limpar'); delete p.notas[t]; F.sujo = true;
+        document.querySelectorAll('.pv-b[data-t="' + t + '"]').forEach(function(x){ x.classList.remove('on'); });
+        desenharRes();
+      }); });
       [['pv-nome','candidato_nome'],['pv-tel','candidato_telefone'],['pv-exp','experiencia'],['pv-data','data'],['pv-obs','observacoes']].forEach(function(x){
         $(x[0]).addEventListener('input', function(e){ p[x[1]] = e.target.value; F.sujo = true; });
       });
@@ -1047,16 +1067,23 @@ window.OBRA = (function(){
   function nomeAval(p){ return p.avaliador_nome || (p.avaliador_id === EU.id ? EU.nome : '—'); }
   function desenharRes(){
     var p = S.ficha.p, r = calc(p.modelo, p.notas), el = $('pv-res'); if(!el) return;
-    Object.keys(r.porTeste).concat(p.modelo.testes.map(function(t){ return t.id; })).forEach(function(id){ var x = $('pv-mt-' + id); if(x) x.textContent = r.porTeste[id] != null ? n2(r.porTeste[id]) : '—'; });
-    var feitas = 0, total = p.modelo.testes.length * p.modelo.criterios.length;
-    p.modelo.testes.forEach(function(t){ p.modelo.criterios.forEach(function(c){ if(((p.notas || {})[t.id] || {})[c.c]) feitas++; }); });
+    var nf = {}, pc = {}; r.naoFeitos.forEach(function(t){ nf[t.id] = 1; }); r.parciais.forEach(function(t){ pc[t.id] = 1; });
+    p.modelo.testes.forEach(function(t){
+      var x = $('pv-mt-' + t.id); if(x) x.textContent = r.porTeste[t.id] != null ? n2(r.porTeste[t.id]) : nf[t.id] ? 'não feito' : pc[t.id] ? 'incompleto' : '—';
+      var cd = $('pv-card-' + t.id); if(cd){ cd.classList.toggle('pv-naofeito', !!nf[t.id]); cd.classList.toggle('pv-parcial', !!pc[t.id]); }
+    });
+    var nT = p.modelo.testes.length;
+    var info = r.parciais.length
+      ? 'Termine ' + r.parciais.map(function(t){ return '<b>' + esc(t.n) + '</b>'; }).join(', ') + ' — ou toque em “limpar” se não foi feito. Pode salvar e completar depois.'
+      : !r.feitos ? 'Marque pelo menos um teste completo. Teste que o candidato não fez fica em branco.'
+      : 'Resultado com ' + r.feitos + ' de ' + nT + ' teste(s)' + (r.naoFeitos.length ? ' · não feito(s): ' + r.naoFeitos.map(function(t){ return esc(t.n); }).join(', ') : '') + '.';
     el.className = 'card pv-res r-' + r.resultado;
     el.innerHTML = '<div class="pv-rl"><div><div class="dica">Média geral</div><div class="pv-media">' + n2(r.media) + '</div></div>'
       + '<div style="text-align:right"><div class="dica">Resultado</div><div class="pv-resultado">' + RES[r.resultado] + '</div></div></div>'
-      + (r.resultado === 'incompleta' ? '<div class="dica">Marcadas ' + feitas + ' de ' + total + '. Pode salvar e completar depois.</div>' : '')
+      + '<div class="dica">' + info + '</div>'
       + (r.motivo ? '<div class="pv-motivo">' + esc(r.motivo) + '</div>' : '')
       + (r.acompanhar ? '<div class="pv-motivo ac">Passou com média abaixo de ' + n1(p.modelo.acompanhar || 7) + ': acompanhar de perto no período de experiência.</div>' : '')
-      + '<div class="dica" style="margin-top:6px">Média ≥ ' + n1(p.modelo.corte || 5) + ' = contratar. Média de cada teste = soma das notas × peso.</div>';
+      + '<div class="dica" style="margin-top:6px">Média ≥ ' + n1(p.modelo.corte || 5) + ' = contratar. Média de cada teste = soma das notas × peso; a média geral usa só os testes feitos.</div>';
   }
   async function buscarAnteriores(){
     var F = S.ficha; if(!F) return;
@@ -1391,7 +1418,7 @@ window.OBRA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.2';
+var APP_VERSION = '2026.12.10.3';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
