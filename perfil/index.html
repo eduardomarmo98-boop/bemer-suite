@@ -1283,11 +1283,14 @@ window.OBRA = (function(){
     var el = $('fv-lista'); if(!el) return;
     if(S.ff.vista === 'ranking' && PODE.forn_ver) return desenharRanking(el);
     var l = fornFiltrados();
-    if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.ff.sit === 'avaliar' ? 'Nada a avaliar com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
+    /* 0153: a regra do vínculo com a obra no Docs ficou (decisão do dono); quem não tem obra vê o porquê */
+    var semObra = PODE.forn_avaliar && !PODE.forn_ver && !(S.forn || []).some(function(x){ return x.pode_avaliar; });
+    var avisoObra = semObra ? '<div class="pv-aviso" style="border-color:#FE9400;background:#fff7ed;color:#9a3412"><b>Você não está vinculado a nenhuma obra no Docs.</b> Só avalia quem está na obra. Peça o vínculo ao responsável pelo cadastro no Docs.</div>' : '';
+    if(!l.length){ el.innerHTML = avisoObra + '<div class="vazio">' + (S.ff.sit === 'avaliar' ? 'Nada a avaliar com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
     var grupos = {}, ordem = [];
     l.forEach(function(x){ if(!grupos[x.obra_id]){ grupos[x.obra_id] = []; ordem.push(x.obra_id); } grupos[x.obra_id].push(x); });
     /* 10/12/2026 (dono): o que já foi feito precisa ficar claro — progresso da obra, quem avaliou, nota e "Ver" */
-    el.innerHTML = ordem.map(function(oid){
+    el.innerHTML = avisoObra + ordem.map(function(oid){
       var g = grupos[oid].slice().sort(function(a, b){ return ORDEM_SIT[a.situacao] - ORDEM_SIT[b.situacao] || String(a.empresa_nome).localeCompare(b.empresa_nome); });
       var tudo = S.forn.filter(function(z){ return z.obra_id === oid; });
       var feitas = tudo.filter(function(z){ return z.situacao === 'feita'; }).length;
@@ -1739,7 +1742,7 @@ window.EQUIPE = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.10';
+var APP_VERSION = '2026.12.10.11';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
