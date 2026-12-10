@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<meta name="robots" content="noindex,nofollow"/>
+<meta name="referrer" content="no-referrer"/>
+<meta name="theme-color" content="#00296B"/>
+<title>Avalie a B&amp;M · Brandão &amp; Marmo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+<!-- 10/12/2026 (0151): o FORNECEDOR avalia os departamentos da B&M, sem login.
+     O código do link (#t=…) é a chave; quem valida é o banco, pela edge perfil-teste. -->
+<style>
+:root{--azul:#00296B;--azul-escuro:#001B4D;--laranja:#FE9400;--laranja-txt:#8A5000;--texto:#0F1B2D;--texto2:#4F5B6D;
+  --borda:#E3E7ED;--fundo:#F5F7FA;--erro:#9B1C14;--erro-fundo:#FDECEB;--ok:#1B5E34;--ok-fundo:#E7F5EC}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Poppins,system-ui,sans-serif;background:var(--fundo);color:var(--texto);font-size:15px;-webkit-font-smoothing:antialiased}
+button,input,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid var(--laranja);outline-offset:2px}
+.topo{background:var(--azul);color:#fff;padding:14px 18px;padding-top:calc(14px + env(safe-area-inset-top));border-bottom:4px solid var(--laranja)}
+.topo b{display:block;font-size:16px;letter-spacing:.3px}
+.topo small{opacity:.8;font-size:12px}
+.corpo{max-width:720px;margin:0 auto;padding:22px 16px 40px}
+h1{font-size:22px;color:var(--azul);line-height:1.3;margin-bottom:8px}
+.p{line-height:1.55;margin-bottom:14px;color:var(--texto2)}
+.dep{background:#fff;border:1px solid var(--borda);border-radius:12px;padding:14px;margin-bottom:10px}
+.dep .n{font-weight:600;color:var(--azul)}
+.dep .d{font-size:12.5px;color:var(--texto2);margin:2px 0 10px}
+.esc{display:flex;gap:6px;flex-wrap:wrap}
+.esc button{min-width:46px;height:44px;border-radius:10px;border:1px solid var(--borda);background:#fff;font-weight:700;font-size:16px}
+.esc button.on{background:var(--azul);color:#fff;border-color:var(--azul)}
+.esc button.nt{font-size:12px;font-weight:500;padding:0 10px;color:var(--texto2)}
+.esc button.nt.on{background:#EEF0F3;color:var(--texto);border-color:#C9D1DD}
+.leg{font-size:12px;color:var(--texto2);margin:-2px 0 14px}
+label{display:block;font-weight:600;margin:16px 0 6px;color:var(--azul)}
+input,textarea{width:100%;border:1px solid #C9D1DD;border-radius:10px;padding:11px 12px;background:#fff}
+textarea{min-height:110px;resize:vertical}
+.btn{width:100%;min-height:54px;border-radius:12px;background:var(--azul);color:#fff;font-weight:700;font-size:17px;margin-top:20px}
+.btn:disabled{opacity:.5}
+.aviso{background:var(--erro-fundo);color:var(--erro);border-radius:10px;padding:12px 14px;margin-top:12px;line-height:1.45}
+.fim{background:var(--ok-fundo);color:var(--ok);border-radius:12px;padding:22px;text-align:center;line-height:1.55}
+.fim b{display:block;font-size:20px;margin-bottom:6px}
+.carregando{padding:40px 0;text-align:center;color:var(--texto2)}
+</style>
+</head>
+<body>
+<div class="topo"><b>BRANDÃO &amp; MARMO</b><small>Engenharia e Construções · Avaliação da B&amp;M pelo fornecedor</small></div>
+<div class="corpo" id="corpo"><div class="carregando">Carregando…</div></div>
+<script>
+var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
+var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
+var FUNCAO = SUPABASE_URL + '/functions/v1/perfil-teste';
+var TOKEN = ((location.hash || '').match(/t=([0-9a-f]{64})/) || [])[1] || '';
+var D = null, NOTAS = {};
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); }
+function chamar(corpo){
+  return fetch(FUNCAO, { method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_ANON_KEY, Authorization:'Bearer ' + SUPABASE_ANON_KEY }, body:JSON.stringify(corpo) })
+    .then(function(r){ return r.json(); });
+}
+function erro(m){ $('corpo').innerHTML = '<h1>Não foi possível abrir</h1><div class="aviso">' + esc(m) + '</div>'; }
+function desenhar(){
+  var h = '<h1>Como foi trabalhar com a B&amp;M?</h1>'
+    + '<p class="p"><b>' + esc(D.empresa) + '</b> · obra <b>' + esc(D.obra) + '</b><br>Sua opinião ajuda a melhorar a forma como a nossa equipe trabalha com os fornecedores. Dê nota de 1 a 5 a cada departamento; se não teve contato com algum, marque “Não tive contato”. Leva 2 minutos.</p>'
+    + '<p class="leg">1 Muito ruim · 2 Ruim · 3 Regular · 4 Bom · 5 Excelente</p>'
+    + D.deptos.map(function(d){
+        return '<div class="dep"><div class="n">' + esc(d.n) + '</div><div class="d">' + esc(d.d) + '</div><div class="esc" data-d="' + d.c + '">'
+          + [1,2,3,4,5].map(function(v){ return '<button type="button" data-v="' + v + '">' + v + '</button>'; }).join('')
+          + '<button type="button" class="nt" data-v="0">Não tive contato</button></div></div>';
+      }).join('')
+    + '<label for="com">O que a B&amp;M pode melhorar? O que funcionou bem?</label><textarea id="com" maxlength="3000"></textarea>'
+    + '<label for="nome">Seu nome *</label><input id="nome" maxlength="120" autocomplete="name">'
+    + '<div id="msg"></div><button type="button" class="btn" id="enviar">Enviar avaliação</button>';
+  $('corpo').innerHTML = h;
+  document.querySelectorAll('.esc button').forEach(function(b){ b.addEventListener('click', function(){
+    var d = b.parentNode.getAttribute('data-d'), v = +b.getAttribute('data-v');
+    if(v) NOTAS[d] = v; else delete NOTAS[d];
+    b.parentNode.querySelectorAll('button').forEach(function(z){ z.classList.toggle('on', z === b); });
+  }); });
+  $('enviar').addEventListener('click', enviar);
+}
+function enviar(){
+  var nome = $('nome').value.trim(), com = $('com').value.trim(), m = $('msg');
+  m.innerHTML = '';
+  if(!Object.keys(NOTAS).length){ m.innerHTML = '<div class="aviso">Dê nota a pelo menos um departamento.</div>'; return; }
+  if(Object.keys(NOTAS).some(function(k){ return NOTAS[k] <= 2; }) && com.length < 10){ m.innerHTML = '<div class="aviso">Nota 1 ou 2: conte no comentário o que aconteceu.</div>'; $('com').focus(); return; }
+  if(nome.length < 3){ m.innerHTML = '<div class="aviso">Escreva o seu nome.</div>'; $('nome').focus(); return; }
+  var b = $('enviar'); b.disabled = true; b.textContent = 'Enviando…';
+  chamar({ acao:'bm_responder', token:TOKEN, respostas:{ notas:NOTAS, respondente:nome, comentario:com } }).then(function(r){
+    if(!r.ok){ m.innerHTML = '<div class="aviso">' + esc(r.erro || 'Não foi possível enviar.') + '</div>'; b.disabled = false; b.textContent = 'Enviar avaliação'; return; }
+    $('corpo').innerHTML = '<div class="fim"><b>Obrigado!</b>Sua avaliação foi enviada para a Brandão &amp; Marmo.<br>Pode fechar esta página.</div>';
+  }, function(){ m.innerHTML = '<div class="aviso">Sem conexão. Tente de novo.</div>'; b.disabled = false; b.textContent = 'Enviar avaliação'; });
+}
+if(!TOKEN) erro('Link incompleto. Confira se copiou o endereço inteiro.');
+else chamar({ acao:'bm_abrir', token:TOKEN }).then(function(r){
+  if(!r.ok) return erro(r.erro || 'Link inválido.');
+  D = r.dados; desenhar();
+}, function(){ erro('Sem conexão. Tente de novo em instantes.'); });
+</script>
+</body>
+</html>
