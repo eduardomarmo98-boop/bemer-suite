@@ -16379,7 +16379,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.10.1';
+var APP_VERSION = '2026.12.10.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -21433,15 +21433,15 @@ function bmAssuntoComObra(p){
   (podeL ?
   '<div class="bg-white rounded-xl border p-5 mb-4" id="rec-nova">' +
     '<div class="flex items-center justify-between gap-2 flex-wrap mb-1"><h3 class="font-semibold text-indigo-700">➕ Nova medição de receita</h3>' +
-      (temItens ? '<div class="flex items-center gap-2"><span class="text-[11px] text-slate-500 hidden sm:inline">Teclado como no Excel: ↑ ↓ ← → e Enter andam entre as células</span>' +
+      (temItens ? '<div class="flex items-center gap-2 no-print"><span class="text-[11px] text-slate-500 hidden sm:inline">Teclado como no Excel: ↑ ↓ ← → e Enter andam entre as células</span>' +
         '<button type="button" id="rec-cheia" class="text-xs px-3 py-1.5 rounded-lg border font-semibold hover:bg-slate-50">⛶ Ampliar</button></div>' : "") + '</div>' +
     (temItens ?
       (usaLados
-        ? '<p class="text-xs text-slate-500 mb-3">Informe o <b>R$</b> executado nesta medição em <b>material</b> e em <b>mão de obra</b> de cada item; o % (sobre o valor daquele lado) aparece embaixo. O total do item = material + mão de obra; cada lado trava quando o saldo dele acaba. Item sem divisão mede o total.</p>'
-        : '<p class="text-xs text-slate-500 mb-3">Informe o <b>valor (R$) executado nesta medição</b> em cada item; o % do item aparece embaixo. O item trava quando o saldo acaba.</p>') + tabela +
+        ? '<p class="text-xs text-slate-500 mb-3 no-print">Informe o <b>R$</b> executado nesta medição em <b>material</b> e em <b>mão de obra</b> de cada item; o % (sobre o valor daquele lado) aparece embaixo. O total do item = material + mão de obra; cada lado trava quando o saldo dele acaba. Item sem divisão mede o total.</p>'
+        : '<p class="text-xs text-slate-500 mb-3 no-print">Informe o <b>valor (R$) executado nesta medição</b> em cada item; o % do item aparece embaixo. O item trava quando o saldo acaba.</p>') + tabela +
       '<div class="grid sm:grid-cols-3 gap-3 mt-3">' +
         '<div class="sm:col-span-2"><label class="text-xs font-semibold uppercase text-slate-600">Descrição *</label><input id="rec-desc" placeholder="Ex.: Medição 03 — maio/2026" class="w-full border rounded-lg px-3 py-2 mt-1"/></div>' +
-        '<div><label class="text-xs font-semibold uppercase text-slate-600">📎 Comprovante da medição</label><input id="rec-file" type="file" accept="application/pdf,image/*,.xls,.xlsx,.doc,.docx" class="block mt-2 text-xs"/><p class="text-[11px] text-slate-500 mt-1">Boletim assinado pelo cliente, planilha ou foto. Dá para anexar depois na lista.</p></div>' +
+        '<div><label class="text-xs font-semibold uppercase text-slate-600">📎 Comprovante da medição</label><input id="rec-file" type="file" accept="application/pdf,image/*,.xls,.xlsx,.doc,.docx" class="block mt-2 text-xs"/><p class="text-[11px] text-slate-500 mt-1 no-print">Boletim assinado pelo cliente, planilha ou foto. Dá para anexar depois na lista.</p></div>' +
       '</div>'
     :
       '<div class="grid sm:grid-cols-4 gap-3">' +
@@ -26125,6 +26125,212 @@ seg+
 (s.justificativaEscolha?'<p style="margin-top:12px"><b>Justificativa:</b> '+e(s.justificativaEscolha)+'</p>':'')+
 '<p style="margin-top:16px;font-size:9px;color:#94a3b8;text-align:center">'+e(cfg.nomeEmpresa||"")+' · Solicitação de Contrato gerada em '+e(fmtDate(Date.now()))+'</p>'+
 '</body></html>';
+  };
+})();
+
+</script>
+<script>
+/* =====================================================================
+   custos-impressao.js — 10/12/2026 (dono): "a impressão está ruim, mal
+   estruturada". O 🖨 do canto superior direito imprime QUALQUER tela; antes
+   jogava o HTML da tela no papel (botões, campos, rolagens, cores de tela).
+   Agora monta uma FOLHA A4 limpa, no padrão da prova de mão de obra:
+     · cabeçalho B&M (azul 294 / laranja 2013, Poppins) com o título da tela;
+     · campos viram texto (valor digitado / opção escolhida / ☑ ☐);
+     · botões, filtros vazios, anexos e "← Voltar" somem;
+     · tabelas com cabeçalho azul, linhas que não quebram no meio;
+     · gráficos (canvas) viram imagem; tabela larga → folha deitada;
+     · janela aberta por cima (modal) → imprime só ela;
+     · rodapé com quem imprimiu e quando.
+   Abre numa janela própria (ou iframe, se o navegador bloquear) e chama a
+   impressão de lá. Fica no fim da página (depois do custos-modelos.js).
+   ===================================================================== */
+(function(){
+  "use strict";
+  function escH(v){ return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function agora(){ var d = new Date(); function p(n){ return String(n).padStart(2, "0"); } return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes()); }
+  function visivel(el){ if(!el || !el.getClientRects) return false; var cs = getComputedStyle(el); return cs.display !== "none" && cs.visibility !== "hidden" && el.getClientRects().length > 0; }
+
+  /* o que imprimir: janela aberta por cima (a última visível) ou a tela */
+  function origem(){
+    var ovs = [].slice.call(document.querySelectorAll(".fixed.inset-0")).filter(function(o){ return visivel(o) && o.querySelector("div"); });
+    var ov = ovs.pop();
+    if(ov){ var cx = ov.firstElementChild && ov.firstElementChild.tagName === "DIV" ? ov.firstElementChild : ov; return { el:cx, modal:true }; }
+    return { el:document.querySelector("#app main") || document.querySelector("main") || document.getElementById("app") || document.body, modal:false };
+  }
+  /* título: o h1/h2/h3 principal (sem emoji) */
+  function titulo(cl, modal){
+    var h = cl.querySelector(modal ? "h3,h2,h1" : "h2,h1,h3");
+    var t = h ? h.textContent : document.title;
+    t = String(t || "").replace(/[\u{1F000}-\u{1FAFF}☀-➿️⬀-⯿]/gu, "").replace(/\s+/g, " ").trim();
+    return { t:t || "Custos", h:h };
+  }
+
+  function limpar(orig, cl){
+    /* 1) campos → texto (lê o valor do ORIGINAL, na mesma ordem) */
+    var oi = orig.querySelectorAll("input,select,textarea"), ci = cl.querySelectorAll("input,select,textarea");
+    for(var i = 0; i < ci.length; i++){
+      var o = oi[i], c = ci[i]; if(!o || !c) continue;
+      var sp = document.createElement("span"), tp = (o.type || "").toLowerCase(), txt = null;
+      if(o.tagName === "SELECT"){
+        if(o.classList.contains("bm-combo-sel") || !visivel(o)){ c.remove(); continue; }
+        var op = o.options[o.selectedIndex]; txt = op && op.value !== "" ? op.textContent.trim() : "";
+        if(!txt){ c.remove(); continue; }
+      } else if(tp === "checkbox" || tp === "radio"){
+        if(!visivel(o)){ c.remove(); continue; }
+        txt = o.checked ? "☑" : "☐";
+      } else if(tp === "file" || tp === "hidden" || tp === "button" || tp === "submit" || tp === "search" || tp === "range" || tp === "color"){
+        c.remove(); continue;
+      } else {
+        if(!visivel(o)){ c.remove(); continue; }
+        txt = String(o.value || "").trim();
+        if(tp === "date" && /^\d{4}-\d{2}-\d{2}$/.test(txt)) txt = txt.slice(8, 10) + "/" + txt.slice(5, 7) + "/" + txt.slice(0, 4);
+        if(!txt){ sp.className = "pr-vazio"; txt = "—"; }
+      }
+      sp.className = (sp.className ? sp.className + " " : "") + "pr-campo" + (o.tagName === "TEXTAREA" ? " pr-texto" : "");
+      sp.textContent = txt;
+      c.parentNode.replaceChild(sp, c);
+    }
+    /* 2) gráficos: canvas → imagem */
+    var oc = orig.querySelectorAll("canvas"), cc = cl.querySelectorAll("canvas");
+    for(var k = 0; k < cc.length; k++){ try{ var im = document.createElement("img"); im.src = oc[k].toDataURL("image/png"); im.style.maxWidth = "100%"; cc[k].parentNode.replaceChild(im, cc[k]); }catch(e){ cc[k].remove(); } }
+    /* 3) botões: o que é texto dentro de tabela/lista (nº com link) fica como texto; o resto sai */
+    [].slice.call(cl.querySelectorAll("button,a[href^='#'],a[href^='javascript'],[role=button]")).forEach(function(b){
+      var t = (b.textContent || "").trim(), dentro = b.closest("td,th,li");
+      if((dentro || /underline/.test(b.className || "")) && t && !/^[✕×✓▸▾⋯…]/.test(t) && t.length < 60 && !/^(🖨|✏|🗑|📎|👁|➕|\+|Editar|Excluir|Remover|Ver|Abrir|Detalhes|🔎)/.test(t)){
+        var s = document.createElement("span"); s.textContent = t; b.parentNode.replaceChild(s, b);
+      } else b.remove();
+    });
+    /* 4) o que não serve no papel */
+    [].slice.call(cl.querySelectorAll(".no-print,.nao-imprimir,[data-bm-sem-impressao],.bm-combo-lst,label:empty,script,style,template,iframe,video,audio")).forEach(function(x){ x.remove(); });
+    [].slice.call(cl.querySelectorAll(".pr-vazio")).forEach(function(v){
+      if(v.closest("td,th")) return;
+      var box = v.parentElement;
+      while(box && box !== cl && !box.querySelector("label") && box.parentElement && box.parentElement.children.length <= 2) box = box.parentElement;
+      if(box && box !== cl && box.querySelectorAll(".pr-campo").length === 1 && box.textContent.length < 120) box.remove(); else v.remove();
+    });
+    /* rótulos que ficaram sem campo (filtros vazios) */
+    [].slice.call(cl.querySelectorAll("label")).forEach(function(l){
+      var p = l.parentElement; if(p && !p.querySelector(".pr-campo") && p.children.length === 1 && !p.textContent.replace(l.textContent, "").trim()) p.remove();
+    });
+    /* blocos que ficaram vazios */
+    for(var r = 0; r < 3; r++) [].slice.call(cl.querySelectorAll("div,p,section,span")).forEach(function(d){ if(!d.children.length && !d.textContent.trim() && !d.querySelector("img,svg,hr")) d.remove(); });
+  }
+
+  function montar(){
+    var src = origem(), orig = src.el, cl = orig.cloneNode(true);
+    limpar(orig, cl);
+    var tt = titulo(cl, src.modal);
+    if(tt.h){ var hd = tt.h.closest(".flex") && tt.h.closest(".flex").children.length <= 3 && cl.contains(tt.h.closest(".flex")) ? tt.h.closest(".flex") : tt.h;
+      if(hd !== cl) hd.remove(); }
+    /* tabela larga → folha deitada */
+    var larga = [].slice.call(orig.querySelectorAll("table")).some(function(t){ return t.scrollWidth > 1000 || (t.rows[0] && t.rows[0].cells.length >= 9); });
+    var estilos = '<style>' + [].slice.call(document.querySelectorAll("style")).map(function(s){ return cssDesktop(s.textContent || ""); }).join("\n") + '</style>';
+    [].forEach.call(cl.querySelectorAll("table"), tirarColunasVazias);
+    var u = null; try{ u = (typeof usuarioLogado === "function" && usuarioLogado()) || null; }catch(e){}
+    var emp = (window.S && S.config && S.config.empresaRazao) || "BRANDÃO & MARMO ENGENHARIA E CONSTRUÇÕES";
+    var css = '<style>'
+      + '@page{size:A4 ' + (larga ? "landscape" : "portrait") + ';margin:12mm}'
+      + '*{-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+      + '@media print{body *{visibility:visible!important}#print-area{display:none!important}}'   /* a regra antiga da página escondia tudo fora do #print-area */
+      + 'html,body{background:#fff!important;margin:0}'
+      + 'body{font-family:Poppins,Arial,sans-serif!important;color:#1F2937;font-size:11px}'
+      + '.pr-folha *{font-family:inherit}'
+      + '.pr-topo{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;border-bottom:3px solid #FE9400;padding-bottom:8px;margin-bottom:14px}'
+      + '.pr-emp{font-size:10px;font-weight:600;color:#00296B;letter-spacing:.4px;text-transform:uppercase}'
+      + '.pr-tit{font-size:18px;font-weight:700;color:#00296B;margin:2px 0 0;line-height:1.2}'
+      + '.pr-quando{text-align:right;font-size:9px;color:#6B7280;white-space:nowrap}.pr-quando b{display:block;color:#00296B;font-size:11px}'
+      + '.pr-corpo{font-size:11px}'
+      /* tela → papel */
+      + '.pr-corpo .shadow,.pr-corpo [class*="shadow"]{box-shadow:none!important}'
+      + '.pr-corpo [class*="overflow-"]{overflow:visible!important;max-height:none!important}'
+      + '.pr-corpo .bm-scroll{overflow:visible!important;max-width:none!important}'
+      + '.pr-corpo td,.pr-corpo th{position:static!important;white-space:normal!important}'
+      + '.pr-corpo .whitespace-nowrap{white-space:normal!important}'
+      + '.pr-corpo .sticky,.pr-corpo [style*="sticky"]{position:static!important}'
+      + '.pr-corpo .fixed{position:static!important}'
+      + '.pr-corpo .rounded-xl,.pr-corpo .rounded-lg{border-radius:6px!important}'
+      + '.pr-corpo .bg-white.border,.pr-corpo .rounded-xl.border{border-color:#D1D5DB!important}'
+      + '.pr-corpo .p-5,.pr-corpo .p-6{padding:10px 12px!important}.pr-corpo .p-4{padding:8px 10px!important}'
+      + '.pr-corpo .mb-4,.pr-corpo .mb-6{margin-bottom:10px!important}'
+      + '.pr-corpo .text-2xl{font-size:16px!important}.pr-corpo .text-xl{font-size:14px!important}.pr-corpo .text-lg{font-size:13px!important}'
+      + '.pr-corpo .text-sm{font-size:11px!important}.pr-corpo .text-xs{font-size:10px!important}.pr-corpo [class*="text-[11px]"],.pr-corpo [class*="text-[10px]"]{font-size:9px!important}'
+      + '.pr-corpo h2,.pr-corpo h3{color:#00296B!important;font-size:12px!important;font-weight:700!important;text-transform:uppercase;letter-spacing:.3px;margin:4px 0 6px!important}'
+      + '.pr-corpo table{width:100%!important;border-collapse:collapse!important;font-size:10px!important;margin:4px 0 8px}'
+      + '.pr-corpo thead th,.pr-corpo thead td{background:#00296B!important;color:#fff!important;font-weight:600!important;font-size:9.5px!important;text-transform:none!important;padding:4px 6px!important;border:1px solid #00296B!important}'
+      + '.pr-corpo td,.pr-corpo tbody th{border:1px solid #D1D5DB!important;padding:3px 6px!important;vertical-align:top}'
+      + '.pr-corpo tfoot td{background:#F3F4F6!important;font-weight:700!important}'
+      + '.pr-corpo tr,.pr-corpo .grid>div{break-inside:avoid;page-break-inside:avoid}.pr-corpo h2,.pr-corpo h3{break-after:avoid}'
+      + '.pr-corpo thead{display:table-header-group}'
+      + '.pr-corpo .grid{gap:6px!important}'
+      + '.pr-corpo .pr-campo{font-weight:600;color:#111827;border-bottom:1px dotted #9CA3AF;padding:0 2px;display:inline-block;min-width:40px}'
+      + '.pr-corpo td .pr-campo{border:0;min-width:0}'
+      + '.pr-corpo .pr-texto{display:block;white-space:pre-wrap;border:1px solid #D1D5DB;border-radius:4px;padding:4px 6px;min-height:28px}'
+      + '.pr-corpo .pr-vazio{color:#9CA3AF;font-weight:400}'
+      + '.pr-corpo img{max-width:100%}'
+      + '.pr-rod{margin-top:16px;border-top:1px solid #E5E7EB;padding-top:4px;font-size:8px;color:#9CA3AF;display:flex;justify-content:space-between}'
+      + '@media screen{body{background:#E5E7EB!important}.pr-folha{background:#fff;max-width:' + (larga ? "1120px" : "800px") + ';margin:16px auto;padding:28px 32px;box-shadow:0 2px 12px rgba(0,0,0,.15)}}'
+      + '</style>';
+    var h = '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>' + escH(tt.t) + '</title>'
+      + '<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">'
+      + estilos + css + '</head><body><div class="pr-folha">'
+      + '<div class="pr-topo"><div><div class="pr-emp">' + escH(emp) + '</div><div class="pr-tit">' + escH(tt.t) + '</div></div>'
+      + '<div class="pr-quando">Custos<b>' + agora() + '</b></div></div>'
+      + '<div class="pr-corpo">' + cl.innerHTML + '</div>'
+      + '<div class="pr-rod"><span>BeMer · Custos · ' + escH(tt.t) + '</span><span>Impresso em ' + agora() + (u && u.nome ? ' por ' + escH(u.nome) : '') + '</span></div>'
+      + '</div></body></html>';
+    return h;
+  }
+  /* tira @media de celular (max-width) e de impressão antiga; as de tela larga (min-width) valem sempre */
+  function cssDesktop(t){
+    var out = "", i = 0;
+    while(i < t.length){
+      var j = t.indexOf("@media", i);
+      if(j < 0){ out += t.slice(i); break; }
+      out += t.slice(i, j);
+      var a = t.indexOf("{", j); if(a < 0){ out += t.slice(j); break; }
+      var cond = t.slice(j + 6, a), dep = 1, k = a + 1;
+      while(k < t.length && dep){ if(t[k] === "{") dep++; else if(t[k] === "}") dep--; k++; }
+      var dentro = t.slice(a + 1, k - 1);
+      if(/max-width|print|prefers-color-scheme:\s*dark|hover:\s*none|pointer:\s*coarse/.test(cond)) { /* fora */ }
+      else if(/min-width/.test(cond)) out += cssDesktop(dentro);
+      else out += t.slice(j, k);
+      i = k;
+    }
+    return out;
+  }
+  /* coluna de tabela sem nada em nenhuma linha (ex.: campos de lançamento em branco) sai do papel */
+  function tirarColunasVazias(tb){
+    var linhas = [].slice.call(tb.rows); if(!linhas.length) return;
+    function grade(tr){ var g = [], p = 0; [].forEach.call(tr.cells, function(c){ var n = c.colSpan || 1; for(var q = 0; q < n; q++) g[p + q] = c; p += n; }); return g; }
+    var corpo = [].slice.call(tb.tBodies).reduce(function(a, b){ return a.concat([].slice.call(b.rows)); }, []);
+    if(!corpo.length) return;
+    var nCol = Math.max.apply(null, linhas.map(function(tr){ return grade(tr).length; }));
+    function vazia(c){ var x = c.cloneNode(true); [].forEach.call(x.querySelectorAll(".pr-vazio"), function(v){ v.remove(); }); return !x.textContent.replace(/[—\s]/g, "") && !x.querySelector("img,svg"); }
+    var tirar = [];
+    for(var col = 0; col < nCol; col++){
+      var temSo = corpo.filter(function(tr){ var c = grade(tr)[col]; return c && (c.colSpan || 1) === 1; });
+      if(temSo.length && temSo.every(function(tr){ return vazia(grade(tr)[col]); })
+         && corpo.every(function(tr){ var c = grade(tr)[col]; return !c || (c.colSpan || 1) === 1 || vazia(c); })) tirar.push(col);
+    }
+    if(!tirar.length || tirar.length >= nCol) return;
+    linhas.forEach(function(tr){
+      var g = grade(tr), feitos = [];
+      tirar.slice().reverse().forEach(function(col){ var c = g[col]; if(!c) return;
+        if((c.colSpan || 1) > 1){ c.colSpan = c.colSpan - 1; } else if(feitos.indexOf(c) < 0){ feitos.push(c); c.remove(); } });
+    });
+  }
+  window.bmMontarImpressao = montar;   /* (teste) */
+
+  window.imprimirTela = function(){
+    var h;
+    try{ h = montar(); }catch(e){ console.warn("[Custos] impressão:", e); window.print(); return; }
+    var auto = '<script>window.onload=function(){setTimeout(function(){window.focus();window.print();},450);};<\/script>';
+    var w = null; try{ w = window.open("", "_blank"); }catch(e){}
+    if(w){ w.document.open(); w.document.write(h.replace("</body>", auto + "</body>")); w.document.close(); return; }
+    var fr = document.createElement("iframe"); fr.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
+    document.body.appendChild(fr); fr.contentDocument.open(); fr.contentDocument.write(h); fr.contentDocument.close();
+    setTimeout(function(){ try{ fr.contentWindow.focus(); fr.contentWindow.print(); }catch(e){} setTimeout(function(){ fr.remove(); }, 3000); }, 600);
   };
 })();
 
