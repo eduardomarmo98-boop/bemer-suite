@@ -16386,7 +16386,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.10.5';
+var APP_VERSION = '2026.12.10.6';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -25502,7 +25502,8 @@ window.finCarregarAcoes = async function(cli){
     sel.classList.add("bm-combo-sel");
 
     /* 10/12/2026 (dono: "escolher o item Sienge do orçamento tem que ter barra de rolagem"): todo campo de item Sienge abre a lista inteira com rolagem */
-    var LISTA=sel.hasAttribute("data-bm-lista")||sel.getAttribute("data-if")==="orcamentoItemId"||sel.getAttribute("data-is")==="orcamentoItemId"||sel.getAttribute("data-pci")==="orc"||sel.id==="ind-orc", modoTudo=false;   /* 10/12/2026: mostra todas as opções numa lista com rolagem */
+    /* 10/12/2026 (dono: "no pedido de compra só tem campo de buscar, e não de seleção"): TODO campo com busca também abre a lista inteira (seta ▾ / clique), com rolagem */
+    var LISTA=true, modoTudo=false;   /* 10/12/2026: mostra todas as opções numa lista com rolagem */
     if(LISTA){
       inp.style.paddingRight="40px";
       var seta=document.createElement("button"); seta.type="button"; seta.className="bm-combo-seta"; seta.textContent="▾"; seta.tabIndex=-1; seta.title="Ver todas as opções";
