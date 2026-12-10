@@ -1240,7 +1240,7 @@ window.OBRA = (function(){
     var obras = []; S.forn.forEach(function(x){ if(!obras.some(function(o){ return o.id === x.obra_id; })) obras.push({ id:x.obra_id, nome:x.obra_nome }); });
     var temMinhas = S.forn.some(function(x){ return x.minha; });
     $('main').innerHTML = '<div class="cab"><h1>Fornecedores</h1><span class="selo cinza">' + trimestre() + '</span></div>'
-      + '<p class="area-intro">A engenharia avalia cada empresa da obra a cada trimestre e quando ela sai da obra. Quem entrou há menos de 30 dias fica para o próximo trimestre. A lista vem do Docs (empresas com funcionário na obra). Suprimentos consulta as notas antes de contratar.</p>'
+      + '<p class="area-intro">A engenharia avalia cada empresa da obra a cada trimestre e quando ela sai da obra. Quem entrou há menos de 30 dias fica para o próximo trimestre. A lista vem do Docs (empresas contratadas com funcionário na obra; subcontratada não entra, quem responde por ela é a contratada). Suprimentos consulta as notas antes de contratar.</p>'
       + '<p class="area-intro">Cada pessoa da obra dá a sua avaliação; a nota da empresa na obra é a média de quem avaliou.</p>'
       + '<div class="blocos fv-blocos">'
       + '<button type="button" class="bloco' + (S.ff.sit === 'avaliar' ? ' on' : '') + '" data-bl="avaliar"><div class="v">' + c(function(x){ return x.situacao === 'pendente' || x.situacao === 'saida'; }) + '</div><div class="r">a avaliar' + (c(function(x){ return x.situacao === 'saida'; }) ? ' (' + c(function(x){ return x.situacao === 'saida'; }) + ' saíram)' : '') + '</div></button>'
@@ -1468,7 +1468,7 @@ window.OBRA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.10.5';
+var APP_VERSION = '2026.12.10.6';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
