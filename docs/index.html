@@ -282,6 +282,186 @@
   document.addEventListener('dragend', desmarca);
 })();
 </script>
+<script>
+/* =====================================================================
+   portal/imprimir.js — 11/12/2026 (dono: "em todo o sistema, quando clicamos
+   em imprimir/salvar, não conseguimos voltar para o sistema. No celular a
+   função imprimir/salvar não funciona bem, principalmente para compartilhar
+   para outro sistema como WhatsApp").
+
+   Os módulos imprimem abrindo uma janela em branco (window.open("")) e
+   escrevendo o documento nela. No app instalado e no celular essa janela
+   abre sem barra e sem voltar — a pessoa fica presa no papel.
+   Aqui, TODA janela em branco vira um quadro dentro da própria página
+   (iframe), com uma barra fixa:
+     ✕ Voltar ao sistema · 🖨 Imprimir / PDF · 📤 Compartilhar PDF (celular)
+   O código dos módulos não muda: o que eles recebem é a janela do quadro
+   (document.write, print(), close(), onload continuam valendo).
+     · computador: o print() automático continua (imprime só o quadro);
+     · celular: o print() automático NÃO abre o diálogo (era o beco);
+       a barra oferece Compartilhar PDF (WhatsApp, e-mail…) e Imprimir;
+     · cores: o papel sai com as cores da tela (print-color-adjust).
+   Janela que depois navega para um arquivo (anexo) continua no quadro, com
+   "Abrir em nova aba" na barra.
+   Mexeu aqui = subir a versão de TODAS as páginas (publicar.js avisa).
+   ===================================================================== */
+(function(){
+  if (window.__bmImprimir) return; window.__bmImprimir = true;
+  var abrirOrig = window.open;
+  var CEL = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+            (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+  var COR = '<style id="bm-imp-cor">*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}</style>';
+
+  function css(){
+    if (document.getElementById('bm-imp-css')) return;
+    var s = document.createElement('style'); s.id = 'bm-imp-css';
+    s.textContent =
+      '.bm-imp{position:fixed;inset:0;z-index:2147483000;background:#e2e8f0;display:flex;flex-direction:column;font-family:Poppins,Arial,sans-serif}' +
+      '.bm-imp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#00296B;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}' +
+      '.bm-imp-bar b{flex:1;min-width:120px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.bm-imp-bar button,.bm-imp-bar a{border:0;border-radius:8px;padding:8px 12px;font:600 13px Poppins,Arial,sans-serif;cursor:pointer;text-decoration:none;color:#00296B;background:#fff}' +
+      '.bm-imp-bar .pri{background:#FE9400;color:#fff}' +
+      '.bm-imp iframe{flex:1;border:0;background:#fff;width:100%}' +
+      'body.bm-imp-on{overflow:hidden}';
+    document.head.appendChild(s);
+  }
+
+  function carregar(win, src){
+    return new Promise(function(ok, falha){
+      var d = win.document, sc = d.createElement('script');
+      sc.src = src; sc.onload = ok; sc.onerror = function(){ falha(new Error('sem internet para gerar o PDF')); };
+      (d.head || d.documentElement).appendChild(sc);
+    });
+  }
+
+  function quadro(){
+    css();
+    var ov = document.createElement('div'); ov.className = 'bm-imp';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.innerHTML =
+      '<div class="bm-imp-bar">' +
+        '<button type="button" data-a="voltar">✕ Voltar ao sistema</button>' +
+        '<b data-a="tit">Documento</b>' +
+        '<a data-a="nova" target="_blank" rel="noopener" style="display:none">↗ Abrir em nova aba</a>' +
+        (CEL ? '<button type="button" class="pri" data-a="share">📤 Compartilhar PDF</button>' : '') +
+        '<button type="button" ' + (CEL ? '' : 'class="pri" ') + 'data-a="print">🖨 Imprimir / PDF</button>' +
+      '</div><iframe title="Documento"></iframe>';
+    document.body.appendChild(ov);
+    document.body.classList.add('bm-imp-on');
+    var fr = ov.querySelector('iframe'), win = fr.contentWindow, fechado = false;
+    var printOrig = win.print.bind(win);
+    var hist = false, navegando = false;
+
+    function fechar(peloVoltar){
+      if (fechado) return; fechado = true;
+      try { ov.remove(); } catch(e){}
+      var k = PILHA.indexOf(fechar); if (k >= 0) PILHA.splice(k, 1);
+      if (!document.querySelector('.bm-imp')) document.body.classList.remove('bm-imp-on');
+      if (hist && !peloVoltar) { hist = false; IGNORAR++; try { history.back(); } catch(e){ IGNORAR--; } }
+    }
+    /* Voltar do celular fecha o quadro (não sai do sistema) */
+    try { history.pushState({bmImp: 1}, ''); hist = true; PILHA.push(fechar); } catch(e){}
+
+    function titulo(){
+      try { var t = win.document.title; if (t) ov.querySelector('[data-a=tit]').textContent = t; } catch(e){}
+    }
+    function cores(){
+      try { var d = win.document; if (d && d.head && !d.getElementById('bm-imp-cor')) d.head.insertAdjacentHTML('beforeend', COR); } catch(e){}
+    }
+    function imprimir(){ cores(); try { win.focus(); printOrig(); } catch(e){ try { window.print(); } catch(_){} } }
+    function remendar(){
+      try {
+        win.close = function(){ if (!navegando) fechar(); };
+        win.print = function(){ if (CEL) return; setTimeout(imprimir, 50); };
+        win.focus = function(){};
+      } catch(e){}
+    }
+    remendar();
+
+    fr.addEventListener('load', function(){
+      var mesma = true, url = '';
+      try { url = win.location.href; } catch(e){ mesma = false; }
+      var a = ov.querySelector('[data-a=nova]');
+      if (!mesma || navegando) {   /* document.write troca o endereço do quadro para o da página: só conta navegação de verdade */
+        /* virou arquivo (anexo): sem imprimir/compartilhar daqui; oferece a aba nova */
+        if (url || !mesma) { a.style.display = ''; if (url) a.href = url; }
+        ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+        return;
+      }
+      remendar(); cores(); titulo();
+    });
+
+    ov.addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-a]'); if (!b) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'voltar') fechar();
+      else if (a === 'print') imprimir();
+      else if (a === 'share') compartilhar(b);
+    });
+
+    async function compartilhar(b){
+      var txt = b.textContent; b.disabled = true; b.textContent = '⏳ Gerando PDF…';
+      try {
+        cores(); titulo();
+        if (!win.html2pdf) await carregar(win, 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+        var nome = String((win.document.title || 'documento')).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.pdf';
+        var blob = await win.html2pdf().set({ margin: 6, filename: nome, image: {type: 'jpeg', quality: 0.95},
+          html2canvas: {scale: 2, useCORS: true}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'},
+          pagebreak: {mode: ['css', 'legacy']} }).from(win.document.body).outputPdf('blob');
+        var arq = new File([blob], nome, {type: 'application/pdf'});
+        if (navigator.canShare && navigator.canShare({files: [arq]})) {
+          await navigator.share({files: [arq], title: nome});
+        } else {
+          var l = document.createElement('a'); l.href = URL.createObjectURL(arq); l.download = nome;
+          document.body.appendChild(l); l.click(); l.remove();
+        }
+      } catch(e){
+        if (!e || e.name !== 'AbortError') alert('Não consegui gerar o PDF: ' + ((e && e.message) || e) + '\nUse o Imprimir / PDF.');
+      }
+      b.disabled = false; b.textContent = txt;
+    }
+    /* Quem abre a janela para depois mandar a um ARQUIVO (anexo) faz
+       w.location = url: o endereço fica visível na barra ("Abrir em nova aba",
+       o celular abre o PDF por ali) e o quadro mostra o arquivo no computador. */
+    function irPara(u){
+      u = String(u || ''); navegando = true;
+      var a = ov.querySelector('[data-a=nova]'); a.href = u; a.style.display = '';
+      if (CEL) a.className = 'pri';
+      ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+      try { fr.src = u; } catch(e){}
+    }
+    var loc = new Proxy({}, {
+      get: function(_, k){
+        if (k === 'assign' || k === 'replace') return irPara;
+        try { var v = win.location[k]; return typeof v === 'function' ? v.bind(win.location) : v; } catch(e){ return undefined; }
+      },
+      set: function(_, k, v){ if (k === 'href') irPara(v); else { try { win.location[k] = v; } catch(e){} } return true; }
+    });
+    return new Proxy(win, {
+      get: function(alvo, k){
+        if (k === 'location') return loc;
+        var v = alvo[k];
+        return (typeof v === 'function' && !/^on/.test(String(k))) ? v.bind(alvo) : v;
+      },
+      set: function(alvo, k, v){ if (k === 'location') irPara(v); else alvo[k] = v; return true; }
+    });
+  }
+
+  var PILHA = [], IGNORAR = 0;
+  window.addEventListener('popstate', function(){
+    if (IGNORAR > 0) { IGNORAR--; return; }
+    var f = PILHA.pop(); if (f) f(true);
+  });
+  function emBranco(url){ return url == null || url === '' || /^about:blank$/i.test(String(url)); }
+  window.open = function(url, alvo){
+    if (emBranco(url) && document.body) {
+      try { return quadro(); } catch(e){ /* sem quadro: janela de sempre */ }
+    }
+    return abrirOrig.apply(window, arguments);
+  };
+  window.bmQuadroImpressao = quadro;   /* para quem quiser chamar direto */
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta charset="UTF-8">
 <title>BeMer DOCS — B&M</title>
@@ -314,7 +494,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.09.224">
+<meta name="app-version" content="2026.12.11.225">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -3846,6 +4026,9 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.11.225', d:'11/12/2026', t:'Efetivo: histograma semanal',
+   txt:'Em Efetivo do Dia, o botão 📊 Histograma semanal gera o quadro de sábado a sexta por empresa, com total, média e gráfico — para ver na tela, imprimir/PDF ou baixar em Excel.',
+   perfis:['sesmt','coord_sesmt','diretoria','ti','tst','engenheiro','coordenador']},
   {v:'2026.12.09.224', d:'09/12/2026', t:'Documentos da Obra: aba Alojamento',
    txt:'Em Documentos da Obra entrou a aba 🛏️ Alojamento: Relatório de inspeção, Relatório de conformidades, Relatório de não conformidades, Check-list e Evidências (fotos e vídeos).',
    perfis:['sesmt','coord_sesmt','diretoria','ti','tst']},
@@ -8461,7 +8644,7 @@ function renderEfetivo(){
   const stat = (num,label,cor)=>'<div class="card" style="text-align:center;padding:14px"><div style="font-size:30px;font-weight:800;'+(cor?'color:'+cor:'')+'">'+num+'</div><div style="color:var(--muted);font-size:12px">'+label+'</div></div>';
   document.getElementById('main').innerHTML =
     '<div class="page-header"><div><div class="page-title">Efetivo do Dia</div><div class="page-sub">Entradas e saidas registradas na portaria</div></div>'+
-      '<div class="ph-acoes">'+(pode('notificar_whats')?'<button class="btn btn-primary" style="margin-right:6px" onclick="enviarEfetivoGrupoAgora()">Enviar ao grupo agora</button>':'')+'<button class="btn btn-primary" style="margin-right:6px" onclick="abrirEfetivoMensal()">&#128202; Relatório mensal</button><button class="btn btn-secondary" style="margin-right:6px" onclick="visualizarEfetivo()">&#128065;&#65039; Visualizar</button><button class="btn btn-secondary" style="margin-right:6px" onclick="imprimirEfetivo()">&#128424;&#65039; Imprimir</button><button class="btn btn-secondary" onclick="exportarEfetivoCSV()">Exportar CSV</button></div></div>'+
+      '<div class="ph-acoes">'+(pode('notificar_whats')?'<button class="btn btn-primary" style="margin-right:6px" onclick="enviarEfetivoGrupoAgora()">Enviar ao grupo agora</button>':'')+'<button class="btn btn-primary" style="margin-right:6px" onclick="abrirEfetivoMensal()">&#128202; Relatório mensal</button><button class="btn btn-primary" style="margin-right:6px" onclick="abrirHistogramaSemanal()">&#128202; Histograma semanal</button><button class="btn btn-secondary" style="margin-right:6px" onclick="visualizarEfetivo()">&#128065;&#65039; Visualizar</button><button class="btn btn-secondary" style="margin-right:6px" onclick="imprimirEfetivo()">&#128424;&#65039; Imprimir</button><button class="btn btn-secondary" onclick="exportarEfetivoCSV()">Exportar CSV</button></div></div>'+
     '<div class="filtros-box"><div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">'+
       '<label style="font-size:13px">Dia <input type="date" value="'+dia+'" onchange="filtros._dia=this.value;renderEfetivo()" style="margin-left:6px"></label>'+
       '<label style="font-size:13px">Obra <select onchange="filtros._efObra=this.value;renderEfetivo()" style="margin-left:6px;max-width:260px">'+
@@ -16516,6 +16699,201 @@ function abrirEfetivoMensal(){
     <div id="efm_status_m" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
   `, null, [], true);
 }
+/* ============================================================================
+   HISTOGRAMA SEMANAL  ·  v.225 (11/12/2026)
+   ----------------------------------------------------------------------------
+   Pedido do dono: igual à planilha "Histograma Semanal" da obra — sábado a
+   sexta, uma linha por EMPRESA com a presença de cada dia, TOTAL, MÉDIA e o
+   gráfico de colunas do total por dia. Presença = qualquer leitura da portaria
+   no dia (horário de Brasília), como no mensal. A B&M (empresa da casa) vem
+   primeiro e ENTRA no total (a planilha da obra soma tudo).
+   MÉDIA = total da semana ÷ dias com efetivo (a planilha mostrava só o 1º dia).
+   Engenheiro Residente vem da obra; Administrativo é digitado (não há campo).
+   ========================================================================= */
+function _hsSextaAte(iso){
+  const d = new Date(iso+'T12:00:00'); const dow = d.getDay();      // 5 = sexta
+  d.setDate(d.getDate() - ((dow - 5 + 7) % 7));
+  return _oiISO(d);
+}
+function _hsDias(sextaISO){
+  const out = []; const f = new Date(sextaISO+'T12:00:00');
+  for(let i=6; i>=0; i--){ const d = new Date(f); d.setDate(f.getDate()-i); out.push(_oiISO(d)); }
+  return out;                                                          // sábado … sexta
+}
+async function _hsDados(obraId, sextaISO){
+  const dias = _hsDias(sextaISO);
+  const ini = new Date(dias[0]+'T03:00:00Z');
+  const fim = new Date(new Date(dias[6]+'T03:00:00Z').getTime() + 86400000);
+  const {data:acc, error} = await _selTudo(()=>sb.from('acessos').select('funcionario_id,momento').eq('obra_id',obraId).gte('momento',ini.toISOString()).lt('momento',fim.toISOString()).order('momento'), 50000);
+  if(error) throw error;
+  const porDia = {};
+  (acc||[]).forEach(function(a){
+    const iso = new Date(new Date(a.momento).getTime() - 3*3600000).toISOString().slice(0,10);
+    if(dias.indexOf(iso) < 0) return;
+    (porDia[iso] = porDia[iso] || new Set()).add(a.funcionario_id);
+  });
+  const fMap = {}; (DB.funcionarios||[]).forEach(function(f){ fMap[f.id]=f; });
+  const faltam = []; Object.keys(porDia).forEach(function(d){ porDia[d].forEach(function(fid){ if(!fMap[fid] && faltam.indexOf(fid)<0) faltam.push(fid); }); });
+  for(let i=0;i<faltam.length;i+=200){
+    const {data:fx} = await sb.from('funcionarios').select('id,empresa_id').in('id', faltam.slice(i,i+200));
+    (fx||[]).forEach(function(r){ fMap[r.id] = {id:r.id, empresaId:r.empresa_id}; });
+  }
+  const empMap = {}; (DB.empresas||[]).forEach(function(e){ empMap[e.id]=e; });
+  const linhas = {};
+  dias.forEach(function(iso){
+    (porDia[iso] ? Array.from(porDia[iso]) : []).forEach(function(fid){
+      const f = fMap[fid]; const emp = f ? empMap[f.empresaId] : null;
+      const nome = emp ? (emp.razao||'SEM EMPRESA') : 'SEM EMPRESA';
+      const L = linhas[nome] = linhas[nome] || {empresa:nome, casa:_efmDaCasa(emp), dias:{}};
+      L.dias[iso] = (L.dias[iso]||0)+1;
+    });
+  });
+  const arr = Object.values(linhas).sort(function(a,b){
+    if(a.casa!==b.casa) return a.casa?-1:1;                           // B&M primeiro
+    return a.empresa.localeCompare(b.empresa,'pt-BR');
+  });
+  const tot = {}; dias.forEach(function(iso){ tot[iso] = arr.reduce(function(s,l){ return s+(l.dias[iso]||0); }, 0); });
+  const comEf = dias.filter(function(iso){ return tot[iso]>0; });
+  const media = comEf.length ? Math.round(comEf.reduce(function(s,iso){ return s+tot[iso]; },0)/comEf.length) : 0;
+  return {dias:dias, linhas:arr, tot:tot, media:media};
+}
+function abrirHistogramaSemanal(){
+  const obras = escopoObras();
+  const sel = (filtros && filtros._efObra) ? String(filtros._efObra) : String(_portaria.obraId||'');
+  showModal('📊 Histograma semanal', `
+    <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Presença por empresa de sábado a sexta, com total, média e gráfico — igual à planilha da obra.</div>
+    <div class="grid-2">
+      <div class="form-group"><label>Obra</label><select id="hs_obra" onchange="_hsEngPadrao()">${obras.map(o=>`<option value="${o.id}" ${String(o.id)===sel?'selected':''}>${escapeHtml(o.nome)}${o.ativa===false?' (arquivada)':''}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Semana que termina na sexta</label><input type="date" id="hs_sexta" value="${_hsSextaAte(hoje())}" onchange="this.value=_hsSextaAte(this.value)"></div>
+      <div class="form-group"><label>Engenheiro Residente</label><input id="hs_eng"></div>
+      <div class="form-group"><label>Administrativo</label><input id="hs_adm" placeholder="opcional"></div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" onclick="histogramaSemanal('ver')">👁️ Visualizar</button>
+      <button class="btn btn-secondary" onclick="histogramaSemanal('print')">🖨️ Imprimir / PDF</button>
+      <button class="btn btn-secondary" onclick="histogramaSemanal('xlsx')">⬇️ Excel</button>
+    </div>
+    <div id="hs_status" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
+  `, null, [], true);
+  _hsEngPadrao();
+}
+function _hsEngPadrao(){
+  const o = DB.obras.find(x=>String(x.id)===String(val('hs_obra')));
+  const u = o && o.engenheiroId ? (DB.usuarios||[]).find(x=>x.id===o.engenheiroId) : null;
+  const el = document.getElementById('hs_eng'); if(el) el.value = u ? String(u.nome||'').split(' ')[0] : '';
+}
+async function histogramaSemanal(fmt){
+  const obraId = parseInt(val('hs_obra')); const sexta = _hsSextaAte(val('hs_sexta')||hoje());
+  if(!obraId){ toast('Escolha a obra','err'); return; }
+  const obra = DB.obras.find(o=>o.id===obraId);
+  const cab = {eng: val('hs_eng')||'', adm: val('hs_adm')||''};
+  const st = document.getElementById('hs_status'); if(st) st.textContent='⏳ Gerando…';
+  let w = null;
+  if(fmt==='print'){
+    w = window.open('','_blank','width=900,height=1000');
+    if(!w){ if(st) st.textContent=''; toast('Permita pop-ups para imprimir','warn'); return; }
+    try{ w.document.write('<p style="font-family:Arial;padding:24px">Gerando o histograma…</p>'); }catch(e){}
+  }
+  try{
+    const dados = await _hsDados(obraId, sexta);
+    const nomeArq = ('Histograma Semanal '+(obra?.nome||'')+' '+sexta.split('-').reverse().join('.')).replace(/[\\/:*?"<>|]/g,'-');
+    const html = _hsHtml(dados, obra, cab, nomeArq);
+    if(fmt==='xlsx') await _hsXlsx(dados, obra, cab, nomeArq);
+    else if(fmt==='ver') _abrirVisor('Histograma semanal — '+(obra?.nome||''), html, {largura:820, excel:function(){ return _hsXlsx(dados, obra, cab, nomeArq); }});
+    else { try{ w.document.open(); }catch(e){} w.document.write(html); w.document.close(); _imprimirQuandoCarregar(w); }
+    if(st) st.textContent = dados.linhas.length ? '' : 'Sem registros de portaria nessa semana.';
+  }catch(e){ console.error('histogramaSemanal',e); if(w) try{ w.close(); }catch(_){}; if(st) st.textContent=''; toast('Erro ao gerar: '+(e.message||e),'err'); }
+}
+const _HS_DOW = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
+function _hsBR(iso){ return iso.split('-').reverse().join('/'); }
+function _hsGraficoSvg(dados){
+  const W = 780, H = 250, ml = 34, mr = 10, mt = 30, mb = 30, n = 7;
+  const cw = W-ml-mr, ch = H-mt-mb, bw = cw/n;
+  let maxV = 5; dados.dias.forEach(function(d){ maxV = Math.max(maxV, dados.tot[d]); });
+  const passo = maxV <= 10 ? 2 : maxV <= 50 ? 5 : maxV <= 100 ? 10 : 20;
+  maxV = Math.ceil((maxV*1.12)/passo)*passo;
+  const y = function(v){ return mt + ch - (v/maxV)*ch; };
+  let g = '<text x="'+(W/2)+'" y="16" font-size="13" text-anchor="middle" fill="#7f7f7f" font-weight="700" letter-spacing="2">HISTOGRAMA SEMANAL</text>';
+  for(let v=0; v<=maxV; v+=passo){
+    g += '<line x1="'+ml+'" y1="'+y(v).toFixed(1)+'" x2="'+(W-mr)+'" y2="'+y(v).toFixed(1)+'" stroke="#e5e7eb" stroke-width="1"/>';
+    g += '<text x="'+(ml-6)+'" y="'+(y(v)+4).toFixed(1)+'" font-size="11" text-anchor="end" fill="#6b7280">'+v+'</text>';
+  }
+  dados.dias.forEach(function(d, i){
+    const v = dados.tot[d], x = ml+i*bw;
+    if(v) g += '<rect x="'+(x+bw*0.3).toFixed(1)+'" y="'+y(v).toFixed(1)+'" width="'+(bw*0.4).toFixed(1)+'" height="'+(mt+ch-y(v)).toFixed(1)+'" fill="#5b8bd0" stroke="#3f6fb5" stroke-width=".8"/>';
+    g += '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(y(v)-6).toFixed(1)+'" font-size="12" text-anchor="middle" fill="#374151">'+v+'</text>';
+    g += '<text x="'+(x+bw/2).toFixed(1)+'" y="'+(mt+ch+18)+'" font-size="11" text-anchor="middle" fill="#6b7280">'+_hsBR(d)+'</text>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+H+'" width="100%" xmlns="http://www.w3.org/2000/svg" style="font-family:Arial,Helvetica,sans-serif">'+g+'</svg>';
+}
+function _hsHtml(dados, obra, cab, nomeArq){
+  const escH = s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const vazias = Math.max(0, 2 - Math.max(0, dados.linhas.length - 9));
+  let corpo = '';
+  dados.linhas.forEach(function(l, i){
+    corpo += '<tr><td class="c">'+(i+1)+'</td><td class="e">'+escH(String(l.empresa).toUpperCase())+'</td>'+dados.dias.map(function(d){ return '<td class="c">'+(l.dias[d]||0)+'</td>'; }).join('')+'</tr>';
+  });
+  for(let i=0;i<vazias;i++) corpo += '<tr><td>&nbsp;</td><td></td>'+dados.dias.map(function(){ return '<td></td>'; }).join('')+'</tr>';
+  if(!dados.linhas.length) corpo = '<tr><td colspan="9" class="c" style="color:#6b7280">Sem registros de portaria nessa semana.</td></tr>'+corpo;
+  return '<!doctype html><html><head><meta charset="utf-8"><title>'+escH(nomeArq)+'</title><style>'+
+    '@page{size:A4 portrait;margin:10mm}*{box-sizing:border-box}body{font-family:"Times New Roman",Times,serif;color:#111;margin:0;padding:12px;-webkit-print-color-adjust:exact;print-color-adjust:exact}'+
+    '.topo{display:grid;grid-template-columns:170px 1fr 170px;align-items:center}.topo img{height:56px}.topo h1{text-align:center;font-size:24px;margin:0}'+
+    '.info{display:flex;justify-content:space-between;align-items:flex-end;margin:14px 0 6px;font-weight:700;font-size:13px}.info .d{display:grid;grid-template-columns:auto auto;gap:10px 40px;text-align:left}'+
+    'table{width:100%;border-collapse:collapse;font-size:13px}td,th{border:1px solid #333;padding:3px 4px}'+
+    'tr.h1 th{background:#1f3864;color:#fff;font-weight:400}tr.h2 th{background:#1f3864;color:#fff}th.l{text-align:left}'+
+    'td.c{text-align:center}td.e{text-align:left}'+
+    'tr.tot td{background:#2f5496;color:#fff;font-weight:700;font-size:15px}tr.med td{background:#00b0f0;font-weight:700;font-size:17px;color:#1f3864;border-color:#00b0f0}'+
+    '.graf{border:1px solid #333;border-top:0;padding:10px 6px 4px;page-break-inside:avoid}.rod{font-family:Arial;font-size:9px;color:#6b7280;margin-top:6px}'+
+    '</style></head><body>'+
+    '<div class="topo"><img src="data:image/png;base64,'+LOGO_BM_B64+'" alt="Brandão &amp; Marmo"><h1>HISTOGRAMA SEMANAL</h1><div></div></div>'+
+    '<div class="info"><div>Projeto: '+escH(String(obra?.nome||'').toUpperCase())+'<br>Engenheiro Residente: '+escH(cab.eng)+'<br>Administrativo : '+escH(cab.adm)+'</div>'+
+    '<div class="d"><span>Versão</span><span style="text-align:right">1</span><span>Data:</span><span style="text-align:right">'+_hsBR(dados.dias[6])+'</span></div></div>'+
+    '<table><thead>'+
+    '<tr class="h1"><th class="l" colspan="2">Dias da Semana</th>'+dados.dias.map(function(d){ return '<th>'+_HS_DOW[new Date(d+'T12:00:00').getDay()]+'</th>'; }).join('')+'</tr>'+
+    '<tr class="h2"><th class="l" style="width:42px">Cód.</th><th class="l">Descrição</th>'+dados.dias.map(function(d){ return '<th>'+_hsBR(d)+'</th>'; }).join('')+'</tr>'+
+    '</thead><tbody>'+corpo+
+    '<tr class="tot"><td colspan="2">TOTAL</td>'+dados.dias.map(function(d){ return '<td class="c">'+dados.tot[d]+'</td>'; }).join('')+'</tr>'+
+    '<tr class="med"><td colspan="2">Média</td><td class="c">'+dados.media+'</td><td colspan="6"></td></tr>'+
+    '</tbody></table>'+
+    '<div class="graf">'+_hsGraficoSvg(dados)+'</div>'+
+    '<div class="rod">Fonte: leituras da portaria (BeMer DOCS) · Média = total da semana ÷ dias com efetivo · emitido em '+new Date().toLocaleString('pt-BR')+' por '+escH((session&&session.nome)||'')+'</div>'+
+    '</body></html>';
+}
+async function _hsXlsx(dados, obra, cab, nomeArq){
+  let X = await _efmLibXlsxCor(), comCor = !!X;
+  if(!X){ if(!window.XLSX) await _efmLoad('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'); X = window.XLSX; }
+  const aoa = [];
+  aoa.push(['HISTOGRAMA SEMANAL']);
+  aoa.push(['Projeto: '+(obra?.nome||''), '', '', '', '', '', '', 'Versão', 1]);
+  aoa.push(['Engenheiro Residente: '+cab.eng, '', '', '', '', '', '', 'Data:', _hsBR(dados.dias[6])]);
+  aoa.push(['Administrativo : '+cab.adm]);
+  aoa.push(['Dias da Semana', ''].concat(dados.dias.map(function(d){ return _HS_DOW[new Date(d+'T12:00:00').getDay()]; })));
+  aoa.push(['Cód.', 'Descrição'].concat(dados.dias.map(_hsBR)));
+  const r0 = aoa.length;
+  dados.linhas.forEach(function(l, i){ aoa.push([i+1, String(l.empresa).toUpperCase()].concat(dados.dias.map(function(d){ return l.dias[d]||0; }))); });
+  const rT = aoa.length; aoa.push(['TOTAL', ''].concat(dados.dias.map(function(d){ return dados.tot[d]; })));
+  const rM = aoa.length; aoa.push(['Média', '', dados.media]);
+  const ws = X.utils.aoa_to_sheet(aoa);
+  ws['!cols'] = [{wch:7},{wch:30}].concat(dados.dias.map(function(){ return {wch:13}; }));
+  ws['!merges'] = [{s:{r:0,c:0},e:{r:0,c:8}}, {s:{r:4,c:0},e:{r:4,c:1}}, {s:{r:rT,c:0},e:{r:rT,c:1}}, {s:{r:rM,c:0},e:{r:rM,c:1}}];
+  if(comCor){
+    const b = {style:'thin',color:{rgb:'333333'}}, borda = {top:b,bottom:b,left:b,right:b};
+    const put = function(r,c,st){ const ref=X.utils.encode_cell({r:r,c:c}); if(!ws[ref]) ws[ref]={t:'s',v:''}; ws[ref].s=st; };
+    put(0,0,{font:{bold:true,sz:16},alignment:{horizontal:'center'}});
+    for(let r=1;r<=3;r++){ put(r,0,{font:{bold:true}}); put(r,7,{font:{bold:true}}); put(r,8,{font:{bold:true},alignment:{horizontal:'right'}}); }
+    for(let r=4; r<=rM; r++) for(let c=0; c<9; c++){
+      let st = {border:borda, alignment:{horizontal: c===1||(c===0&&r<r0)? 'left':'center'}, font:{sz:11}};
+      if(r<r0) st = {border:borda, fill:{patternType:'solid',fgColor:{rgb:'1F3864'}}, font:{bold:r===5, color:{rgb:'FFFFFF'}}, alignment:{horizontal: c<2?'left':'center'}};
+      else if(r===rT) st = {border:borda, fill:{patternType:'solid',fgColor:{rgb:'2F5496'}}, font:{bold:true, color:{rgb:'FFFFFF'}}, alignment:{horizontal: c<2?'left':'center'}};
+      else if(r===rM) st = {fill:{patternType:'solid',fgColor:{rgb:'00B0F0'}}, font:{bold:true, sz:13, color:{rgb:'1F3864'}}, alignment:{horizontal: c<2?'left':'center'}};
+      put(r,c,st);
+    }
+  }
+  const wb = X.utils.book_new();
+  X.utils.book_append_sheet(wb, ws, 'Histograma');
+  X.writeFile(wb, nomeArq+'.xlsx');
+}
+
 async function efetivoMensal(fmt, suf){
   suf = suf || '';
   const obraId = parseInt(val('efm_obra'+suf)); const mesV = val('efm_mes'+suf);

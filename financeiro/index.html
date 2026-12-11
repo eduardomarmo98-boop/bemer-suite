@@ -282,6 +282,186 @@
   document.addEventListener('dragend', desmarca);
 })();
 </script>
+<script>
+/* =====================================================================
+   portal/imprimir.js — 11/12/2026 (dono: "em todo o sistema, quando clicamos
+   em imprimir/salvar, não conseguimos voltar para o sistema. No celular a
+   função imprimir/salvar não funciona bem, principalmente para compartilhar
+   para outro sistema como WhatsApp").
+
+   Os módulos imprimem abrindo uma janela em branco (window.open("")) e
+   escrevendo o documento nela. No app instalado e no celular essa janela
+   abre sem barra e sem voltar — a pessoa fica presa no papel.
+   Aqui, TODA janela em branco vira um quadro dentro da própria página
+   (iframe), com uma barra fixa:
+     ✕ Voltar ao sistema · 🖨 Imprimir / PDF · 📤 Compartilhar PDF (celular)
+   O código dos módulos não muda: o que eles recebem é a janela do quadro
+   (document.write, print(), close(), onload continuam valendo).
+     · computador: o print() automático continua (imprime só o quadro);
+     · celular: o print() automático NÃO abre o diálogo (era o beco);
+       a barra oferece Compartilhar PDF (WhatsApp, e-mail…) e Imprimir;
+     · cores: o papel sai com as cores da tela (print-color-adjust).
+   Janela que depois navega para um arquivo (anexo) continua no quadro, com
+   "Abrir em nova aba" na barra.
+   Mexeu aqui = subir a versão de TODAS as páginas (publicar.js avisa).
+   ===================================================================== */
+(function(){
+  if (window.__bmImprimir) return; window.__bmImprimir = true;
+  var abrirOrig = window.open;
+  var CEL = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+            (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+  var COR = '<style id="bm-imp-cor">*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}</style>';
+
+  function css(){
+    if (document.getElementById('bm-imp-css')) return;
+    var s = document.createElement('style'); s.id = 'bm-imp-css';
+    s.textContent =
+      '.bm-imp{position:fixed;inset:0;z-index:2147483000;background:#e2e8f0;display:flex;flex-direction:column;font-family:Poppins,Arial,sans-serif}' +
+      '.bm-imp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#00296B;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}' +
+      '.bm-imp-bar b{flex:1;min-width:120px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.bm-imp-bar button,.bm-imp-bar a{border:0;border-radius:8px;padding:8px 12px;font:600 13px Poppins,Arial,sans-serif;cursor:pointer;text-decoration:none;color:#00296B;background:#fff}' +
+      '.bm-imp-bar .pri{background:#FE9400;color:#fff}' +
+      '.bm-imp iframe{flex:1;border:0;background:#fff;width:100%}' +
+      'body.bm-imp-on{overflow:hidden}';
+    document.head.appendChild(s);
+  }
+
+  function carregar(win, src){
+    return new Promise(function(ok, falha){
+      var d = win.document, sc = d.createElement('script');
+      sc.src = src; sc.onload = ok; sc.onerror = function(){ falha(new Error('sem internet para gerar o PDF')); };
+      (d.head || d.documentElement).appendChild(sc);
+    });
+  }
+
+  function quadro(){
+    css();
+    var ov = document.createElement('div'); ov.className = 'bm-imp';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.innerHTML =
+      '<div class="bm-imp-bar">' +
+        '<button type="button" data-a="voltar">✕ Voltar ao sistema</button>' +
+        '<b data-a="tit">Documento</b>' +
+        '<a data-a="nova" target="_blank" rel="noopener" style="display:none">↗ Abrir em nova aba</a>' +
+        (CEL ? '<button type="button" class="pri" data-a="share">📤 Compartilhar PDF</button>' : '') +
+        '<button type="button" ' + (CEL ? '' : 'class="pri" ') + 'data-a="print">🖨 Imprimir / PDF</button>' +
+      '</div><iframe title="Documento"></iframe>';
+    document.body.appendChild(ov);
+    document.body.classList.add('bm-imp-on');
+    var fr = ov.querySelector('iframe'), win = fr.contentWindow, fechado = false;
+    var printOrig = win.print.bind(win);
+    var hist = false, navegando = false;
+
+    function fechar(peloVoltar){
+      if (fechado) return; fechado = true;
+      try { ov.remove(); } catch(e){}
+      var k = PILHA.indexOf(fechar); if (k >= 0) PILHA.splice(k, 1);
+      if (!document.querySelector('.bm-imp')) document.body.classList.remove('bm-imp-on');
+      if (hist && !peloVoltar) { hist = false; IGNORAR++; try { history.back(); } catch(e){ IGNORAR--; } }
+    }
+    /* Voltar do celular fecha o quadro (não sai do sistema) */
+    try { history.pushState({bmImp: 1}, ''); hist = true; PILHA.push(fechar); } catch(e){}
+
+    function titulo(){
+      try { var t = win.document.title; if (t) ov.querySelector('[data-a=tit]').textContent = t; } catch(e){}
+    }
+    function cores(){
+      try { var d = win.document; if (d && d.head && !d.getElementById('bm-imp-cor')) d.head.insertAdjacentHTML('beforeend', COR); } catch(e){}
+    }
+    function imprimir(){ cores(); try { win.focus(); printOrig(); } catch(e){ try { window.print(); } catch(_){} } }
+    function remendar(){
+      try {
+        win.close = function(){ if (!navegando) fechar(); };
+        win.print = function(){ if (CEL) return; setTimeout(imprimir, 50); };
+        win.focus = function(){};
+      } catch(e){}
+    }
+    remendar();
+
+    fr.addEventListener('load', function(){
+      var mesma = true, url = '';
+      try { url = win.location.href; } catch(e){ mesma = false; }
+      var a = ov.querySelector('[data-a=nova]');
+      if (!mesma || navegando) {   /* document.write troca o endereço do quadro para o da página: só conta navegação de verdade */
+        /* virou arquivo (anexo): sem imprimir/compartilhar daqui; oferece a aba nova */
+        if (url || !mesma) { a.style.display = ''; if (url) a.href = url; }
+        ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+        return;
+      }
+      remendar(); cores(); titulo();
+    });
+
+    ov.addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-a]'); if (!b) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'voltar') fechar();
+      else if (a === 'print') imprimir();
+      else if (a === 'share') compartilhar(b);
+    });
+
+    async function compartilhar(b){
+      var txt = b.textContent; b.disabled = true; b.textContent = '⏳ Gerando PDF…';
+      try {
+        cores(); titulo();
+        if (!win.html2pdf) await carregar(win, 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+        var nome = String((win.document.title || 'documento')).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.pdf';
+        var blob = await win.html2pdf().set({ margin: 6, filename: nome, image: {type: 'jpeg', quality: 0.95},
+          html2canvas: {scale: 2, useCORS: true}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'},
+          pagebreak: {mode: ['css', 'legacy']} }).from(win.document.body).outputPdf('blob');
+        var arq = new File([blob], nome, {type: 'application/pdf'});
+        if (navigator.canShare && navigator.canShare({files: [arq]})) {
+          await navigator.share({files: [arq], title: nome});
+        } else {
+          var l = document.createElement('a'); l.href = URL.createObjectURL(arq); l.download = nome;
+          document.body.appendChild(l); l.click(); l.remove();
+        }
+      } catch(e){
+        if (!e || e.name !== 'AbortError') alert('Não consegui gerar o PDF: ' + ((e && e.message) || e) + '\nUse o Imprimir / PDF.');
+      }
+      b.disabled = false; b.textContent = txt;
+    }
+    /* Quem abre a janela para depois mandar a um ARQUIVO (anexo) faz
+       w.location = url: o endereço fica visível na barra ("Abrir em nova aba",
+       o celular abre o PDF por ali) e o quadro mostra o arquivo no computador. */
+    function irPara(u){
+      u = String(u || ''); navegando = true;
+      var a = ov.querySelector('[data-a=nova]'); a.href = u; a.style.display = '';
+      if (CEL) a.className = 'pri';
+      ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+      try { fr.src = u; } catch(e){}
+    }
+    var loc = new Proxy({}, {
+      get: function(_, k){
+        if (k === 'assign' || k === 'replace') return irPara;
+        try { var v = win.location[k]; return typeof v === 'function' ? v.bind(win.location) : v; } catch(e){ return undefined; }
+      },
+      set: function(_, k, v){ if (k === 'href') irPara(v); else { try { win.location[k] = v; } catch(e){} } return true; }
+    });
+    return new Proxy(win, {
+      get: function(alvo, k){
+        if (k === 'location') return loc;
+        var v = alvo[k];
+        return (typeof v === 'function' && !/^on/.test(String(k))) ? v.bind(alvo) : v;
+      },
+      set: function(alvo, k, v){ if (k === 'location') irPara(v); else alvo[k] = v; return true; }
+    });
+  }
+
+  var PILHA = [], IGNORAR = 0;
+  window.addEventListener('popstate', function(){
+    if (IGNORAR > 0) { IGNORAR--; return; }
+    var f = PILHA.pop(); if (f) f(true);
+  });
+  function emBranco(url){ return url == null || url === '' || /^about:blank$/i.test(String(url)); }
+  window.open = function(url, alvo){
+    if (emBranco(url) && document.body) {
+      try { return quadro(); } catch(e){ /* sem quadro: janela de sempre */ }
+    }
+    return abrirOrig.apply(window, arguments);
+  };
+  window.bmQuadroImpressao = quadro;   /* para quem quiser chamar direto */
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'"><link rel="icon" type="image/png" href="../marca/icon-192.png"><link rel="apple-touch-icon" href="../marca/apple-touch-icon.png">
 <meta charset="UTF-8"/>
 <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
@@ -8523,7 +8703,7 @@ window.bindPedidoDet=function(){
     const corpo=`<p>Prezado(a) ${esc(fc.contato||"")},</p><p>Comunicamos a aprovação do Pedido de Compra <b>${esc(p.numero)}</b> em sua empresa. Segue em anexo a autorização para envio do material.</p><p><b>Valor:</b> ${fmtBRL(p.valor)}<br><b>Prazo entrega:</b> ${esc(p.prazoEntrega||"")}<br><b>Pagamento:</b> ${esc(p.condicaoPagamento||"")}</p><p>Atenciosamente,<br>${esc(S.config.empresaRazao||S.config.nomeEmpresa)}</p>`;
     bMA.disabled=true;bMA.textContent="⏳";
     try{
-      const r=await bmEnviaObj(Object.assign(bmEnvio("compras"),{to:fc.email,subject:`Autorização PC ${p.numero}`,body:bmAssina(corpo,"compras"),attachments:[{name:`PC_${p.numero}.html`,contentBytes:b64,content:b64,mimeType:"text/html",contentType:"text/html"}]}));
+      const r=await bmEnviaObj(Object.assign(bmEnvio("compras"),{to:fc.email,subject:`Autorização PC ${p.numero}`,body:bmAssina(corpo,"compras"),attachments:[{name:`PC_${p.numero}.html`,contentBytes:b64,content:b64,mimeType:"text/html",contentType:"text/html"}].concat(window.bmOrientativosPC?await bmOrientativosPC(p):[])}));
       if(!r.ok)throw new Error("HTTP "+r.status);
       p.historico.push({acao:"Autorização de compra enviada ao fornecedor",por:usuarioLogado()?.nome||"—",em:Date.now()});
       save();showToast("✅ Enviado","green");render();
@@ -8576,11 +8756,7 @@ th,td{border:1px solid #444;padding:6px 8px}
     <tr><td class="lbl-sm">Inscrição Municipal</td><td>${esc(tomador.im||"—")}</td><td class="lbl">Prazo entrega</td><td>${esc(p.prazoEntrega||"")}</td></tr>
     <tr><td class="lbl-sm">Endereço</td><td>${esc(tomador.end)}</td><td class="lbl">Tipo</td><td>${tomadorTipo==="cliente"?"Faturar ao Cliente":"Faturar à Construtora"}</td></tr>
   </table>
-  <table>
-    <tr><td colspan="3" class="sec">ITENS</td></tr>
-    <tr class="amarelo"><th>Item</th><th>Un</th><th>Qtd</th></tr>
-    ${(p.itens||[]).map(it=>`<tr><td>${esc(it.descricao)}</td><td class="center">${esc(it.unidade)}</td><td class="center">${it.qty}</td></tr>`).join("")}
-  </table>
+  ${window.bmItensAF?bmItensAF(p):""}
   <p style="font-size:9pt;margin-top:12px"><b>Observações:</b><br>* O fornecedor deverá emitir a Nota Fiscal somente após receber Autorização de Faturamento (medição/conferência) pela área financeira.<br>* Notas Fiscais e XML devem ser encaminhados para <b>${esc(S.config.emailFinanceiro||"nf@brandaoemarmo.com.br")}</b>.</p>
 </div></body></html>`;
 };
@@ -10928,8 +11104,8 @@ window.renderPedidoDet=function(id){
     ${p.tipoFat?`<p class="text-sm"><b>Tipo de faturamento:</b> ${p.tipoFat==="cliente"?"Cliente (direto)":"Construtora B&M"}</p>`:""}
     <div class="mt-3 overflow-x-auto">
       <table class="w-full text-sm">
-        <thead class="text-xs uppercase text-slate-500 border-b"><tr><th class="text-left py-2">Material</th><th class="text-right w-24 pr-2">Qtd</th><th class="text-center w-16">Un</th><th class="text-left w-28 pl-3" title="Verba (item do orçamento da obra) em que este material entra">Verba orç.</th></tr></thead>
-        <tbody>${(p.itens||[]).map(it=>{const oitem=obra?.orcamentoItens?.find(o=>o.id===it.orcamentoItemId);return `<tr class="border-b"><td class="py-2">${esc(it.descricao)}</td><td class="text-right pr-2">${it.qty}</td><td class="text-center">${esc(it.unidade)}</td><td class="text-xs pl-3">${esc(oitem?.referencia||"—")}</td></tr>`;}).join("")}</tbody>
+        <thead class="text-xs uppercase text-slate-500 border-b"><tr><th class="text-left py-2">Material</th><th class="text-right w-24 pr-2">Qtd</th><th class="text-center w-16">Un</th>${(window.bmVeVerbaPC?bmVeVerbaPC():true)?'<th class="text-left w-28 pl-3" title="Verba (item do orçamento da obra) em que este material entra">Verba orç.</th>':""}</tr></thead>
+        <tbody>${(p.itens||[]).map(it=>{const oitem=obra?.orcamentoItens?.find(o=>o.id===it.orcamentoItemId);return `<tr class="border-b"><td class="py-2">${esc(it.descricao)}${window.bmTagItemPC?bmTagItemPC(p,it,obra):""}</td><td class="text-right pr-2">${it.qty}</td><td class="text-center">${esc(it.unidade)}</td>${(window.bmVeVerbaPC?bmVeVerbaPC():true)?'<td class="text-xs pl-3">'+esc(oitem?.referencia||"—")+'</td>':""}</tr>`;}).join("")}</tbody>
       </table>
     </div>
     ${(p.itens||[]).map(it=>{const _ins=(it.insumoKey&&it.insumoKey!=="__geral__")?insumoPorKey(obra,it.insumoKey):null;if(!_ins||_ins.geral||_ins.qtdEstimada==null)return"";const _apr=["aprovada","recebida","aprov_dir_planilha"];const _uso=(S.pedidosCompra||[]).filter(q=>q.obraId===p.obraId&&bmPcReserva(q.status)&&q.id!==p.id).reduce((a,q)=>a+(q.itens||[]).filter(y=>y.insumoKey===insKey(_ins)).reduce((b,y)=>{const f=(+y.fatorConv>0)?+y.fatorConv:insEquivFator(_ins,y.unidade);return b+((+y.qty||0)*(f==null?1:f));},0),0);const _ante=(p.itens||[]).slice(0,(p.itens||[]).indexOf(it)).filter(y=>y.insumoKey===it.insumoKey).reduce((b,y)=>{const f=(+y.fatorConv>0)?+y.fatorConv:insEquivFator(_ins,y.unidade);return b+((+y.qty||0)*(f==null?1:f));},0);const _resta=(+_ins.qtdEstimada||0)-_uso-_ante;const _f=(+it.fatorConv>0)?+it.fatorConv:insEquivFator(_ins,it.unidade);const _r2=v=>Math.round((+v||0)*100)/100;if(_f==null)return`<p class="text-xs text-amber-700 mt-1">📦 <b>${esc(_ins.codigo||"")}${_ins.codigo?" - ":""}${esc(_ins.descricao||"")}</b>: resta ${_r2(_resta)} ${esc(_ins.unidade||"")} · pedido em "${esc(it.unidade||"?")}" sem equivalência — verificar conversão</p>`;const _este=(+it.qty||0)*_f;return`<p class="text-xs text-slate-600 mt-1">📦 <b>${esc(_ins.codigo||"")}${_ins.codigo?" - ":""}${esc(_ins.descricao||"")}</b>: resta ${_r2(_resta)} ${esc(_ins.unidade||"")} · este pedido: ${_r2(_este)} → após: <b class="${(_resta-_este)<0?"text-red-600":"text-green-700"}">${_r2(_resta-_este)} ${esc(_ins.unidade||"")}</b>${it.iaExplic?` · <span class="text-indigo-500">🤖 ${esc(String(it.iaExplic).replace(/\n/g," · "))}</span>`:""}</p>`;}).join("")}
@@ -10976,7 +11152,7 @@ window.renderPedidoDet=function(id){
     <p class="text-sm"><b>${esc(getForn(p.fornecedorEscolhidoId)?.razaoSocial||getForn(p.fornecedorEscolhidoId)?.nome||"")}</b> — CNPJ ${esc(getForn(p.fornecedorEscolhidoId)?.cnpj||"")}</p>
   </div>`:""}
 
-  ${dadosOrc.length&&["aprov_coord","aprov_dir"].includes(p.status)?`
+  ${dadosOrc.length&&(window.bmVeVerbaPC?bmVeVerbaPC():true)&&["aprov_coord","aprov_dir"].includes(p.status)?`
   <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-5 mb-5">
     <h3 class="font-semibold text-indigo-700 mb-3">📊 Dados para aprovação${obra?(" — "+esc(obra.nome)):""}</h3>
     <table class="w-full text-sm">
@@ -11271,7 +11447,7 @@ window.bindPedidoDet=function(){
     const b64=btoa(unescape(encodeURIComponent(html)));
     bMA.disabled=true;bMA.textContent="⏳";
     try{
-      const r=await bmEnviaObj(Object.assign(bmEnvio("compras"),{to:fc.email,subject:`Autorização PC ${p.numero}`,body:bmAssina(`<p>Segue autorização de compra do pedido ${p.numero}.</p>`,"compras"),attachments:[{name:`PC_${p.numero}.html`,contentBytes:b64,content:b64,mimeType:"text/html",contentType:"text/html"}]}));
+      const r=await bmEnviaObj(Object.assign(bmEnvio("compras"),{to:fc.email,subject:`Autorização PC ${p.numero}`,body:bmAssina(`<p>Segue autorização de compra do pedido ${p.numero}.</p>`,"compras"),attachments:[{name:`PC_${p.numero}.html`,contentBytes:b64,content:b64,mimeType:"text/html",contentType:"text/html"}].concat(window.bmOrientativosPC?await bmOrientativosPC(p):[])}));
       if(!r.ok)throw new Error("HTTP "+r.status);
       p.enviadoFornecedor={em:Date.now(),por:usuarioLogado()?.nome||"—"};p.historico.push({acao:"Autorização enviada ao fornecedor",por:usuarioLogado()?.nome||"—",em:Date.now()});
       save();showToast("✅ Enviado","green");render();
@@ -12458,7 +12634,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0}th,td{border:1px solid #4
     const p=getPC(R.params.id);if(!p) return;
     if(p.status!=="aprov_supr_final") return;
     const perfil=perfilAtualVal();
-    if(!["suprimentosB","diretoria","ti"].includes(perfil)) return;
+    if(!(window.bmPodeExplodirPC?bmPodeExplodirPC():["suprimentosB","diretoria","ti"].includes(perfil))) return;
     if(document.getElementById("v16-box-supr")) return;
     const main=document.querySelector("main");if(!main) return;
     const box=document.createElement("div");
@@ -13048,7 +13224,7 @@ table{width:100%;border-collapse:collapse;margin:4px 0}th,td{border:1px solid #4
     if(R.name!=="pedidoDet") return;
     const p=getPC(R.params.id);if(!p) return;
     const perfil=perfilAtualVal();
-    if(!["suprimentosB","diretoria","ti"].includes(perfil)) return;
+    if(!(window.bmPodeExplodirPC?bmPodeExplodirPC():["suprimentosB","diretoria","ti"].includes(perfil))) return;
     if(p.pcOriginalId) return;        // ja eh sub-PC
     if(p.status==="explodida") return; // ja explodido
     if(document.getElementById("v17-explodir-box")) return;
@@ -16386,7 +16562,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.10.6';
+var APP_VERSION = '2026.12.11.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -18344,7 +18520,7 @@ function bmAssuntoComObra(p){
       }
       if(!para.length)return;
       /* v2026.07.21.59 — cada grupo sai da sua caixa. Medicao agora tem a dela. */
-      var _setor=(grupo==='financeiro')?'financeiro':(grupo==='compras')?'compras':(grupo==='medicao')?'medicao':'suprimentos';
+      var _setor=(window.bmSetorAviso&&bmSetorAviso(grupo,texto))||((grupo==='financeiro')?'financeiro':(grupo==='compras')?'compras':(grupo==='medicao')?'medicao':'suprimentos');
       var env=(typeof bmEnvio==='function')?bmEnvio(_setor):{};
       /* v2026.07.21.59 — aviso AUTOMATICO nao leva copia: o CC do bmEnvio manda copia
          para quem clicou e para a caixa do financeiro, e era por isso que a Diretoria
@@ -23572,6 +23748,9 @@ window.finCarregarAcoes = async function(cli){
     {id:"solicitacao",nome:"Solicitação de contrato (folha de rosto)"},
     {id:"aut_fat",nome:"Autorização de faturamento"},
     {id:"pedido",nome:"Pedido de compra"},
+    /* 11/12/2026: vai anexo na Autorização de Compra conforme o tipo de faturamento (custos-compras.js) */
+    {id:"orient_cliente",nome:"Orientação ao fornecedor — faturamento direto ao cliente (vai na Autorização de Compra)"},
+    {id:"orient_construtora",nome:"Orientação ao fornecedor — faturamento à B&M (vai na Autorização de Compra)"},
     {id:"outros",nome:"Outros documentos"}
   ];
   function docsBase(){ S.config=S.config||{}; var d=S.config.documentosBase; if(!d||typeof d!=="object") d=S.config.documentosBase={}; return d; }
@@ -26363,7 +26542,7 @@ seg+
     "ver_fat_cliente", "ver_fat_construtora", "ver_indiretos", "ver_receber", "auditoria",
     "obras_editar", "insumos_editar", "fornecedores_editar", "saes_criar", "contratacoes_editar",
     "medicoes_criar", "medicoes_aprovar",
-    "compras_criar", "compras_cotar", "compras_assumir", "compras_aprovar",
+    "compras_criar", "compras_cotar", "compras_assumir", "compras_aprovar", "compras_explodir", "compras_ver_verba",
     "fat_cliente_editar", "fat_construtora_editar", "banco_remessa", "banco_retorno",
     "indiretos_editar", "indiretos_aprovar", "indiretos_pagar", "indiretos_categorias",
     "receber_lancar", "receber_registrar"];
@@ -26497,6 +26676,307 @@ seg+
     if(a && v) v.assinatura = a;
     return v;
   };
+})();
+
+</script>
+<script>
+/* ===========================================================================
+   11/12/2026 (dono) — pedidos de compra: lote "compras" (custos-compras.js, ÚLTIMO script).
+     1) Explodir PC: só Suprimentos Compras (caixa compras_explodir, 0156).
+     2) Suprimentos Compras não vê verba/saldo (caixa compras_ver_verba, 0156).
+     3) Preço por item na cotação vencedora → Autorização de Compra com Vl. unit e Total.
+     4) Item geral (sem controle) e item fora da tabela de insumos aparecem marcados
+        para o comprador e para quem aprova; botão "Cadastrar insumo".
+     5) "+ Novo fornecedor" na cotação (cadastra sem sair do pedido).
+     6) Folha de cotação (endereço da obra) para mandar por WhatsApp/e-mail e
+        Excel no formato de importação do Construcompras (Sienge).
+     7) E-mails de pedido de compra saem pela caixa de Compras.
+     8) Autorização de Compra leva o documento orientativo do tipo de faturamento
+        (⚙ Configurações › Documentos base).
+     9) Solicitação: trocou descrição, insumo ou unidade → a conversão antiga
+        (fator, explicação da IA, insumo de antes) sai e o 🤖 volta.
+   =========================================================================== */
+(function(){
+  function cx(a){ var x = window.FIN_ACOES; return (x && typeof x[a] === "boolean") ? x[a] : null; }
+  function pf(){ try{ return perfilAtualVal() || ""; }catch(e){ return ""; } }
+  function dir(){ try{ return typeof isDir2 === "function" && isDir2(); }catch(e){ return false; } }
+  function e(s){ return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function brl(v){ try{ return fmtBRL(v); }catch(_){ return "R$ " + (+v || 0).toFixed(2).replace(".", ","); } }
+  function num(v){
+    if(typeof v === "number") return v;
+    var s = String(v == null ? "" : v).replace(/[^\d,.-]/g, "");
+    if(s.indexOf(",") >= 0) s = s.replace(/\./g, "").replace(",", ".");
+    return parseFloat(s) || 0;
+  }
+  function un2(v){ return (+v || 0).toLocaleString("pt-BR", {minimumFractionDigits:2, maximumFractionDigits:4}); }
+  function quem(){ try{ return (usuarioLogado() || {}).nome || "—"; }catch(_){ return "—"; } }
+
+  /* ---- 1) explodir: só suprimentos compras (diretoria NÃO entra automática) ---- */
+  window.bmPodeExplodirPC = function(){
+    var p = pf(), c = cx("compras_explodir");
+    if(c === null) return p === "suprimentosB";
+    return c === true && p !== "diretoria" && p !== "ti";
+  };
+
+  /* ---- 2) verba e saldo: todos que viam, menos suprimentos compras ---- */
+  window.bmVeVerbaPC = function(){
+    if(dir()) return true;
+    var c = cx("compras_ver_verba");
+    if(c !== null) return c;
+    return pf() !== "suprimentosB";
+  };
+
+  /* ---- 4) marcas do item no pedido ---- */
+  function norm(s){ return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim(); }
+  function naTabela(obra, it){
+    var d = norm(it.descricao); if(!d) return true;
+    if(it.insumoKey && it.insumoKey !== "__geral__") return true;
+    var o = (obra && obra.insumosEstimados) || [];
+    if(o.some(function(x){ return !x.geral && norm(x.descricao) === d; })) return true;
+    return (S.planilhaInsumosGlobal || []).some(function(x){
+      return norm(x.descricao) === d || norm((x.descricao || "") + " " + (x.subitem || "")) === d;
+    });
+  }
+  window.bmTagItemPC = function(p, it, obra){
+    var h = "";
+    var geral = !it.insumoKey || it.insumoKey === "__geral__";
+    if(geral) h += '<div class="text-xs mt-1"><span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:600">📦 Item geral — sem controle de quantidade</span>' +
+      (it.insumoAntes ? ' <span class="text-slate-500">pedido como: ' + e(it.insumoAntes) + '</span>' : '') + '</div>';
+    if(!naTabela(obra, it)){
+      var i = (p.itens || []).indexOf(it);
+      h += '<div class="text-xs mt-1"><span style="background:#fee2e2;color:#991b1b;border-radius:6px;padding:1px 6px;font-weight:600">⚠ Não está na tabela de insumos</span>' +
+        ((window.bmPodeInsumos && bmPodeInsumos()) ? ' <button type="button" data-bm-cadins="' + i + '" class="text-indigo-600 font-semibold underline ml-1">➕ Cadastrar insumo</button>' : '') + '</div>';
+    }
+    return h;
+  };
+  function modalInsumo(p, i){
+    var it = (p.itens || [])[i]; if(!it) return;
+    var ov = document.createElement("div");
+    ov.className = "fixed inset-0 z-50 flex items-center justify-center p-4"; ov.style.background = "rgba(15,23,42,.55)";
+    ov.innerHTML = '<div class="bg-white rounded-xl shadow-xl w-full max-w-md p-5"><h3 class="font-bold text-indigo-700 mb-1">➕ Cadastrar insumo</h3>' +
+      '<p class="text-xs text-slate-500 mb-3">Entra na tabela de insumos (catálogo) para os próximos pedidos.</p>' +
+      '<label class="text-xs font-semibold uppercase text-slate-600">Código Sienge (se tiver)</label><input data-f="item" class="w-full border rounded-lg px-3 py-2 mt-1 mb-3 text-sm"/>' +
+      '<label class="text-xs font-semibold uppercase text-slate-600">Descrição *</label><input data-f="descricao" class="w-full border rounded-lg px-3 py-2 mt-1 mb-3 text-sm" value="' + e(it.descricao) + '"/>' +
+      '<label class="text-xs font-semibold uppercase text-slate-600">Unidade *</label><input data-f="unidade" class="w-full border rounded-lg px-3 py-2 mt-1 text-sm" value="' + e(it.unidade) + '"/>' +
+      '<div class="flex justify-end gap-2 mt-4"><button data-x class="text-sm px-4 py-2 rounded-lg border">Cancelar</button><button data-ok class="text-sm px-4 py-2 rounded-lg bg-indigo-600 text-white font-semibold">Cadastrar</button></div></div>';
+    document.body.appendChild(ov);
+    var v = function(k){ return ov.querySelector('[data-f="' + k + '"]').value.trim(); };
+    ov.querySelector("[data-x]").onclick = function(){ ov.remove(); };
+    ov.querySelector("[data-ok]").onclick = function(){
+      if(!v("descricao") || !v("unidade")) return alert("Descrição e unidade são obrigatórias.");
+      if((S.planilhaInsumosGlobal || []).some(function(x){ return norm(x.descricao) === norm(v("descricao")); })) { ov.remove(); render(); return showToast("Esse insumo já está na tabela", "green"); }
+      S.planilhaInsumosGlobal = S.planilhaInsumosGlobal || [];
+      S.planilhaInsumosGlobal.push({id:(crypto.randomUUID ? crypto.randomUUID() : uid()), item:v("item"), subitem:"", descricao:v("descricao"), unidade:v("unidade")});
+      p.historico = p.historico || [];
+      p.historico.push({acao:"Insumo cadastrado na tabela: " + v("descricao") + " (" + v("unidade") + ")", por:quem(), em:Date.now()});
+      save(); ov.remove(); showToast("✅ Insumo cadastrado", "green"); render();
+    };
+  }
+
+  /* ---- 3) preço por item ---- */
+  function cotando(p){ return (typeof podeCotarPC === "function" ? podeCotarPC() : false) && ["solicitada", "em_cotacao", "duvida"].indexOf(p.status) >= 0; }
+  function totItens(p){ return (p.itens || []).reduce(function(a, it){ return a + (+it.valorUnit > 0 ? (+it.qty || 0) * it.valorUnit : 0); }, 0); }
+  function temPreco(p){ return (p.itens || []).some(function(it){ return +it.valorUnit > 0; }); }
+  function boxPrecos(p){
+    var edit = cotando(p);
+    if(!edit && !temPreco(p)) return "";
+    var linhas = (p.itens || []).map(function(it, i){
+      var vu = +it.valorUnit > 0 ? +it.valorUnit : 0;
+      return '<tr class="border-b"><td class="py-1.5">' + e(it.descricao) + '</td><td class="text-right pr-2">' + e(it.qty) + '</td><td class="text-center">' + e(it.unidade) + '</td>' +
+        '<td class="text-right">' + (edit ? '<input data-bm-pu="' + i + '" inputmode="decimal" value="' + (vu ? un2(vu) : "") + '" placeholder="0,00" class="w-28 border rounded px-2 py-1 text-sm text-right"/>' : brl(vu)) + '</td>' +
+        '<td class="text-right pl-2 font-semibold" data-bm-pt="' + i + '">' + (vu ? brl(vu * (+it.qty || 0)) : "—") + '</td></tr>';
+    }).join("");
+    return '<div class="mt-2 mb-3 border rounded-lg p-3 bg-slate-50" id="bm-precos"><p class="text-sm font-semibold text-indigo-700 mb-1">💲 Preço por item (cotação vencedora)</p>' +
+      (edit ? '<p class="text-xs text-slate-500 mb-2">Preencha o preço unitário de cada item: o valor da vencedora passa a ser a soma e a Autorização de Compra sai com unitário e total.</p>' : '') +
+      '<div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs uppercase text-slate-500 border-b"><tr><th class="text-left py-1">Material</th><th class="text-right pr-2">Qtd</th><th class="text-center">Un</th><th class="text-right">Vl. unit.</th><th class="text-right pl-2">Total</th></tr></thead><tbody>' + linhas +
+      '</tbody><tfoot><tr><td colspan="4" class="text-right pt-2 font-semibold">Total dos itens</td><td class="text-right pl-2 pt-2 font-bold" id="bm-precos-tot">' + brl(totItens(p)) + '</td></tr></tfoot></table></div></div>';
+  }
+  window.bmItensAF = function(p){
+    var it = p.itens || [];
+    if(!temPreco(p)) return '<table><tr><td colspan="3" class="sec">ITENS</td></tr><tr class="amarelo"><th>Item</th><th>Un</th><th>Qtd</th></tr>' +
+      it.map(function(x){ return '<tr><td>' + e(x.descricao) + '</td><td class="center">' + e(x.unidade) + '</td><td class="center">' + e(x.qty) + '</td></tr>'; }).join("") + '</table>';
+    return '<table><tr><td colspan="5" class="sec">ITENS</td></tr><tr class="amarelo"><th>Item</th><th>Un</th><th>Qtd</th><th>Vl. unitário</th><th>Total</th></tr>' +
+      it.map(function(x){ var vu = +x.valorUnit || 0; return '<tr><td>' + e(x.descricao) + '</td><td class="center">' + e(x.unidade) + '</td><td class="center">' + e(x.qty) + '</td><td style="text-align:right;white-space:nowrap">' + brl(vu) + '</td><td style="text-align:right;white-space:nowrap">' + brl(vu * (+x.qty || 0)) + '</td></tr>'; }).join("") +
+      '<tr><td colspan="4" style="text-align:right;font-weight:bold">TOTAL DOS ITENS</td><td style="text-align:right;font-weight:bold;white-space:nowrap">' + brl(totItens(p)) + '</td></tr></table>';
+  };
+
+  /* ---- 6) folha de cotação e Excel Construcompras ---- */
+  function obraDe(p){ try{ return getObra(p.obraId) || {}; }catch(_){ return {}; } }
+  window.bmFolhaCotacao = function(p){
+    var o = obraDe(p), logo = (S.config && S.config.logoBase64) || "";
+    var compr = (p.comprador && p.comprador.nome) || quem();
+    var mail = (S.config && (S.config.emailDeCompras || S.config.emailCompras)) || "compras@brandaoemarmo.com.br";
+    var linhas = (p.itens || []).map(function(it, i){
+      return '<tr><td class="c">' + (i + 1) + '</td><td class="c">' + e(it.qty) + '</td><td class="c">' + e(it.unidade) + '</td><td>' + e(it.descricao) + '</td><td></td><td></td><td></td></tr>';
+    }).join("");
+    return '<!DOCTYPE html><html lang="pt-BR"><head><meta charset="UTF-8"><title>Cotação ' + e(p.numero) + ' - ' + e(o.nome || "") + '</title><style>' +
+      '@page{size:A4;margin:12mm}body{font-family:Arial,sans-serif;font-size:10.5pt;color:#111;margin:0;padding:16px;-webkit-print-color-adjust:exact;print-color-adjust:exact}' +
+      '.cab{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #00296B;padding-bottom:8px;margin-bottom:12px}.cab h1{font-size:16pt;color:#00296B;margin:0}.cab img{max-height:54px;max-width:170px}' +
+      'table{width:100%;border-collapse:collapse}td,th{border:1px solid #94a3b8;padding:5px 6px;vertical-align:top}th{background:#00296B;color:#fff;font-size:9.5pt}' +
+      '.c{text-align:center}.info td{border:0;padding:2px 6px 2px 0}.info b{color:#00296B}.obs{margin-top:12px;font-size:9.5pt;background:#fff7ed;border-left:4px solid #FE9400;padding:8px 10px}' +
+      '</style></head><body>' +
+      '<div class="cab">' + (logo ? '<img src="' + logo + '"/>' : '<b style="color:#00296B">BRANDÃO <span style="color:#FE9400">&amp; MARMO</span></b>') + '<div style="text-align:right"><h1>SOLICITAÇÃO DE COTAÇÃO</h1><div>' + e(p.numero) + ' · ' + new Date().toLocaleDateString("pt-BR") + '</div></div></div>' +
+      '<table class="info"><tr><td><b>Obra:</b> ' + e(o.nome || "") + '</td></tr>' +
+      '<tr><td><b>Local de entrega:</b> ' + e(o.endereco || "—") + '</td></tr>' +
+      (p.dataNecessaria ? '<tr><td><b>Data necessária na obra:</b> ' + e(fmtDateOnly(p.dataNecessaria)) + '</td></tr>' : '') +
+      '<tr><td><b>Contato:</b> ' + e(compr) + ' · ' + e(mail) + '</td></tr></table><br>' +
+      '<table><thead><tr><th style="width:34px">Item</th><th style="width:60px">Qtd</th><th style="width:44px">Un</th><th>Descrição</th><th style="width:80px">Marca</th><th style="width:80px">Vl. unit.</th><th style="width:86px">Total</th></tr></thead><tbody>' + linhas + '</tbody></table>' +
+      '<div class="obs">Favor informar na proposta: preço unitário e total, marca, frete, prazo de entrega, condição de pagamento e validade. Responder para <b>' + e(mail) + '</b>.</div>' +
+      '</body></html>';
+  };
+  function abrirFolha(p){
+    var w = window.open("", "_blank");
+    if(!w) return alert("Permita pop-ups para abrir a folha.");
+    w.document.write(window.bmFolhaCotacao(p)); w.document.close();
+  }
+  async function libXlsx(){
+    if(window.XLSX) return window.XLSX;
+    await new Promise(function(ok, no){ var s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"; s.onload = ok; s.onerror = function(){ no(new Error("sem internet para gerar o Excel")); }; document.head.appendChild(s); });
+    return window.XLSX;
+  }
+  /* Mesmo desenho do "Download Template" do Construcompras: linha 5 = cabeçalho
+     ITEM | QUANTIDADE | UNIDADE | DESCRIÇÃO (D:E) | MARCA (F:G) | ORÇAMENTO; itens da linha 6. */
+  window.bmLinhasConstrucompras = function(p){
+    var o = obraDe(p);
+    var a = [[], [], ["REQUISIÇÃO DE MATERIAIS nº " + (p.numero || "") + " - " + (o.nome || "").toUpperCase()], [],
+             ["ITEM", "QUANTIDADE", "UNIDADE", "DESCRIÇÃO", "", "MARCA", "", "ORÇAMENTO"]];
+    (p.itens || []).forEach(function(it, i){ a.push([i + 1, +it.qty || 0, it.unidade || "", it.descricao || "", "", "", "", ""]); });
+    return a;
+  };
+  async function excelConstrucompras(p){
+    var n = (p.itens || []).length;
+    if(n > 50 && !confirm("O Construcompras aceita até 50 linhas por cotação e este pedido tem " + n + ". Gerar assim mesmo?")) return;
+    var X = await libXlsx();
+    var a = window.bmLinhasConstrucompras(p);
+    var ws = X.utils.aoa_to_sheet(a);
+    var m = [{s:{r:2, c:0}, e:{r:2, c:7}}, {s:{r:4, c:3}, e:{r:4, c:4}}, {s:{r:4, c:5}, e:{r:4, c:6}}];
+    for(var r = 5; r < a.length; r++){ m.push({s:{r:r, c:3}, e:{r:r, c:4}}); m.push({s:{r:r, c:5}, e:{r:r, c:6}}); }
+    ws["!merges"] = m;
+    ws["!cols"] = [{wch:6}, {wch:12}, {wch:10}, {wch:40}, {wch:30}, {wch:8}, {wch:6}, {wch:14}];
+    var wb = X.utils.book_new(); X.utils.book_append_sheet(wb, ws, "Importação de materiais");
+    X.writeFile(wb, ("Construcompras " + (p.numero || "") + ".xlsx").replace(/[\\/:*?"<>|]/g, "-"));
+  }
+
+  /* ---- 8) documento orientativo por tipo de faturamento ---- */
+  window.bmOrientativosPC = async function(p){
+    try{
+      var tipo = (p && p.tipoFat === "cliente") ? "orient_cliente" : "orient_construtora";
+      var L = (((S.config || {}).documentosBase || {})[tipo] || []).slice().sort(function(a, b){ return String(b.em).localeCompare(String(a.em)); });
+      var r = L[0]; if(!r || !r.uid) return [];
+      var sbx = window._bemerSb || (typeof sb !== "undefined" ? sb : null); if(!sbx) return [];
+      var dl = await sbx.storage.from("financeiro-anexos").download(r.uid);
+      if(dl.error || !dl.data) { console.warn("orientativo:", dl.error); return []; }
+      var buf = new Uint8Array(await dl.data.arrayBuffer()), s = "";
+      for(var i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+      var b64 = btoa(s), mt = r.type || dl.data.type || "application/octet-stream";
+      return [{name:r.name || "orientacao.pdf", contentBytes:b64, content:b64, mimeType:mt, contentType:mt}];
+    }catch(err){ console.warn("orientativo:", err); return []; }
+  };
+
+  /* ---- 7) caixa de e-mail dos avisos de pedido de compra ---- */
+  window.bmSetorAviso = function(grupo, texto){
+    if(grupo === "medicao") return null;
+    return /\bpc\b|pedido de compra|solicita[çc][ãa]o de compra|autoriza[çc][ãa]o de compra/i.test(String(texto || "")) ? "compras" : null;
+  };
+
+  /* ---- detalhe do pedido: caixa de preços, botões da cotação ---- */
+  var _rpd = window.renderPedidoDet;
+  window.renderPedidoDet = function(id){
+    var html = _rpd.apply(this, arguments);
+    var p = getPC(id); if(!p || typeof html !== "string") return html;
+    var podeCot = typeof podeCotarPC === "function" && podeCotarPC();
+    var bt = podeCot ? '<span class="flex gap-2 flex-wrap">' +
+      '<button type="button" id="bm-folha-cot" class="text-xs bg-white border border-indigo-300 text-indigo-700 font-semibold px-3 py-1.5 rounded-lg">🖨 Folha de cotação</button>' +
+      '<button type="button" id="bm-xls-cc" class="text-xs bg-white border border-indigo-300 text-indigo-700 font-semibold px-3 py-1.5 rounded-lg">⬇ Excel Construcompras</button></span>' : "";
+    var H = '<h3 class="font-semibold text-indigo-700 mb-3">🏷 Cotações (Suprimentos)</h3>';
+    var k = html.indexOf(H);
+    if(k >= 0) html = html.slice(0, k) + '<div class="flex items-center justify-between gap-2 flex-wrap mb-3"><h3 class="font-semibold text-indigo-700">🏷 Cotações (Suprimentos)</h3>' + bt + '</div>' + html.slice(k + H.length);
+    var c = html.indexOf('id="cot-rows"');
+    if(c >= 0){ var f = html.indexOf("</table></div>", c); if(f >= 0){ f += "</table></div>".length; html = html.slice(0, f) + boxPrecos(p) + html.slice(f); } }
+    return html;
+  };
+  function rotaId(){ try{ return (typeof R !== "undefined" && R && R.params && R.params.id) || null; }catch(_){ return null; } }
+  function rotaNome(){ try{ return (typeof R !== "undefined" && R && R.name) || ""; }catch(_){ return ""; } }
+  var _bpd = window.bindPedidoDet;
+  window.bindPedidoDet = function(id){
+    var r = _bpd.apply(this, arguments);
+    var p = getPC(id || rotaId()); if(!p) return r;
+    var b1 = document.getElementById("bm-folha-cot"); if(b1) b1.onclick = function(){ abrirFolha(p); };
+    var b2 = document.getElementById("bm-xls-cc"); if(b2) b2.onclick = function(){ excelConstrucompras(p).catch(function(err){ alert("Não consegui gerar o Excel: " + (err.message || err)); }); };
+    document.querySelectorAll("[data-bm-cadins]").forEach(function(b){ b.onclick = function(){ modalInsumo(p, +b.getAttribute("data-bm-cadins")); }; });
+    var bx = document.getElementById("bm-precos");
+    if(bx) bx.addEventListener("change", function(ev){
+      var t = ev.target; if(!t.hasAttribute || !t.hasAttribute("data-bm-pu")) return;
+      var i = +t.getAttribute("data-bm-pu"), it = (p.itens || [])[i]; if(!it) return;
+      var v = num(t.value); if(v > 0) it.valorUnit = Math.round(v * 10000) / 10000; else delete it.valorUnit;
+      t.value = v > 0 ? un2(it.valorUnit) : "";
+      var pt = bx.querySelector('[data-bm-pt="' + i + '"]'); if(pt) pt.textContent = v > 0 ? brl(it.valorUnit * (+it.qty || 0)) : "—";
+      var tot = Math.round(totItens(p) * 100) / 100;
+      var tt = document.getElementById("bm-precos-tot"); if(tt) tt.textContent = brl(tot);
+      var wi = (p.cotacoes || []).findIndex(function(x){ return x && x.escolhida; });
+      if(wi >= 0 && tot > 0){
+        p.cotacoes[wi].valor = tot;
+        var inp = document.querySelector('#cot-rows input[data-cot="valor"][data-ci="' + wi + '"]');
+        if(inp) inp.value = fmtBRLInput(Math.round(tot * 100).toString());
+      }
+      if(p.status === "solicitada") p.status = "em_cotacao";
+      save();
+    });
+    var bFin = document.getElementById("btn-finalizar-cot");
+    if(bFin && bFin.onclick){
+      var _fin = bFin.onclick;
+      bFin.onclick = function(ev){
+        var falta = (p.itens || []).filter(function(it){ return !(+it.valorUnit > 0); });
+        if(falta.length) return alert("Preencha o preço unitário de todos os itens (quadro 💲 Preço por item). Faltam " + falta.length + ".");
+        var win = (p.cotacoes || []).find(function(x){ return x && x.escolhida; });
+        if(win) win.valor = Math.round(totItens(p) * 100) / 100;
+        return _fin.call(this, ev);
+      };
+    }
+    return r;
+  };
+
+  /* ---- 5) "+ Novo fornecedor" ao lado do 🔍 Escolher da cotação ---- */
+  setInterval(function(){
+    try{
+      if(rotaNome() !== "pedidoDet") return;
+      var disp = document.getElementById("v18-forn-display"), sel = document.getElementById("cot-forn-cad");
+      if(!disp || !sel || document.getElementById("bm-forn-novo")) return;
+      if(!(window.bmPodeFornEditar && bmPodeFornEditar())) return;
+      var b = document.createElement("button");
+      b.type = "button"; b.id = "bm-forn-novo"; b.textContent = "+ Novo";
+      b.className = "bg-white border border-indigo-300 text-indigo-700 px-3 py-2 rounded-lg text-sm font-semibold whitespace-nowrap";
+      b.title = "Cadastrar fornecedor novo sem sair do pedido";
+      disp.parentNode.appendChild(b);
+      b.onclick = function(){
+        var area = document.getElementById("bm-forn-novo-area");
+        if(!area){ area = document.createElement("div"); area.id = "bm-forn-novo-area"; area.className = "mt-3"; disp.parentNode.parentNode.appendChild(area); }
+        abrirFormForn(null, "bm-forn-novo-area", function(newId){
+          var f = getForn(newId); if(!f) return;
+          var o = document.createElement("option"); o.value = f.id; o.textContent = (f.razaoSocial || f.nome || "") + " — " + (f.cnpj || "");
+          sel.appendChild(o); sel.value = f.id; sel.dispatchEvent(new Event("change"));
+          disp.textContent = o.textContent; disp.classList.remove("text-slate-400");
+          area.innerHTML = ""; showToast("✅ Fornecedor cadastrado e escolhido", "green");
+        });
+        area.scrollIntoView({behavior:"smooth", block:"center"});
+      };
+    }catch(_){}
+  }, 700);
+
+  /* ---- 9) solicitação: mudou o item → a conversão antiga sai ---- */
+  document.addEventListener("change", function(ev){
+    var t = ev.target; if(!t || !t.dataset) return;
+    var k = t.dataset.pci; if(k !== "desc" && k !== "insumo" && k !== "un") return;
+    if(!t.closest || !(t.closest("#pc-itens") || !document.body.contains(t))) return;
+    var i = +t.dataset.i, it = (window._pcItens || [])[i]; if(!it) return;
+    var tinha = it.fatorConv != null || it.iaExplic || it.fatorFonte || it.insumoAntes;
+    if(!tinha) return;
+    delete it.fatorConv; delete it.fatorAuto; delete it.fatorFonte; it.iaExplic = null;
+    if(it.insumoKey && it.insumoKey !== "__geral__") delete it.insumoAntes;
+    if(k === "desc" && it.insumoKey === "__geral__") delete it.insumoAntes;
+    try{ renderPCItensRows(); }catch(_){}
+    try{ if(typeof verificarTravaInsumos === "function") verificarTravaInsumos(); }catch(_){}
+  });
 })();
 
 </script>

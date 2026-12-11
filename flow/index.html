@@ -282,6 +282,186 @@
   document.addEventListener('dragend', desmarca);
 })();
 </script>
+<script>
+/* =====================================================================
+   portal/imprimir.js — 11/12/2026 (dono: "em todo o sistema, quando clicamos
+   em imprimir/salvar, não conseguimos voltar para o sistema. No celular a
+   função imprimir/salvar não funciona bem, principalmente para compartilhar
+   para outro sistema como WhatsApp").
+
+   Os módulos imprimem abrindo uma janela em branco (window.open("")) e
+   escrevendo o documento nela. No app instalado e no celular essa janela
+   abre sem barra e sem voltar — a pessoa fica presa no papel.
+   Aqui, TODA janela em branco vira um quadro dentro da própria página
+   (iframe), com uma barra fixa:
+     ✕ Voltar ao sistema · 🖨 Imprimir / PDF · 📤 Compartilhar PDF (celular)
+   O código dos módulos não muda: o que eles recebem é a janela do quadro
+   (document.write, print(), close(), onload continuam valendo).
+     · computador: o print() automático continua (imprime só o quadro);
+     · celular: o print() automático NÃO abre o diálogo (era o beco);
+       a barra oferece Compartilhar PDF (WhatsApp, e-mail…) e Imprimir;
+     · cores: o papel sai com as cores da tela (print-color-adjust).
+   Janela que depois navega para um arquivo (anexo) continua no quadro, com
+   "Abrir em nova aba" na barra.
+   Mexeu aqui = subir a versão de TODAS as páginas (publicar.js avisa).
+   ===================================================================== */
+(function(){
+  if (window.__bmImprimir) return; window.__bmImprimir = true;
+  var abrirOrig = window.open;
+  var CEL = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '') ||
+            (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+  var COR = '<style id="bm-imp-cor">*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}</style>';
+
+  function css(){
+    if (document.getElementById('bm-imp-css')) return;
+    var s = document.createElement('style'); s.id = 'bm-imp-css';
+    s.textContent =
+      '.bm-imp{position:fixed;inset:0;z-index:2147483000;background:#e2e8f0;display:flex;flex-direction:column;font-family:Poppins,Arial,sans-serif}' +
+      '.bm-imp-bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 10px;background:#00296B;color:#fff;box-shadow:0 2px 6px rgba(0,0,0,.25)}' +
+      '.bm-imp-bar b{flex:1;min-width:120px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '.bm-imp-bar button,.bm-imp-bar a{border:0;border-radius:8px;padding:8px 12px;font:600 13px Poppins,Arial,sans-serif;cursor:pointer;text-decoration:none;color:#00296B;background:#fff}' +
+      '.bm-imp-bar .pri{background:#FE9400;color:#fff}' +
+      '.bm-imp iframe{flex:1;border:0;background:#fff;width:100%}' +
+      'body.bm-imp-on{overflow:hidden}';
+    document.head.appendChild(s);
+  }
+
+  function carregar(win, src){
+    return new Promise(function(ok, falha){
+      var d = win.document, sc = d.createElement('script');
+      sc.src = src; sc.onload = ok; sc.onerror = function(){ falha(new Error('sem internet para gerar o PDF')); };
+      (d.head || d.documentElement).appendChild(sc);
+    });
+  }
+
+  function quadro(){
+    css();
+    var ov = document.createElement('div'); ov.className = 'bm-imp';
+    ov.setAttribute('role', 'dialog'); ov.setAttribute('aria-modal', 'true');
+    ov.innerHTML =
+      '<div class="bm-imp-bar">' +
+        '<button type="button" data-a="voltar">✕ Voltar ao sistema</button>' +
+        '<b data-a="tit">Documento</b>' +
+        '<a data-a="nova" target="_blank" rel="noopener" style="display:none">↗ Abrir em nova aba</a>' +
+        (CEL ? '<button type="button" class="pri" data-a="share">📤 Compartilhar PDF</button>' : '') +
+        '<button type="button" ' + (CEL ? '' : 'class="pri" ') + 'data-a="print">🖨 Imprimir / PDF</button>' +
+      '</div><iframe title="Documento"></iframe>';
+    document.body.appendChild(ov);
+    document.body.classList.add('bm-imp-on');
+    var fr = ov.querySelector('iframe'), win = fr.contentWindow, fechado = false;
+    var printOrig = win.print.bind(win);
+    var hist = false, navegando = false;
+
+    function fechar(peloVoltar){
+      if (fechado) return; fechado = true;
+      try { ov.remove(); } catch(e){}
+      var k = PILHA.indexOf(fechar); if (k >= 0) PILHA.splice(k, 1);
+      if (!document.querySelector('.bm-imp')) document.body.classList.remove('bm-imp-on');
+      if (hist && !peloVoltar) { hist = false; IGNORAR++; try { history.back(); } catch(e){ IGNORAR--; } }
+    }
+    /* Voltar do celular fecha o quadro (não sai do sistema) */
+    try { history.pushState({bmImp: 1}, ''); hist = true; PILHA.push(fechar); } catch(e){}
+
+    function titulo(){
+      try { var t = win.document.title; if (t) ov.querySelector('[data-a=tit]').textContent = t; } catch(e){}
+    }
+    function cores(){
+      try { var d = win.document; if (d && d.head && !d.getElementById('bm-imp-cor')) d.head.insertAdjacentHTML('beforeend', COR); } catch(e){}
+    }
+    function imprimir(){ cores(); try { win.focus(); printOrig(); } catch(e){ try { window.print(); } catch(_){} } }
+    function remendar(){
+      try {
+        win.close = function(){ if (!navegando) fechar(); };
+        win.print = function(){ if (CEL) return; setTimeout(imprimir, 50); };
+        win.focus = function(){};
+      } catch(e){}
+    }
+    remendar();
+
+    fr.addEventListener('load', function(){
+      var mesma = true, url = '';
+      try { url = win.location.href; } catch(e){ mesma = false; }
+      var a = ov.querySelector('[data-a=nova]');
+      if (!mesma || navegando) {   /* document.write troca o endereço do quadro para o da página: só conta navegação de verdade */
+        /* virou arquivo (anexo): sem imprimir/compartilhar daqui; oferece a aba nova */
+        if (url || !mesma) { a.style.display = ''; if (url) a.href = url; }
+        ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+        return;
+      }
+      remendar(); cores(); titulo();
+    });
+
+    ov.addEventListener('click', function(ev){
+      var b = ev.target.closest('[data-a]'); if (!b) return;
+      var a = b.getAttribute('data-a');
+      if (a === 'voltar') fechar();
+      else if (a === 'print') imprimir();
+      else if (a === 'share') compartilhar(b);
+    });
+
+    async function compartilhar(b){
+      var txt = b.textContent; b.disabled = true; b.textContent = '⏳ Gerando PDF…';
+      try {
+        cores(); titulo();
+        if (!win.html2pdf) await carregar(win, 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+        var nome = String((win.document.title || 'documento')).replace(/[\\/:*?"<>|]+/g, '-').slice(0, 80) + '.pdf';
+        var blob = await win.html2pdf().set({ margin: 6, filename: nome, image: {type: 'jpeg', quality: 0.95},
+          html2canvas: {scale: 2, useCORS: true}, jsPDF: {unit: 'mm', format: 'a4', orientation: 'portrait'},
+          pagebreak: {mode: ['css', 'legacy']} }).from(win.document.body).outputPdf('blob');
+        var arq = new File([blob], nome, {type: 'application/pdf'});
+        if (navigator.canShare && navigator.canShare({files: [arq]})) {
+          await navigator.share({files: [arq], title: nome});
+        } else {
+          var l = document.createElement('a'); l.href = URL.createObjectURL(arq); l.download = nome;
+          document.body.appendChild(l); l.click(); l.remove();
+        }
+      } catch(e){
+        if (!e || e.name !== 'AbortError') alert('Não consegui gerar o PDF: ' + ((e && e.message) || e) + '\nUse o Imprimir / PDF.');
+      }
+      b.disabled = false; b.textContent = txt;
+    }
+    /* Quem abre a janela para depois mandar a um ARQUIVO (anexo) faz
+       w.location = url: o endereço fica visível na barra ("Abrir em nova aba",
+       o celular abre o PDF por ali) e o quadro mostra o arquivo no computador. */
+    function irPara(u){
+      u = String(u || ''); navegando = true;
+      var a = ov.querySelector('[data-a=nova]'); a.href = u; a.style.display = '';
+      if (CEL) a.className = 'pri';
+      ov.querySelectorAll('[data-a=print],[data-a=share]').forEach(function(b){ b.style.display = 'none'; });
+      try { fr.src = u; } catch(e){}
+    }
+    var loc = new Proxy({}, {
+      get: function(_, k){
+        if (k === 'assign' || k === 'replace') return irPara;
+        try { var v = win.location[k]; return typeof v === 'function' ? v.bind(win.location) : v; } catch(e){ return undefined; }
+      },
+      set: function(_, k, v){ if (k === 'href') irPara(v); else { try { win.location[k] = v; } catch(e){} } return true; }
+    });
+    return new Proxy(win, {
+      get: function(alvo, k){
+        if (k === 'location') return loc;
+        var v = alvo[k];
+        return (typeof v === 'function' && !/^on/.test(String(k))) ? v.bind(alvo) : v;
+      },
+      set: function(alvo, k, v){ if (k === 'location') irPara(v); else alvo[k] = v; return true; }
+    });
+  }
+
+  var PILHA = [], IGNORAR = 0;
+  window.addEventListener('popstate', function(){
+    if (IGNORAR > 0) { IGNORAR--; return; }
+    var f = PILHA.pop(); if (f) f(true);
+  });
+  function emBranco(url){ return url == null || url === '' || /^about:blank$/i.test(String(url)); }
+  window.open = function(url, alvo){
+    if (emBranco(url) && document.body) {
+      try { return quadro(); } catch(e){ /* sem quadro: janela de sempre */ }
+    }
+    return abrirOrig.apply(window, arguments);
+  };
+  window.bmQuadroImpressao = quadro;   /* para quem quiser chamar direto */
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -1227,7 +1407,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.09.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.11.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1248,7 +1428,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.09.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.11.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1265,7 +1445,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.09.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.11.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1391,7 +1571,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.09.1';
+var APP_VERSAO = '2026.12.11.1';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
