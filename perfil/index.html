@@ -1009,13 +1009,15 @@ window.OBRA = (function(){
   var ROT = { S:'Satisfatório', PS:'Parcialmente', I:'Insatisfatório' };
   var RES = { contratar:'CONTRATAR', nao_contratar:'NÃO CONTRATAR', incompleta:'INCOMPLETA' };
   var CRIT_F = [
-    { c:'qualidade',    n:'Qualidade do serviço',  d:'Acabamento, retrabalho, segue o projeto.' },
+    { c:'qualidade',    n:'Qualidade do serviço',  d:'Acabamento, retrabalho, segue o projeto. Vale o dobro na média.', peso:2 },   /* 11/12/2026 (0157): peso 2 */
     { c:'prazo',        n:'Prazo',                 d:'Cumpre o cronograma e mobiliza gente quando pedido.' },
     { c:'seguranca',    n:'Segurança',             d:'EPI, NRs, atende ao SESMT e ao TST.' },
     { c:'organizacao',  n:'Organização e limpeza', d:'Frente de serviço limpa, descarte e material no lugar.' },
     { c:'comunicacao',  n:'Comunicação',           d:'Encarregado presente, responde e resolve.' },
     { c:'documentacao', n:'Documentação dos funcionários', d:'ASO, integração, registros e documentos do Docs em dia; ninguém barrado na portaria por papel.' }
   ];
+  /* 11/12/2026 (0157): média ponderada — Qualidade peso 2, demais peso 1 (igual a perfil.forn_salvar) */
+  function mediaF(notas){ var s = 0, p = 0; CRIT_F.forEach(function(c){ var w = c.peso || 1; s += (+notas[c.c] || 0) * w; p += w; }); return Math.round(s / p * 100) / 100; }
   var ESCALA = ['', 'Muito ruim', 'Ruim', 'Regular', 'Bom', 'Excelente'];
   var PORTES = [
     { v:'pequena', n:'Pequena', d:'Reformas e serviços pontuais; equipe de até ~5 pessoas.' },
@@ -1639,7 +1641,7 @@ window.OBRA = (function(){
     var body = $('modalBody');
     function media(){
       var vs = CRIT_F.map(function(c){ return f.notas[c.c]; }).filter(Boolean);
-      var mm = vs.length === CRIT_F.length ? vs.reduce(function(a, b){ return a + b; }, 0) / vs.length : null;
+      var mm = vs.length === CRIT_F.length ? mediaF(f.notas) : null;
       var baixa = vs.some(function(v){ return v <= 2; }) || (f.recontrataria && f.recontrataria !== 'sim');
       $('fv-com-rot').textContent = baixa ? 'Comentário * (obrigatório: nota 1 ou 2, ou “não” / “com ressalvas”)' : 'Comentário';
       $('fv-media').innerHTML = mm == null ? '<span class="dica">Notas: ' + vs.length + ' de ' + CRIT_F.length + '</span>' : 'Média: <span class="nota-f ' + classe(mm) + '">' + n1(mm) + ' · ' + rotClasse(mm) + '</span>';
@@ -1922,7 +1924,7 @@ window.EQUIPE = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.11.1';
+var APP_VERSION = '2026.12.11.2';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 

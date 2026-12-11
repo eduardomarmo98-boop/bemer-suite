@@ -16562,7 +16562,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.11.1';
+var APP_VERSION = '2026.12.11.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -26891,6 +26891,13 @@ seg+
     var H = '<h3 class="font-semibold text-indigo-700 mb-3">🏷 Cotações (Suprimentos)</h3>';
     var k = html.indexOf(H);
     if(k >= 0) html = html.slice(0, k) + '<div class="flex items-center justify-between gap-2 flex-wrap mb-3"><h3 class="font-semibold text-indigo-700">🏷 Cotações (Suprimentos)</h3>' + bt + '</div>' + html.slice(k + H.length);
+    /* 11/12/2026 (dono, print): o título "Valor" ficava à direita e a caixa do valor à esquerda —
+       parecia haver duas colunas de valor. Coluna Valor com largura fixa, título e caixa alinhados. */
+    html = html.split('<th class="text-right pr-6">Valor</th>').join('<th class="text-right pr-2" style="width:10rem">Valor</th>')
+               .split('<th class="text-left pl-2">Pagamento e prazo</th>').join('<th class="text-left pl-2" style="width:38%">Pagamento e prazo</th>')
+               .split('<td class="px-1"><input data-cot="valor"').join('<td class="px-1" style="width:10rem"><input data-cot="valor"')
+               .split('class="w-28 border rounded px-2 py-1 text-sm text-right cot-val-edit"').join('class="w-full border rounded px-2 py-1 text-sm text-right cot-val-edit"')
+               .split('<td class="text-right pr-6 whitespace-nowrap">').join('<td class="text-right pr-2 whitespace-nowrap">');
     var c = html.indexOf('id="cot-rows"');
     if(c >= 0){ var f = html.indexOf("</table></div>", c); if(f >= 0){ f += "</table></div>".length; html = html.slice(0, f) + boxPrecos(p) + html.slice(f); } }
     return html;
