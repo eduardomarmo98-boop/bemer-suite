@@ -1770,7 +1770,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1791,7 +1791,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1808,7 +1808,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1936,7 +1936,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.15.17';
+var APP_VERSAO = '2026.12.15.18';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -7241,12 +7241,24 @@ var Organograma = {
     while(c && n < 80){ if(c.id === id) return true; c = c.responde_a ? p[c.responde_a] : null; n++; }
     return false;
   },
+  trocar: function(id, chefe){
+    var O = Organograma, p = O._porId[id], c = O._porId[chefe];
+    var antesP = p.responde_a || null, antesC = c.responde_a || null;
+    var rpc = function(a, b){ return Promise.resolve(sb.schema('core').rpc('organograma_chefe', { p_pessoa: a, p_chefe: b })).then(function(r){ if(r.error) throw r.error; }); };
+    c.responde_a = antesP; p.responde_a = chefe; O.desenhar();
+    rpc(chefe, antesP).then(function(){ return rpc(id, chefe).catch(function(e){ return rpc(chefe, antesC).then(function(){ throw e; }, function(){ throw e; }); }); })
+      .then(function(){ aviso(c.nome + ' subiu para o lugar de ' + p.nome + ', que agora responde a ' + c.nome + '.', 'ok'); })
+      .catch(function(e){ p.responde_a = antesP; c.responde_a = antesC; O.desenhar(); aviso('Não gravou: ' + ((e && e.message) || e), 'erro'); });
+  },
   mover: function(id, chefe){
     var O = Organograma, p = O._porId[id]; O.sel = null;
     if(!p) return;
     if(chefe === id){ O.desenhar(); return; }
     if((p.responde_a || null) === (chefe || null)){ O.desenhar(); return; }
-    if(chefe && O.abaixoDe(id, chefe)){ aviso(O._porId[chefe].nome + ' está abaixo de ' + p.nome + ' — não dá para fechar um círculo.', 'erro'); O.desenhar(); return; }
+    /* 15/12/2026 (dono: arrastou João para cima do Carlos, que estava abaixo dele): soltar alguém em
+       cima de quem está ABAIXO dele = trocar de lugar — quem estava embaixo sobe para o lugar dele
+       (com a equipe que já tinha), e ele desce para baixo dessa pessoa. */
+    if(chefe && O.abaixoDe(id, chefe)){ O.trocar(id, chefe); return; }
     var antes = p.responde_a;
     p.responde_a = chefe || null; O.desenhar();
     Promise.resolve(sb.schema('core').rpc('organograma_chefe', { p_pessoa: id, p_chefe: chefe || null })).then(function(r){
