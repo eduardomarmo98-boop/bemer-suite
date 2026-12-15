@@ -689,7 +689,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.11.1';
+var APP_VERSION = '2026.12.15.1';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
@@ -1551,9 +1551,11 @@ async function folhaFuncSave(id){
   const deps=_folha.deps.filter(d=>(d.nome||'').trim()).map(d=>({funcionario_id:funcId, nome:d.nome.trim(), cpf:d.cpf||'', nascimento:d.nascimento||null, parentesco:d.parentesco||'', dep_ir:!!d.dep_ir, dep_salario_familia:!!d.dep_salario_familia}));
   if(deps.length){ const {error:de}=await sb.from('folha_dependentes').insert(deps); if(de) console.warn('deps', de); }
   if(alteracoes.length){ const {error:ae}=await sb.from('folha_alteracoes').insert(alteracoes); if(ae) console.warn('alt', ae); }
+  /* 15/12/2026: admissão preenchida/corrigida → os períodos de férias saem na hora */
+  if(_folhaTemFerias && payload.data_admissao){ const {error:ge}=await sb.rpc('folha_ferias_gerar',{p_funcionario:funcId}); if(ge) console.warn('ferias_gerar', ge); }
   await folhaLoad(true);
   toast(id?'Funcionário atualizado':'Funcionário cadastrado');
-  if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash();
+  if(currentPage==='folha_func') folhaFuncFilter(); else if(currentPage==='folha_dash') renderFolhaDash(); else if(currentPage==='folha_ferias') renderFolhaFerias();
   return true;
 }
 
@@ -2307,6 +2309,7 @@ function ferPagtoDias(){ const r=(DB.folhaRegras||[]).find(x=>x.codigo==='FER_PA
 /* o descanso está coberto por pagamento feito até N dias antes do início? (FER_PAGTO, mesma conta do banco) */
 function ferCoberto(g){
   const lim=plusDays(-ferPagtoDias(), g.inicio);
+  if(g.implantacao) return {ok:true, pago:0, prec:0, lim};   // 0158: fato passado não cobra prazo
   const pago=ferPagsDe(g.periodo_id).filter(p=>p.pago_em<=lim).reduce((a,p)=>a+(Number(p.dias_pagos)||0),0);
   const prec=ferDescansosDe(g.periodo_id).filter(x=>x.inicio<=g.inicio).reduce((a,x)=>a+(Number(x.dias)||0),0);
   return {ok:pago>=prec, pago, prec, lim};
@@ -2346,14 +2349,16 @@ async function renderFolhaFerias(){
   if(!folhaPode()){ $('main').innerHTML='<div class="empty">Sem permissão.</div>'; return; }
   const ok=await folhaLoad(); if(!ok){ $('main').innerHTML='<div class="empty">Folha Interna indisponível.</div>'; return; }
   if(!_folhaTemFerias){ $('main').innerHTML='<div class="empty">Rode a <b>0076_folha_ferias.sql</b> no Supabase e recarregue.</div>'; return; }
-  if(folhaEdita() && !_fer.gerado){
-    _fer.gerado=true;
+  /* 15/12/2026: gera também quando alguém com admissão ainda não tem período (admissão preenchida depois) */
+  const _semPer=DB.folhaFuncs.some(f=>f.ativo!==false && (f.tipo_contrato||'clt')==='clt' && f.data_admissao && !DB.ferSaldos.some(s=>s.funcionario_id===f.id));
+  if(folhaEdita() && (!_fer.gerado || (_semPer && !_fer.geradoSemPer))){
+    _fer.gerado=true; if(_semPer) _fer.geradoSemPer=true;
     const r=await sb.rpc('folha_ferias_gerar',{p_funcionario:null});
     if(!r.error && r.data>0) await folhaLoad(true);
   }
   const al=ferAlertas();
   const card=(label,val,cor,onc)=>`<div ${onc?`onclick="${onc}" style="cursor:pointer;`:'style="'}background:#fff;border:1px solid var(--border);border-radius:12px;padding:12px 14px;box-shadow:var(--shadow);flex:1;min-width:140px"><div style="font-size:12px;color:var(--muted)">${label}</div><div style="font-size:22px;font-weight:800;color:${cor||'var(--bm-blue)'}">${val}</div></div>`;
-  const abaBtn=(k,l)=>`<button class="btn btn-sm ${_fer.aba===k?'btn-primary':'btn-secondary'}" onclick="_fer.aba='${k}';renderFolhaFerias()">${l}</button>`;
+  const abaBtn=(k,l)=>`<button class="btn btn-sm ${_fer.aba===k&&!_fer.ficha?'btn-primary':'btn-secondary'}" onclick="_fer.aba='${k}';_fer.ficha=null;renderFolhaFerias()">${l}</button>`;
   const desde=(DB.folhaCfg.find(x=>x.chave==='ferias_controle_desde')||{}).valor;
   $('main').innerHTML=`
     <div class="page-header"><div><div class="page-title">🏖️ Férias (CLT)</div><div class="page-sub">Controle desde ${folhaData(desde)} · pagamento e descanso lançados à parte · regras com fonte (só bloqueiam depois de validadas pelo DP) · PJ fica fora</div></div>
@@ -2369,6 +2374,8 @@ async function renderFolhaFerias(){
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px">${abaBtn('saldos','Saldos')}${abaBtn('pagamentos','Pagamentos')}${abaBtn('programacoes','Descansos')}${abaBtn('calendario','Calendário por obra')}${abaBtn('regras','Regras')}</div>
     <div id="fer_corpo"></div>`;
+  if(_fer.ficha && ferFunc(_fer.ficha)){ ferFichaHtml(_fer.ficha); return; }
+  _fer.ficha=null;
   ({saldos:ferSaldosHtml, pagamentos:ferPagsHtml, programacoes:ferProgsHtml, calendario:ferCalHtml, regras:ferRegrasHtml}[_fer.aba]||ferSaldosHtml)();
 }
 function _ferFiltroObra(){
@@ -2385,14 +2392,14 @@ function ferSaldosHtml(){
   const linhas=[];
   fs_.forEach(f=>{
     const ps=ferPeriodosDe(f.id);
-    if(!ps.length){ linhas.push(`<tr><td><b>${escapeHtml(f.nome)}</b></td><td colspan="7" style="color:var(--muted);font-size:12px">${f.data_admissao?'Nenhum período dentro do controle':'Sem admissão — complete a ficha'}</td><td></td></tr>`); return; }
+    if(!ps.length){ linhas.push(`<tr><td><b>${escapeHtml(f.nome)}</b></td><td colspan="11" style="color:var(--muted);font-size:12px">${f.data_admissao?'Nenhum período dentro do controle':`Sem admissão — <a href="#" onclick="folhaFuncForm(${f.id});return false" style="font-weight:700">${folhaEdita()?'completar a ficha':'ver a ficha'}</a>`}</td><td></td></tr>`); return; }
     ps.forEach((s,i)=>{ const st=ferSitPeriodo(s), sp=ferSitPag(s), fp=ferFaltaPagar(s), fd=ferFaltaDescansar(s);
       const ds=ferDescansosDe(s.periodo_id);
       const desc=k=>{ const g=ds[k]; if(!g) return '<span style="color:var(--muted)">—</span>';
         const cob=_folhaTemPagFerias?ferCoberto(g):{ok:true};
         return `<span style="white-space:nowrap;color:${FER_STATUS_COR[g.status]};font-weight:600" title="${escapeHtml(FER_STATUS[g.status]+(cob.ok?'':' · ainda sem pagamento a tempo (até '+folhaData(cob.lim)+')'))}">${folhaData(g.inicio).slice(0,5)}–${folhaData(g.fim).slice(0,5)}</span><div style="font-size:10px;color:var(--muted)">${g.dias} dia(s)${cob.ok?'':' · <span style="color:#b91c1c">sem pgto</span>'}</div>`; };
       linhas.push(`<tr>
-      <td>${i===0?`<b>${escapeHtml(f.nome)}</b><div style="font-size:11px;color:var(--muted)">${escapeHtml(folhaCCNome(f.centro_custo_id)||'')} · adm. ${folhaData(f.data_admissao)}</div>`:''}</td>
+      <td>${i===0?`<a href="#" onclick="_fer.ficha=${f.id};renderFolhaFerias();return false" title="Abrir as férias deste funcionário" style="font-weight:700">${escapeHtml(f.nome)}</a><div style="font-size:11px;color:var(--muted)">${escapeHtml(folhaCCNome(f.centro_custo_id)||'')} · adm. ${folhaData(f.data_admissao)}</div>`:''}</td>
       <td style="white-space:nowrap">${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)}</td>
       <td>${folhaData(s.concessivo_fim)}</td>
       <td style="text-align:right">${ferNum(s.dias_direito)}</td><td style="text-align:right">${Number(s.ajustes)?ferNum(s.ajustes):''}</td>
@@ -2401,7 +2408,7 @@ function ferSaldosHtml(){
       <td>${desc(0)}</td><td>${desc(1)}</td><td>${desc(2)}</td>
       <td style="text-align:right;font-weight:800">${ferNum(fd)}</td>
       <td>${st.cod==='aquisicao'?'':`<div><span class="status ${sp.cls}" style="font-size:11px">${escapeHtml(sp.rot)}</span></div>`}<div style="margin-top:2px"><span class="status ${st.cls}" style="font-size:11px">${escapeHtml(st.rot)}</span></div>${s.conferido_em?'':(st.cod!=='aquisicao'?'<span title="saldo ainda não conferido pelo DP" style="font-size:11px;color:#b45309">não conferido</span>':'')}</td>
-      <td style="white-space:nowrap">${folhaEdita()?`${(_folhaTemPagFerias && st.cod!=='aquisicao' && fp>0)?`<button class="btn btn-primary btn-sm" title="Lançar pagamento (parcial ou total)" onclick="ferPagForm(${s.periodo_id})">💰 Pagamento</button> `:''}${(st.cod!=='aquisicao' && fd>0 && ds.length<3)?`<button class="btn btn-secondary btn-sm" title="Marcar um descanso (até 3 por aquisitivo)" onclick="ferProgForm(${s.periodo_id})">🏖️ Descanso</button> `:''}<button class="btn btn-secondary btn-sm" title="Carga de saldo conferido / ajuste" onclick="ferAjusteForm(${s.periodo_id})">±</button> `:''}<button class="btn btn-secondary btn-sm" title="Histórico do período" onclick="ferHist(${s.periodo_id})">🕘</button></td>
+      <td style="white-space:nowrap">${ferBotoesHtml(s, true)}</td>
     </tr>`); });
   });
   $('fer_corpo').innerHTML=`
@@ -2409,6 +2416,108 @@ function ferSaldosHtml(){
       <div class="form-group" style="margin:0;flex:1;min-width:180px"><label>Buscar</label><input value="${escapeHtml(_fer.busca||'')}" onchange="_fer.busca=this.value;renderFolhaFerias()" placeholder="nome"></div></div>
     <div class="card" style="overflow-x:auto"><table><thead><tr><th>Funcionário</th><th>Aquisitivo</th><th>Concessivo até</th><th style="text-align:right">Direito</th><th style="text-align:right">Ajustes</th><th style="text-align:right">Pago</th><th style="text-align:right" title="direito + ajustes − dias pagos − abono">Falta pagar</th><th>Descanso 1</th><th>Descanso 2</th><th>Descanso 3</th><th style="text-align:right" title="direito + ajustes − abono − dias de descanso">Falta descansar</th><th>Situação</th><th></th></tr></thead>
     <tbody>${linhas.join('')||'<tr><td colspan="13" class="empty">Nenhum funcionário CLT ativo.</td></tr>'}</tbody></table></div>`;
+}
+/* 15/12/2026 (dono): botões do período — o que não pode aparece apagado e diz o porquê (ao clicar) */
+function ferBotoesInfo(s){
+  const st=ferSitPeriodo(s), fp=ferFaltaPagar(s), fd=ferFaltaDescansar(s), ds=ferDescansosDe(s.periodo_id);
+  const emAq='Período em aquisição até '+folhaData(s.aquisitivo_fim)+': só depois dessa data';
+  return {
+    pag: !_folhaTemPagFerias ? 'Falta rodar a 0117 no banco' : st.cod==='aquisicao' ? emAq : fp<=0 ? 'Pagamento completo: não falta pagar nada neste período' : '',
+    desc: st.cod==='aquisicao' ? emAq : fd<=0 ? 'Descanso completo: não falta descansar nada neste período' : ds.length>=3 ? 'Já tem 3 descansos neste período (máximo)' : ''
+  };
+}
+function _ferBtn(rot, cls, titulo, onc, motivo){
+  if(motivo) return `<button class="btn btn-secondary btn-sm" aria-disabled="true" title="${escapeHtml(motivo)}" style="opacity:.45;cursor:not-allowed" onclick="toast(${escapeHtml(JSON.stringify(motivo))},'warn')">${rot}</button> `;
+  return `<button class="btn ${cls} btn-sm" title="${escapeHtml(titulo)}" onclick="${onc}">${rot}</button> `;
+}
+function ferBotoesHtml(s, compacto){
+  const b=ferBotoesInfo(s), id=s.periodo_id;
+  let h='';
+  if(folhaEdita()){
+    h+=_ferBtn('💰 Pagamento','btn-primary','Lançar pagamento (parcial ou total; data passada = implantação)','ferPagForm('+id+')',b.pag);
+    h+=_ferBtn('🏖️ Descanso','btn-secondary','Marcar um descanso (até 3 por aquisitivo; já gozado = implantação)','ferProgForm('+id+')',b.desc);
+    h+=_ferBtn(compacto?'±':'± Ajuste / saldo','btn-secondary','Saldo conferido (carga) ou ajuste +/−','ferAjusteForm('+id+')','');
+  }
+  h+=_ferBtn(compacto?'🕘':'🕘 Histórico','btn-secondary','Histórico do período','ferHist('+id+')','');
+  if(!compacto && folhaEdita()){ const m=[b.pag&&('Pagamento: '+b.pag), b.desc&&('Descanso: '+b.desc)].filter(Boolean); if(m.length) h+=`<div style="font-size:11px;color:var(--muted);margin-top:4px">${m.map(escapeHtml).join(' · ')}</div>`; }
+  return h;
+}
+/* 15/12/2026 (dono): ficha de férias do funcionário — todos os períodos, botões por período e
+   os pagamentos/descansos/ajustes lançados, com corrigir/cancelar */
+function ferFichaHtml(fid){
+  const f=ferFunc(fid), ps=ferPeriodosDe(fid).slice().reverse(), ed=folhaEdita(), hj=hoje();
+  const caixa=(rot,val,cor)=>`<div style="background:#f8fafc;border:1px solid var(--border);border-radius:8px;padding:6px 10px;min-width:110px"><div style="font-size:11px;color:var(--muted)">${rot}</div><div style="font-weight:800;${cor?'color:'+cor:''}">${val}</div></div>`;
+  const blocos=ps.map(s=>{
+    const st=ferSitPeriodo(s), sp=ferSitPag(s), fp=ferFaltaPagar(s), fd=ferFaltaDescansar(s);
+    const ds=ferDescansosDe(s.periodo_id);
+    const pags=ferPagsDe(s.periodo_id, true);
+    const progs=DB.ferProgs.filter(g=>g.periodo_id===s.periodo_id).sort((a,b)=>a.inicio.localeCompare(b.inicio));
+    const ajs=DB.ferAjustes.filter(a=>a.periodo_id===s.periodo_id);
+    const tabPag=pags.length?`<table style="font-size:12px"><thead><tr><th>Pago em</th><th style="text-align:right">Dias</th><th style="text-align:right">Abono</th><th style="text-align:right">Valor</th><th>Obs. / avisos</th><th></th></tr></thead><tbody>${pags.map(p=>`<tr style="${p.cancelado_em?'opacity:.5':''}">
+        <td>${folhaData(p.pago_em)}${p.implantacao?' <span class="pill" style="font-size:10px">implantação</span>':''}${p.cancelado_em?'<div style="color:#b91c1c">cancelado: '+escapeHtml(p.cancelado_motivo||'')+'</div>':''}</td>
+        <td style="text-align:right">${p.dias_pagos||''}</td><td style="text-align:right">${p.abono_dias||''}</td><td style="text-align:right">${p.valor!=null?folhaMoney(p.valor):''}</td>
+        <td style="max-width:240px"><span style="color:#92400e">${escapeHtml(p.avisos||'')}</span>${p.obs?'<div>'+escapeHtml(p.obs)+'</div>':''}<div style="color:var(--muted)">${escapeHtml(p.criado_por_nome||'')}</div></td>
+        <td style="white-space:nowrap">${ed&&!p.cancelado_em?`<button class="btn btn-secondary btn-sm" title="Cancela este lançamento e abre um novo já preenchido" onclick="ferPagCorrigir(${p.id})">✏️ Corrigir</button> <button class="btn btn-danger btn-sm" onclick="ferPagCancelar(${p.id})">Cancelar</button>`:''}</td></tr>`).join('')}</tbody></table>`:'<div style="font-size:12px;color:var(--muted)">Nenhum pagamento lançado.</div>';
+    const tabDesc=progs.length?`<table style="font-size:12px"><thead><tr><th>Início</th><th>Fim</th><th style="text-align:right">Dias</th><th>Situação</th><th>Pagamento</th><th>Avisos</th><th></th></tr></thead><tbody>${progs.map(g=>{
+        const px=FER_PROXIMO[g.status], cob=(_folhaTemPagFerias&&g.status!=='cancelada')?ferCoberto(g):null, passou=g.inicio<=hj;
+        const pv=g.pagamento_id?(DB.ferPags||[]).find(p=>p.id===g.pagamento_id):null;
+        let ac='';
+        if(ed && g.status==='programada') ac+=`<button class="btn btn-secondary btn-sm" onclick="ferProgEditar(${g.id})">✏️ Editar</button> `;
+        if(ed && g.status==='programada' && passou) ac+=`<button class="btn btn-primary btn-sm" title="Já aconteceu: vai direto para Realizada, sem aviso de 30 dias nem prazo de pagamento" onclick="ferPasso(${g.id},'realizada')">✔ Já aconteceu — realizada</button> `;
+        else if(ed && px) ac+=`<button class="btn btn-primary btn-sm" onclick="ferPasso(${g.id},'${px[0]}')">${px[1]}</button> `;
+        if(ed && !['realizada','cancelada'].includes(g.status)) ac+=`<button class="btn btn-danger btn-sm" onclick="ferCancelar(${g.id})">Cancelar</button>`;
+        return `<tr style="${g.status==='cancelada'?'opacity:.5':''}"><td>${folhaData(g.inicio)}</td><td>${folhaData(g.fim)}</td><td style="text-align:right">${g.dias}${g.abono_dias?' +'+g.abono_dias+' ab.':''}</td>
+          <td><span style="color:${FER_STATUS_COR[g.status]};font-weight:700">${FER_STATUS[g.status]}</span>${g.implantacao?' <span class="pill" style="font-size:10px">implantação</span>':''}${g.status==='cancelada'?'<div style="color:var(--muted)">'+escapeHtml(g.cancelado_motivo||'')+'</div>':''}</td>
+          <td>${pv?'pago '+folhaData(pv.pago_em):(cob?(cob.ok?'<span style="color:#16a34a">coberto</span>':'<span style="color:#b91c1c">sem pagamento até '+folhaData(cob.lim)+'</span>'):'—')}</td>
+          <td style="color:#92400e;max-width:220px">${escapeHtml(g.avisos||'')}${g.status==='programada'&&passou?'<div style="color:var(--bm-blue)">Já começou: marque como realizada.</div>':''}</td>
+          <td style="white-space:nowrap">${ac}</td></tr>`; }).join('')}</tbody></table>`:'<div style="font-size:12px;color:var(--muted)">Nenhum descanso lançado.</div>';
+    const tabAj=ajs.length?`<div style="font-size:12px;margin-top:6px">${ajs.map(a=>`<div>• ${folhaData(a.em.slice(0,10))} — ${a.tipo==='carga_inicial'?'Saldo conferido '+ferNum(a.saldo_informado)+' (sistema lançou '+(a.dias>0?'+':'')+ferNum(a.dias)+')':'Ajuste '+(a.dias>0?'+':'')+ferNum(a.dias)} · ${escapeHtml(a.por_nome||'')} · ${escapeHtml(a.justificativa||'')}</div>`).join('')}</div>`:'';
+    return `<div class="card" style="margin-bottom:12px">
+      <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:center">
+        <div style="font-weight:800;color:var(--bm-blue)">Aquisitivo ${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)}</div>
+        <div>${st.cod==='aquisicao'?'':`<span class="status ${sp.cls}" style="font-size:11px">${escapeHtml(sp.rot)}</span> `}<span class="status ${st.cls}" style="font-size:11px">${escapeHtml(st.rot)}</span>${s.conferido_em?'':(st.cod!=='aquisicao'?' <span style="font-size:11px;color:#b45309">saldo não conferido</span>':'')}</div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+        ${caixa('Concessivo até',folhaData(s.concessivo_fim))}${caixa('Direito',ferNum(s.dias_direito))}${caixa('Ajustes',Number(s.ajustes)?(Number(s.ajustes)>0?'+':'')+ferNum(s.ajustes):'0')}
+        ${caixa('Pago',ferNum(s.pago_dias)+(Number(s.pago_abono)?' + '+ferNum(s.pago_abono)+' ab.':''))}${caixa('Falta pagar',ferNum(fp),fp>0?'#b45309':'#16a34a')}
+        ${[0,1,2].map(k=>caixa('Descanso '+(k+1), ds[k]?folhaData(ds[k].inicio).slice(0,5)+'–'+folhaData(ds[k].fim).slice(0,5)+' ('+ds[k].dias+'d)':'—')).join('')}
+        ${caixa('Falta descansar',ferNum(fd),fd>0?'#b45309':'#16a34a')}</div>
+      <div style="margin-bottom:10px">${ferBotoesHtml(s, false)}</div>
+      <div style="font-weight:700;font-size:13px;margin:6px 0 4px">💰 Pagamentos</div>${tabPag}
+      <div style="font-weight:700;font-size:13px;margin:10px 0 4px">🏖️ Descansos</div>${tabDesc}
+      ${tabAj?'<div style="font-weight:700;font-size:13px;margin:10px 0 0">± Saldos e ajustes</div>'+tabAj:''}
+    </div>`; }).join('');
+  $('fer_corpo').innerHTML=`
+    <div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
+      <div><button class="btn btn-secondary btn-sm" onclick="_fer.ficha=null;renderFolhaFerias()">← Voltar à tabela</button>
+        <span style="font-size:18px;font-weight:800;margin-left:8px">${escapeHtml(f.nome||'')}</span>
+        <div style="font-size:12px;color:var(--muted);margin-top:4px">${escapeHtml(folhaCCNome(f.centro_custo_id)||'')} · adm. ${folhaData(f.data_admissao)}${f.cargo?' · '+escapeHtml(f.cargo):''}</div></div>
+      <button class="btn btn-secondary btn-sm" onclick="folhaFuncForm(${f.id})">📇 Ficha do funcionário</button></div>
+    ${blocos||`<div class="card empty">${f.data_admissao?'Nenhum período dentro do controle.':`Sem admissão — <a href="#" onclick="folhaFuncForm(${f.id});return false">complete a ficha</a>.`}</div>`}`;
+}
+/* descanso ainda "programada": muda início/dias (o banco confere de novo) */
+function ferProgEditar(id){
+  const g=DB.ferProgs.find(x=>x.id===id); if(!g || !folhaEdita()) return;
+  const f=ferFunc(g.funcionario_id)||{};
+  showModal('Editar descanso — '+(f.nome||''), `
+    <div class="alert info" style="font-size:12px">Só enquanto "Programada". Depois de aprovada: cancele e marque de novo.</div>
+    <div class="grid-2"><div class="form-group"><label>Início *</label><input id="fpe_ini" type="date" value="${g.inicio}"></div>
+      <div class="form-group"><label>Dias de descanso *</label><input id="fpe_dias" type="number" min="1" max="30" value="${g.dias}"></div></div>`, async function(){
+    const ini=$('fpe_ini').value, dias=parseInt($('fpe_dias').value,10);
+    if(!ini || !(dias>=1)){ toast('Informe início e dias.','err'); return false; }
+    const {error}=await sb.from('folha_ferias_programacoes').update({inicio:ini, dias}).eq('id',id);
+    if(error){ toast('Erro: '+error.message,'err'); return false; }
+    await folhaLoad(true); toast('Descanso alterado.'); renderFolhaFerias(); return true;
+  }, [], false, '', 'Gravar');
+}
+/* pagamento não se altera: corrigir = cancelar com motivo + lançar de novo já preenchido */
+async function ferPagCorrigir(id){
+  const p=(DB.ferPags||[]).find(x=>x.id===id); if(!p || !folhaEdita()) return;
+  const m=prompt('Corrigir pagamento de '+folhaData(p.pago_em)+': o lançamento atual é cancelado e abre um novo preenchido. Motivo:','lançamento corrigido');
+  if(m===null) return; if(!m.trim()){ toast('Informe o motivo.','err'); return; }
+  const {error}=await sb.from('folha_ferias_pagamentos').update({cancelado_em:new Date().toISOString(), cancelado_motivo:m.trim()}).eq('id',id);
+  if(error){ toast('Erro: '+error.message,'err'); return; }
+  await folhaLoad(true); renderFolhaFerias();
+  ferPagForm(p.periodo_id, {data:p.pago_em, dias:p.dias_pagos, abono:p.abono_dias, valor:p.valor, obs:p.obs, implantacao:p.implantacao});
 }
 /* ---- pagamentos (0117) ---- */
 function ferPagsHtml(){
@@ -2431,23 +2540,24 @@ function ferPagsHtml(){
       <td>${folhaEdita()&&!p.cancelado_em?`<button class="btn btn-danger btn-sm" onclick="ferPagCancelar(${p.id})">Cancelar</button>`:''}</td></tr>`; }).join('')||'<tr><td colspan="9" class="empty">Nenhum pagamento lançado.</td></tr>'}
     </tbody></table></div>`;
 }
-function ferPagForm(periodoId){
+function ferPagForm(periodoId, pre){
   if(!folhaEdita()) return;
   const s=DB.ferSaldos.find(x=>x.periodo_id===periodoId); if(!s) return;
-  const f=ferFunc(s.funcionario_id)||{}, fp=ferFaltaPagar(s);
+  const f=ferFunc(s.funcionario_id)||{}, fp=ferFaltaPagar(s); pre=pre||{};
   const ds=ferDescansosDe(periodoId);
   showModal('Pagamento de férias — '+(f.nome||''), `
     <div class="alert info" style="font-size:12px">Aquisitivo ${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)} · concessivo até <b>${folhaData(s.concessivo_fim)}</b> · falta pagar <b>${ferNum(fp)} dia(s)</b>. Pode pagar tudo ou só uma parte — o resto fica para outro pagamento. O descanso pode ser marcado depois, em até 3 períodos.</div>
     ${ds.length?`<div style="font-size:12px;margin-bottom:8px">Descansos já marcados: ${ds.map(g=>folhaData(g.inicio)+' ('+g.dias+'d)').join(' · ')}</div>`:''}
     <div class="grid-3">
-      <div class="form-group"><label>Data do pagamento *</label><input id="fpa_data" type="date" value="${hoje()}"></div>
-      <div class="form-group"><label>Dias pagos *</label><input id="fpa_dias" type="number" min="0" max="30" value="${Math.max(0, Math.floor(fp))}"></div>
-      <div class="form-group"><label>Abono (dias vendidos)</label><input id="fpa_abono" type="number" min="0" max="10" value="0"></div>
+      <div class="form-group"><label>Data do pagamento *</label><input id="fpa_data" type="date" value="${pre.data||hoje()}" max="${pre.implantacao?hoje():''}" onchange="ferImplAuto('fpa')"></div>
+      <div class="form-group"><label>Dias pagos *</label><input id="fpa_dias" type="number" min="0" max="30" value="${pre.dias!=null?pre.dias:Math.max(0, Math.floor(fp))}"></div>
+      <div class="form-group"><label>Abono (dias vendidos)</label><input id="fpa_abono" type="number" min="0" max="10" value="${pre.abono||0}"></div>
     </div>
     <div class="grid-2">
-      <div class="form-group"><label>Valor (R$)</label><input id="fpa_valor" inputmode="decimal" placeholder="0,00"></div>
-      <div class="form-group"><label>Observação</label><input id="fpa_obs" maxlength="300" placeholder="ex.: pago porque o concessivo estava vencendo"></div>
+      <div class="form-group"><label>Valor (R$)</label><input id="fpa_valor" inputmode="decimal" placeholder="0,00" value="${pre.valor!=null?String(pre.valor).replace('.',','):''}"></div>
+      <div class="form-group"><label>Observação</label><input id="fpa_obs" maxlength="300" placeholder="ex.: pago porque o concessivo estava vencendo" value="${escapeHtml(pre.obs||'')}"></div>
     </div>
+    <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px"><input type="checkbox" id="fpa_impl" style="width:auto;margin-top:3px" ${pre.implantacao||(pre.data&&pre.data<hoje())?'checked':''}> <span><b>Fato passado (implantação)</b> — pagamento que já aconteceu antes do sistema: entra sem cobrar o prazo de pagamento.</span></label>
   `, async function(){
     const data=$('fpa_data').value, dias=parseInt($('fpa_dias').value||'0',10)||0, ab=parseInt($('fpa_abono').value||'0',10)||0;
     if(!data){ toast('Informe a data do pagamento.','err'); return false; }
@@ -2455,7 +2565,11 @@ function ferPagForm(periodoId){
     if(dias+ab>fp){ toast('Passa do que falta pagar ('+ferNum(fp)+' dia(s)).','err'); return false; }
     const vt=String($('fpa_valor').value||'').trim(), valor=vt?Number(vt.replace(/\./g,'').replace(',','.')):null;
     if(vt && !(valor>=0)){ toast('Valor inválido.','err'); return false; }
-    const {error}=await sb.from('folha_ferias_pagamentos').insert({periodo_id:periodoId, pago_em:data, dias_pagos:dias, abono_dias:ab, valor, obs:$('fpa_obs').value.trim()});
+    const impl=!!($('fpa_impl')&&$('fpa_impl').checked);
+    if(impl && data>hoje()){ toast('Fato passado: a data do pagamento tem que ser até hoje.','err'); return false; }
+    const reg={periodo_id:periodoId, pago_em:data, dias_pagos:dias, abono_dias:ab, valor, obs:$('fpa_obs').value.trim()};
+    if(impl) reg.implantacao=true;
+    const {error}=await sb.from('folha_ferias_pagamentos').insert(reg);
     if(error){ toast('Erro: '+error.message,'err'); return false; }
     await folhaLoad(true); toast('Pagamento lançado.'); renderFolhaFerias(); return true;
   }, [], false, '', 'Lançar pagamento');
@@ -2542,10 +2656,11 @@ function ferProgForm(periodoId){
     <div class="alert info" style="font-size:12px">Aquisitivo ${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)} · concessivo até <b>${folhaData(s.concessivo_fim)}</b> · falta descansar <b>${ferNum(fd)} dia(s)</b> · descanso <b>${ds.length+1}º de até 3</b>${_folhaTemPagFerias?' · falta pagar '+ferNum(ferFaltaPagar(s))+' dia(s)':''}</div>
     ${ds.length?`<div style="font-size:12px;margin-bottom:8px">Já marcados: ${ds.map(g=>folhaData(g.inicio)+' a '+folhaData(g.fim)+' ('+g.dias+'d)').join(' · ')}</div>`:''}
     <div class="grid-2">
-      <div class="form-group"><label>Início *</label><input id="fpg_ini" type="date" min="${plusDays(1,s.aquisitivo_fim)}" onchange="ferConferir(${periodoId})"></div>
+      <div class="form-group"><label>Início *</label><input id="fpg_ini" type="date" min="${plusDays(1,s.aquisitivo_fim)}" onchange="ferImplAuto('fpg');ferConferir(${periodoId})"></div>
       <div class="form-group"><label>Dias de descanso *</label><input id="fpg_dias" type="number" min="1" max="30" value="${Math.min(30, Math.max(0, Math.floor(fd)))}" onchange="ferConferir(${periodoId})"></div>
     </div>
     ${pagSel}
+    <label style="display:flex;gap:6px;align-items:flex-start;font-size:13px;margin-bottom:8px"><input type="checkbox" id="fpg_impl" style="width:auto;margin-top:3px" onchange="ferConferir(${periodoId})"> <span><b>Já aconteceu (implantação)</b> — descanso já gozado: entra direto como <b>Realizado</b>, sem aviso de 30 dias nem prazo de pagamento.</span></label>
     <div id="fpg_fim" style="font-size:13px;margin:-4px 0 8px"></div>
     <div id="fpg_conf" style="font-size:12px"></div>
     <div class="form-group"><label>Observação</label><input id="fpg_obs" maxlength="300"></div>
@@ -2556,17 +2671,27 @@ function ferProgForm(periodoId){
     if(c && c.some(x=>x.bloqueia)){ toast('Não dá para gravar: veja os itens em vermelho.','err'); return false; }
     const reg={periodo_id:periodoId, inicio:ini, dias, abono_dias:0, obs:$('fpg_obs').value.trim()};
     if($('fpg_pag') && $('fpg_pag').value) reg.pagamento_id=Number($('fpg_pag').value);
+    const impl=!!($('fpg_impl')&&$('fpg_impl').checked);
+    if(impl && ini>hoje()){ toast('Já aconteceu: o início tem que ser até hoje.','err'); return false; }
+    if(impl) reg.implantacao=true;
     const {error}=await sb.from('folha_ferias_programacoes').insert(reg);
     if(error){ toast('Erro: '+error.message,'err'); return false; }
-    await folhaLoad(true); toast('Descanso marcado.'); renderFolhaFerias(); return true;
+    await folhaLoad(true); toast(impl?'Descanso lançado como realizado.':'Descanso marcado.'); renderFolhaFerias(); return true;
   }, [], false, '', 'Marcar descanso');
+}
+/* data no passado → marca "fato passado" sozinho (a pessoa pode desmarcar) */
+function ferImplAuto(px){
+  const d=$(px==='fpa'?'fpa_data':'fpg_ini'), c=$(px+'_impl');
+  if(d && c && d.value) c.checked = px==='fpa' ? d.value<hoje() : d.value<=hoje();
 }
 async function ferConferir(periodoId){
   const ini=$('fpg_ini') && $('fpg_ini').value, dias=parseInt(($('fpg_dias')||{}).value,10), ab=parseInt(($('fpg_abono')||{}).value||'0',10)||0;
   if(!ini || !(dias>=1)){ if($('fpg_conf')) $('fpg_conf').innerHTML=''; return null; }
   if($('fpg_fim')) $('fpg_fim').innerHTML='Volta ao trabalho: <b>'+folhaData(plusDays(dias,ini))+'</b> (fim em '+folhaData(plusDays(dias-1,ini))+')';
   const r=await sb.rpc('folha_ferias_conferir',{p_periodo:periodoId, p_inicio:ini, p_dias:dias, p_abono:ab, p_ignorar:null});
-  const lista=(r && !r.error && Array.isArray(r.data)) ? r.data : [];
+  let lista=(r && !r.error && Array.isArray(r.data)) ? r.data : [];
+  /* 0158: fato passado — regras com fonte (aviso, prazo, DSR, fracionamento) não se aplicam */
+  if($('fpg_impl') && $('fpg_impl').checked) lista=lista.filter(x=>!x.fonte);
   _ferConf=lista;
   if($('fpg_conf')) $('fpg_conf').innerHTML = lista.length
     ? lista.map(x=>`<div style="padding:4px 8px;margin-bottom:4px;border-radius:6px;${x.bloqueia?'background:#fee2e2;color:#991b1b':'background:#fef3c7;color:#92400e'}">${x.bloqueia?'✖ ':'⚠️ '}${escapeHtml(x.msg)}${x.fonte?' <span style="opacity:.8">('+escapeHtml(x.fonte)+')</span>':''}</div>`).join('')
@@ -2595,22 +2720,53 @@ async function ferCancelar(id){
 }
 
 /* ---- ajustes e carga ---- */
+let _ferAj={marc:0, fdHoje:0, fpHoje:0};
+/* saldo que vai ao banco (sempre "o que falta descansar agora") */
+function ferAjSaldoInformado(){
+  const t=String(($('faj_saldo')||{}).value||'').trim(); if(t==='') return null;
+  const v=parseFloat(t.replace(',','.')); if(isNaN(v)) return null;
+  const antes=document.querySelector('input[name="faj_base"][value="antes"]');
+  return (antes && antes.checked) ? v-_ferAj.marc : v;
+}
+function ferAjPrevia(){
+  const el=$('faj_previa'); if(!el) return;
+  let d=null;
+  if($('faj_tipo').value==='carga_inicial'){ const v=ferAjSaldoInformado(); if(v!=null) d=v-_ferAj.fdHoje; }
+  else { const t=parseFloat(String(($('faj_dias')||{}).value||'').replace(',','.')); if(!isNaN(t) && t) d=t; }
+  if(d==null){ el.innerHTML=''; return; }
+  const fd=_ferAj.fdHoje+d, fp=_ferAj.fpHoje+d;
+  el.innerHTML=(fd<0?'<div style="color:#b91c1c">✖ Falta descansar ficaria negativo ('+ferNum(fd)+').</div>':'')
+    +`<div style="background:#f1f5f9;border-radius:8px;padding:6px 10px">O sistema vai lançar <b>${d>0?'+':''}${ferNum(d)} dia(s)</b> de ajuste → falta descansar <b>${ferNum(fd)}</b> · falta pagar <b>${ferNum(fp)}</b>${d>0&&_ferAj.marc>0?'<div style="color:#b45309;margin-top:2px">⚠ Ajuste positivo com descanso já marcado: confira se o número não é o total do período (marque "saldo do período antes").</div>':''}</div>`;
+}
 function ferAjusteForm(periodoId){
   if(!folhaEdita()) return;
   const s=DB.ferSaldos.find(x=>x.periodo_id===periodoId); if(!s) return;
   const f=ferFunc(s.funcionario_id)||{};
+  /* 15/12/2026 (dono, caso Adriana): a carga é "quanto FALTA DESCANSAR", e o sistema lança a diferença como
+     ajuste. Quem informava o total do período com um descanso já marcado criava +30 sem querer.
+     Agora: as contas do período à vista, a escolha "depois / antes dos descansos marcados" e a prévia do resultado. */
+  const marc=ferDescansosDe(periodoId).reduce((a,g)=>a+(Number(g.dias)||0)+(Number(g.abono_dias)||0),0)+(Number(s.pago_abono)||0);
+  const fdHoje=ferFaltaDescansar(s), fpHoje=ferFaltaPagar(s);
+  _ferAj={marc, fdHoje, fpHoje};
   showModal('Saldo de férias — '+(f.nome||''), `
-    <div class="alert info" style="font-size:12px">Aquisitivo ${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)} · saldo hoje <b>${ferNum(s.saldo)}</b> dia(s). Nada é apagado: cada ajuste fica no histórico com quem fez e a justificativa.</div>
-    <div class="form-group"><label>Tipo</label><select id="faj_tipo" onchange="$('faj_saldo_box').style.display=this.value==='carga_inicial'?'block':'none';$('faj_dias_box').style.display=this.value==='ajuste'?'block':'none'">
-      <option value="carga_inicial">Saldo conferido (carga inicial)</option><option value="ajuste">Ajuste (+/− dias)</option></select></div>
-    <div class="form-group" id="faj_saldo_box"><label>Falta descansar hoje, conferido (dias) *</label><input id="faj_saldo" type="number" step="0.5" min="0" max="30"><div style="font-size:11px;color:var(--muted)">Dias de descanso que ainda faltam — já descontados os descansos marcados aqui e o abono pago. O sistema lança a diferença.</div></div>
-    <div class="form-group" id="faj_dias_box" style="display:none"><label>Dias (ex.: −6 por faltas, art. 130)</label><input id="faj_dias" type="number" step="0.5"></div>
+    <div class="alert info" style="font-size:12px;line-height:1.6">Aquisitivo ${folhaData(s.aquisitivo_inicio)} a ${folhaData(s.aquisitivo_fim)}<br>
+      Direito <b>${ferNum(s.dias_direito)}</b> · ajustes <b>${Number(s.ajustes)>0?'+':''}${ferNum(s.ajustes)}</b> · descansos marcados aqui + abono <b>${ferNum(marc)}</b> → falta descansar <b>${ferNum(fdHoje)}</b> · falta pagar <b>${ferNum(fpHoje)}</b><br>Nada é apagado: cada lançamento fica no histórico com quem fez e a justificativa.</div>
+    <div class="form-group"><label>O que você quer lançar?</label><select id="faj_tipo" onchange="$('faj_saldo_box').style.display=this.value==='carga_inicial'?'block':'none';$('faj_dias_box').style.display=this.value==='ajuste'?'block':'none';ferAjPrevia()">
+      <option value="carga_inicial">Saldo conferido — "pela planilha do DP, faltam X dias" (o sistema calcula a diferença)</option><option value="ajuste">Ajuste +/− — "somar ou tirar N dias" (ex.: −6 por faltas, art. 130)</option></select></div>
+    <div id="faj_saldo_box">
+      <div class="form-group"><label>Saldo conferido (dias) *</label><input id="faj_saldo" type="number" step="0.5" min="0" max="30" oninput="ferAjPrevia()"></div>
+      ${marc>0?`<div class="form-group" style="margin-top:-4px"><label>Esse número é…</label>
+        <label style="display:flex;gap:6px;font-size:13px"><input type="radio" name="faj_base" value="depois" checked style="width:auto" onchange="ferAjPrevia()"> o que <b>ainda falta</b>, já descontados os ${ferNum(marc)} dia(s) marcados aqui</label>
+        <label style="display:flex;gap:6px;font-size:13px"><input type="radio" name="faj_base" value="antes" style="width:auto" onchange="ferAjPrevia()"> o <b>saldo do período antes</b> desses ${ferNum(marc)} dia(s) marcados</label></div>`:''}
+    </div>
+    <div class="form-group" id="faj_dias_box" style="display:none"><label>Dias a somar (+) ou tirar (−) *</label><input id="faj_dias" type="number" step="0.5" oninput="ferAjPrevia()"></div>
+    <div id="faj_previa" style="font-size:13px;margin:-2px 0 10px"></div>
     <div class="form-group"><label>Justificativa / fonte *</label><input id="faj_just" maxlength="300" placeholder="ex.: planilha de saldos conferida pelo DP em 20/10/2026"></div>
   `, async function(){
     const tipo=$('faj_tipo').value, just=$('faj_just').value.trim();
     if(!just){ toast('Informe a justificativa.','err'); return false; }
     const p={periodo_id:periodoId, tipo, justificativa:just};
-    if(tipo==='carga_inicial'){ const v=parseFloat($('faj_saldo').value); if(isNaN(v)||v<0){ toast('Informe o saldo conferido.','err'); return false; } p.saldo_informado=v; }
+    if(tipo==='carga_inicial'){ const v=ferAjSaldoInformado(); if(v==null){ toast('Informe o saldo conferido.','err'); return false; } if(v<0){ toast('O saldo antes dos descansos não pode ser menor que os '+ferNum(marc)+' dia(s) já marcados.','err'); return false; } p.saldo_informado=v; }
     else { const v=parseFloat($('faj_dias').value); if(isNaN(v)||!v){ toast('Informe os dias.','err'); return false; } p.dias=v; }
     const {error}=await sb.from('folha_ferias_ajustes').insert(p);
     if(error){ toast('Erro: '+error.message,'err'); return false; }

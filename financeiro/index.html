@@ -16562,7 +16562,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.11.2';
+var APP_VERSION = '2026.12.15.1';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -26737,10 +26737,43 @@ seg+
       return norm(x.descricao) === d || norm((x.descricao || "") + " " + (x.subitem || "")) === d;
     });
   }
+  /* 15/12/2026 (dono): item COM controle de quantidade no mesmo padrão do "Item geral", com todos os detalhes:
+     insumo da planilha, conversão, quanto este pedido consome, estimado, já pedido em outros PCs e saldo. */
+  function r2(n){ return (Math.round((+n || 0) * 100) / 100).toLocaleString("pt-BR"); }
+  function tagControle(p, it, obra){
+    var ins = (typeof insumoPorKey === "function") ? insumoPorKey(obra, it.insumoKey) : null;
+    if(!ins) return '<div class="text-xs mt-1"><span style="background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-weight:600">📏 Com controle de quantidade</span> <span class="text-slate-500">insumo ' + e(it.insumoKey.replace(/^[cd]:/, "")) + ' não está mais na planilha da obra</span></div>';
+    var unB = ins.unidade || "";
+    var fat = function(x){ var f = (+x.fatorConv > 0) ? +x.fatorConv : insEquivFator(ins, x.unidade); return f == null ? null : f; };
+    var f = fat(it), este = f == null ? null : (+it.qty || 0) * f;
+    var est = ins.qtdEstimada == null ? null : +ins.qtdEstimada || 0;
+    var outros = (S.pedidosCompra || []).filter(function(q){ return q.obraId === p.obraId && q.id !== p.id && bmPcReserva(q.status); })
+      .reduce(function(a, q){ return a + (q.itens || []).filter(function(x){ return x.insumoKey === it.insumoKey; })
+        .reduce(function(b, x){ var g = fat(x); return b + (+x.qty || 0) * (g == null ? 1 : g); }, 0); }, 0);
+    var antes = (p.itens || []).slice(0, (p.itens || []).indexOf(it)).filter(function(x){ return x.insumoKey === it.insumoKey; })
+      .reduce(function(b, x){ var g = fat(x); return b + (+x.qty || 0) * (g == null ? 1 : g); }, 0);
+    var saldo = est == null ? null : est - outros - antes - (este || 0);
+    var fonte = it.fatorFonte === "ia" || it.iaExplic ? "IA" : it.fatorAuto ? "automática" : (+it.fatorConv > 0 ? "informada" : "mesma unidade");
+    var L = [];
+    L.push("Insumo: <b>" + e((ins.codigo ? ins.codigo + " - " : "") + (ins.descricao || "")) + "</b>" + (unB ? " (" + e(unB) + ")" : ""));
+    if(f == null) L.push('<span style="color:#b45309">⚠ Sem conversão de ' + e(it.unidade || "?") + " para " + e(unB) + "</span>");
+    else if(f !== 1 || norm(it.unidade) !== norm(unB)) L.push("Conversão: 1 " + e(it.unidade || "un") + " = " + r2(f) + " " + e(unB) + " (" + fonte + ")");
+    if(este != null) L.push("Este pedido: <b>" + r2(este) + " " + e(unB) + "</b>");
+    if(est != null){
+      L.push("Estimado na planilha: " + r2(est) + " " + e(unB));
+      L.push("Já pedido em outros PCs: " + r2(outros + antes) + " " + e(unB));
+      L.push('Saldo após este pedido: <b style="color:' + (saldo < 0 ? "#b91c1c" : "#15803d") + '">' + r2(saldo) + " " + e(unB) + "</b>" + (saldo < 0 ? " — excede a planilha" : ""));
+    }
+    if(it.orcamentoItemId && obra && obra.orcamentoItens && window.bmVeVerbaPC && bmVeVerbaPC()){ var oi = obra.orcamentoItens.find(function(o){ return o.id === it.orcamentoItemId; }); if(oi) L.push("Verba: " + e(oi.referencia || oi.descricao || "")); }
+    return '<div class="text-xs mt-1"><span style="background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-weight:600">📏 Com controle de quantidade</span>' +
+      '<div class="text-slate-600 mt-1 pl-1" style="line-height:1.5">' + L.join(" · ") + '</div>' +
+      (it.iaExplic ? '<div class="text-slate-400 mt-0.5 pl-1" title="' + e(it.iaExplic) + '">🤖 ' + e(String(it.iaExplic).split("\n")[1] || "").slice(0, 160) + '</div>' : '') + '</div>';
+  }
   window.bmTagItemPC = function(p, it, obra){
     var h = "";
     var geral = !it.insumoKey || it.insumoKey === "__geral__";
-    if(geral) h += '<div class="text-xs mt-1"><span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:600">📦 Item geral — sem controle de quantidade</span>' +
+    if(!geral) h += tagControle(p, it, obra);
+    if(geral) h +='<div class="text-xs mt-1"><span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:600">📦 Item geral — sem controle de quantidade</span>' +
       (it.insumoAntes ? ' <span class="text-slate-500">pedido como: ' + e(it.insumoAntes) + '</span>' : '') + '</div>';
     if(!naTabela(obra, it)){
       var i = (p.itens || []).indexOf(it);
