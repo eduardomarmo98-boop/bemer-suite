@@ -655,11 +655,31 @@
     });
   }
 
+  /* ---------- 4) botão flutuante (+ Nova no Flow, + Nova avaliação) por cima do fim da tela ----------
+     abre espaço no fim da página do tamanho do botão, para o último item poder subir acima dele */
+  var pbOrig = null;
+  function flutuantes(){
+    var b = document.body; if (!b) return;
+    if (pbOrig === null) pbOrig = parseFloat(getComputedStyle(b).paddingBottom) || 0;
+    var precisa = 0;
+    if (MQ.matches) {
+      var W = document.documentElement.clientWidth, H = window.innerHeight;
+      Array.prototype.forEach.call(document.querySelectorAll('button,a,[role=button]'), function(e){
+        if (getComputedStyle(e).position !== 'fixed') return;
+        var r = e.getBoundingClientRect();
+        if (!r.width || !r.height || r.height > 120 || r.width > W * 0.7 || H - r.bottom > 120 || r.top < H / 2) return;
+        precisa = Math.max(precisa, Math.round(H - r.top + 16));
+      });
+    }
+    var alvo = Math.max(pbOrig, precisa) + 'px';
+    if (b.style.paddingBottom !== alvo && (precisa || b.__bmPb)) { b.style.paddingBottom = alvo; b.__bmPb = !!precisa; }
+  }
+
   /* ---------- laço ---------- */
   var timer = null, rodando = false;
   function tudo(){
     if (rodando) return; rodando = true;
-    try { poeCss(); tabelas(); filtros(); botoes(); } catch (e) { if (window.console) console.warn('celular', e); }
+    try { poeCss(); tabelas(); filtros(); botoes(); flutuantes(); } catch (e) { if (window.console) console.warn('celular', e); }
     rodando = false;
   }
   function agenda(){ if (timer) return; timer = setTimeout(function(){ timer = null; tudo(); }, 120); }
@@ -713,7 +733,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.15.226">
+<meta name="app-version" content="2026.12.15.227">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
