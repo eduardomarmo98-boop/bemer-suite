@@ -503,6 +503,10 @@
     '.bm-filtros-btn b{background:#FE9400;color:#fff;border-radius:999px;padding:0 8px;font-size:12px;margin-left:6px}' +
     '.bm-filtros-fechado{display:none!important}' +
     'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}' +
+    /* lista com opção comprida (ex.: fornecedor) esticava a coluna e empurrava a tela para a direita */
+    'select{max-width:100%}' +
+    '.grid>*{min-width:0}' +
+    '.flex>.flex-1{min-width:0}' +
   '}' +
   '@media (min-width:641px){.bm-filtros-btn{display:none!important}}';
 
@@ -625,11 +629,37 @@
     btn.innerHTML = '<span>🔍 Filtros' + (n ? '<b>' + n + '</b>' : '') + '</span><span>' + (ab ? '▲' : '▼') + '</span>';
   }
 
+  /* ---------- 3) fileira de botões que sai da tela: quebra em linhas ----------
+     (ex.: Folha › Funcionários — "+ Novo funcionário" ficava escondido à direita) */
+  function rolaDeLado(el){
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var o = getComputedStyle(p).overflowX; if (o === 'auto' || o === 'scroll' || o === 'hidden') return true;
+    }
+    return false;
+  }
+  function botoes(){
+    if (!MQ.matches) return;
+    var W = document.documentElement.clientWidth, vistos = [];
+    Array.prototype.forEach.call(document.querySelectorAll('button,a.btn,.btn'), function(b){
+      var p = b.parentElement; if (!p || vistos.indexOf(p) >= 0) return; vistos.push(p);
+      if (p.__bmQuebra || p.closest('table,header,nav,[data-sem-quebra]')) return;
+      var cs = getComputedStyle(p); if (cs.display.indexOf('flex') < 0 || cs.flexWrap !== 'nowrap' || cs.flexDirection.indexOf('column') === 0) return;
+      var r = p.getBoundingClientRect(); if (!r.width) return;
+      var sai = false;
+      Array.prototype.forEach.call(p.children, function(c){ if (c.getBoundingClientRect().right > W + 1) sai = true; });
+      if (!sai || rolaDeLado(p)) return;
+      p.style.flexWrap = 'wrap'; p.style.rowGap = p.style.rowGap || '8px'; p.__bmQuebra = true;
+      /* o pai também em fila (page-header: título | botões) */
+      var g = p.parentElement;
+      if (g && getComputedStyle(g).display.indexOf('flex') >= 0 && getComputedStyle(g).flexWrap === 'nowrap' && !g.closest('table,header,nav')) { g.style.flexWrap = 'wrap'; g.style.rowGap = '8px'; }
+    });
+  }
+
   /* ---------- laço ---------- */
   var timer = null, rodando = false;
   function tudo(){
     if (rodando) return; rodando = true;
-    try { poeCss(); tabelas(); filtros(); } catch (e) { if (window.console) console.warn('celular', e); }
+    try { poeCss(); tabelas(); filtros(); botoes(); } catch (e) { if (window.console) console.warn('celular', e); }
     rodando = false;
   }
   function agenda(){ if (timer) return; timer = setTimeout(function(){ timer = null; tudo(); }, 120); }
