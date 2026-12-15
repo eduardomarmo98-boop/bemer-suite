@@ -16801,7 +16801,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.15.5';
+var APP_VERSION = '2026.12.15.6';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -24647,6 +24647,8 @@ window.finCarregarAcoes = async function(cli){
   var SO_BUSCA=["m-f-forn","nm-ct"];
   function comboEquipar(sel){
     if(!sel||sel.dataset.bmCombo) return;
+    /* 15/12/2026 (dono: "contrato/fornecedor no lançamento de medição está sem barra de rolagem"): busca com ▾ e lista com rolagem (custos-dez3.js) */
+    if(window.bmComboEquipar){ window.bmComboEquipar(sel,true); return; }
     sel.dataset.bmCombo="1"; sel.dataset.bmBusca="1";   /* a busca genérica (buscaEmListas) não mexe mais */
     var prev=sel.previousElementSibling;
     if(prev&&prev.querySelector&&prev.querySelector("input.bm-busca-sel")) prev.remove();
@@ -25891,10 +25893,10 @@ window.finCarregarAcoes = async function(cli){
   var RE_CX=/^(?:[a-z]+:)?(?:col-span|w-|flex-|m[tblrxy]?-|max-w|min-w|self-|grow|shrink)/;
   var RE_IN=/^(?:[a-z]+:)?(?:border|rounded|p[xytblr]?-|text-|bg-|font-|h-)/;
 
-  function equipar(sel){
+  function equipar(sel,forcar){   /* forcar===true: equipa mesmo com poucas opções (15/12/2026: contrato/fornecedor da medição) */
     if(!sel||sel.tagName!=="SELECT"||sel.dataset.bmCombo) return;
     if(sel.multiple||sel.size>1||sel.closest("[data-bm-sem-combo]")) return;
-    if(sel.options.length<MINIMO) return;
+    if(sel.options.length<MINIMO&&forcar!==true) return;
     sel.dataset.bmCombo="1"; sel.dataset.bmBusca="1";
     var prev=sel.previousElementSibling;   /* caixa da busca antiga, se já tinha */
     if(prev&&prev.querySelector&&prev.querySelector("input.bm-busca-sel")) prev.remove();
