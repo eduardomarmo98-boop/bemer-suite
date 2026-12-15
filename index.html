@@ -1074,14 +1074,45 @@ table.uso tr.sub td:first-child{padding-left:22px}
 .org-p b{display:block;font-size:14px;font-weight:600;color:var(--texto);line-height:1.3}
 .org-p span{display:block;font-size:12.5px;color:var(--texto2);line-height:1.35}
 .org-p em{display:block;font-style:normal;font-size:11.5px;color:var(--texto2);margin-top:3px}
-.org-arv,.org-arv ul{list-style:none;margin:0;padding:0}
-.org-arv ul{margin-left:18px;padding-left:14px;border-left:2px solid var(--borda-forte)}
-.org-arv li{position:relative;margin:8px 0}
-.org-arv ul>li::before{content:"";position:absolute;left:-14px;top:24px;width:12px;border-top:2px solid var(--borda-forte)}
-.org-arv .org-p{max-width:420px}
-.org-arv details>summary{list-style:none;cursor:pointer}
-.org-arv details>summary::-webkit-details-marker{display:none}
-.org-arv .n-sub{display:inline-block;margin-top:4px;font-size:11px;font-weight:600;color:var(--azul);background:var(--laranja-claro);border-radius:999px;padding:1px 8px}
+/* árvore (15/12/2026, dono: "visual de árvore genealógica") — caixas de cima para baixo ligadas por linhas */
+.org-arvore{overflow:auto;border:1px solid var(--borda);border-radius:16px;background:#fff linear-gradient(#F6F8FB,#fff 160px);
+            padding:18px 12px 22px;max-height:78vh;-webkit-overflow-scrolling:touch}
+.org-arvore-in{display:inline-block;min-width:100%}
+.org-zoom{display:inline-flex;border:1px solid var(--borda-forte);border-radius:10px;overflow:hidden;background:#fff}
+.org-zoom button{border:0;background:none;min-width:40px;height:40px;padding:0 10px;font:inherit;font-size:15px;font-weight:600;color:var(--azul);cursor:pointer}
+.org-zoom button+button{border-left:1px solid var(--borda)}
+.org-tree,.org-tree ul{display:flex;justify-content:center;margin:0;padding:0;list-style:none}
+.org-tree ul{position:relative;padding-top:22px}
+.org-tree ul::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid #9FB0C8}
+.org-tree li{position:relative;display:flex;flex-direction:column;align-items:center;padding:22px 7px 0}
+.org-tree li::before,.org-tree li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:40px;border-top:2px solid #9FB0C8}
+.org-tree li::after{right:auto;left:50%;border-left:2px solid #9FB0C8}
+.org-tree li:first-child::before,.org-tree li:last-child::after{border:0 none}
+.org-tree li:last-child::before{border-right:2px solid #9FB0C8;border-radius:0 10px 0 0}
+.org-tree li:first-child::after{border-radius:10px 0 0 0}
+.org-tree li:only-child::before{display:none}
+.org-tree li:only-child::after{border-top:0;border-radius:0}
+.org-tree>li{padding-top:0}
+.org-tree>li::before,.org-tree>li::after{display:none}
+.org-no{position:relative;width:158px;margin-top:18px;background:#fff;border:1px solid var(--borda);border-top:4px solid var(--azul);border-radius:12px;
+        padding:24px 8px 9px;text-align:center;box-shadow:0 4px 14px rgba(0,27,77,.08);overflow-wrap:anywhere}
+.org-no.lider{border-top-color:var(--laranja)}
+.org-no[data-org-no]{cursor:pointer}
+.org-no[data-org-no]:hover{box-shadow:0 6px 18px rgba(0,27,77,.16)}
+.org-no .av{position:absolute;left:50%;top:-20px;transform:translateX(-50%);width:38px;height:38px;border-radius:19px;background:var(--azul);color:#fff;
+            display:flex;align-items:center;justify-content:center;font-weight:600;font-size:15px;border:3px solid #fff;box-shadow:0 0 0 1px var(--borda)}
+.org-no.lider .av{background:var(--laranja);color:var(--azul)}
+.org-no b{display:block;font-size:13px;font-weight:600;color:var(--texto);line-height:1.25}
+.org-no .cg{display:block;font-size:11.5px;color:var(--texto2);line-height:1.3;margin-top:2px}
+.org-no .dp{display:inline-block;margin-top:5px;font-size:10.5px;font-weight:600;color:var(--azul);background:#EEF2F8;border-radius:999px;padding:1px 8px}
+.org-no .n-sub{display:block;margin:6px auto 0;width:max-content;font-size:10.5px;font-weight:600;color:var(--azul);background:var(--laranja-claro);border-radius:999px;padding:1px 8px}
+.org-no.bm{background:var(--azul);border-color:var(--azul);border-top-color:var(--laranja);color:#fff;padding:12px 10px;width:190px}
+.org-no.bm b{color:#fff;font-size:14px} .org-no.bm .cg{color:var(--azul-texto-claro)}
+/* várias pessoas sem equipe abaixo do mesmo chefe: uma coluna só (não espalha a árvore para os lados) */
+.org-pilha{display:flex;flex-direction:column;gap:6px;margin-top:18px;padding:8px;border:1px dashed #B8C4D6;border-radius:12px;background:#F8FAFC}
+.org-pilha .org-no{margin:0;width:180px;padding:7px 8px 7px 46px;text-align:left;border-top-width:1px;border-left:4px solid var(--azul);box-shadow:none}
+.org-pilha .org-no .av{left:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;font-size:13px;border-width:2px}
+.org-pilha .org-no .dp{display:none}
 .org-vazio{font-size:13px;color:var(--texto2);padding:6px 0}
 /* marca d'água: quem está vendo, data e hora (desestimula print) */
 .org-marca{position:fixed;inset:0;z-index:150;pointer-events:none;background-repeat:repeat}
@@ -1096,8 +1127,7 @@ table.uso tr.sub td:first-child{padding-left:22px}
   .cfg-cab h1{font-size:22px}
   .bloco{padding:16px}
   .org-grade{grid-template-columns:1fr}
-  .org-arv ul{margin-left:8px;padding-left:10px}
-  .org-arv ul>li::before{left:-10px;width:8px}
+  .org-arvore{max-height:none;padding:14px 6px 18px}
   .chave-ia{grid-template-columns:28px minmax(0,1fr)}
   .chave-ia .acoes{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
   .cartao .marcar input{width:18px;height:18px;margin:0}
@@ -1369,7 +1399,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.15.13';
+var VERSAO   = '2026.12.15.14';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -2355,7 +2385,7 @@ document.addEventListener('click', function(e){
    devolve só esses campos. Marca d'água com quem vê + data/hora.
    ===================================================================== */
 var PODE_ORG = false, TEM_CADASTROS = false;
-var ORG = { dados: null, erro: '', vista: 'dep', busca: '' };
+var ORG = { dados: null, erro: '', vista: 'arv', busca: '', zoom: null, fechados: {} };
 var ORG_DEPS = ['Diretoria', 'Engenharia', 'Planejamento e Gestão', 'Orçamento', 'Suprimentos', 'Compras Técnicas', 'Financeiro',
                 'Depto. Pessoal', 'RH', 'SESMT', 'Qualidade', 'Manutenção', 'Comercial', 'Administrativo', 'Jurídico', 'TI'];
 function orgSem(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
@@ -2401,8 +2431,11 @@ function desenharOrganograma(){
   function bate(p){ return !q || orgSem(p.nome + ' ' + p.cargo + ' ' + p.perfil + ' ' + p.departamento).indexOf(q) >= 0; }
 
   var barra = '<div class="org-barra"><input id="org-busca" type="search" placeholder="Buscar nome, cargo ou departamento…" value="' + esc(ORG.busca) + '" aria-label="Buscar no organograma">'
-    + '<div class="org-seg" role="group" aria-label="Como mostrar"><button type="button" data-org-vista="dep" class="' + (ORG.vista === 'dep' ? 'ativo' : '') + '">Por departamento</button>'
-    + '<button type="button" data-org-vista="arv" class="' + (ORG.vista === 'arv' ? 'ativo' : '') + '">Hierarquia</button></div></div>';
+    + '<div class="org-seg" role="group" aria-label="Como mostrar"><button type="button" data-org-vista="arv" class="' + (ORG.vista === 'arv' ? 'ativo' : '') + '">Árvore</button>'
+    + '<button type="button" data-org-vista="dep" class="' + (ORG.vista === 'dep' ? 'ativo' : '') + '">Por departamento</button></div>'
+    + (ORG.vista === 'arv' && !q ? '<div class="org-zoom" role="group" aria-label="Tamanho"><button type="button" data-org-zoom="-" aria-label="Diminuir">−</button>'
+        + '<button type="button" data-org-zoom="0" style="font-size:12px">Ajustar</button><button type="button" data-org-zoom="+" aria-label="Aumentar">+</button></div>' : '')
+    + '</div>';
   var semChefe = todos.filter(function(p){ return !p.responde_a && !filhos[p.id] && p.departamento !== 'Diretoria'; }).length;
   var nota = '<p class="dica" style="font-size:13px;color:var(--texto2);margin-top:6px">' + todos.length + ' pessoas da casa com acesso ao BeMer.'
     + (semChefe ? ' ' + semChefe + ' ainda sem chefe definido.' : '')
@@ -2425,11 +2458,22 @@ function desenharOrganograma(){
         + l.map(function(p){ return orgCartao(p, porId, { lider: !!filhos[p.id] && nivel(p) === 0 }); }).join('') + '</div></section>';
     }).join('') : '<div class="org-vazio">Ninguém encontrado.</div>';
   } else {
+    function caixa(p, mini){
+      var n = total(p.id), tem = !!(filhos[p.id] || []).length, fechado = !!ORG.fechados[p.id];
+      return '<div class="org-no' + (tem ? ' lider' : '') + '"' + (tem ? ' data-org-no="' + esc(p.id) + '" role="button" tabindex="0" aria-expanded="' + !fechado + '" title="' + (fechado ? 'Abrir' : 'Recolher') + ' a equipe"' : '') + '>'
+        + '<span class="av" aria-hidden="true">' + esc((String(p.nome || '?').trim().charAt(0) || '?').toUpperCase()) + '</span>'
+        + '<b>' + esc(p.nome || '—') + '</b><span class="cg">' + esc(p.cargo || p.perfil || '') + '</span>'
+        + (p.departamento && !mini ? '<span class="dp">' + esc(p.departamento) + '</span>' : '')
+        + (tem ? '<span class="n-sub">' + (fechado ? '▸ ' : '▾ ') + n + (n === 1 ? ' pessoa' : ' pessoas') + '</span>' : '') + '</div>';
+    }
     function no(p){
-      var fs = (filhos[p.id] || []).slice().sort(porNome), n = total(p.id);
-      var card = orgCartao(p, porId, { dep: true, chefe: false, nSub: n, lider: !!fs.length });
-      if(!fs.length) return '<li>' + card + '</li>';
-      return '<li><details open><summary>' + card + '</summary><ul>' + fs.map(no).join('') + '</ul></details></li>';
+      var fs = (filhos[p.id] || []).slice().sort(porNome);
+      if(!fs.length || ORG.fechados[p.id]) return '<li>' + caixa(p) + '</li>';
+      var ramos = fs.filter(function(f){ return (filhos[f.id] || []).length; }), folhas = fs.filter(function(f){ return !(filhos[f.id] || []).length; });
+      var itens = ramos.map(no);
+      if(folhas.length >= 3) itens.push('<li><div class="org-pilha">' + folhas.map(function(f){ return caixa(f, true); }).join('') + '</div></li>');
+      else itens = itens.concat(folhas.map(no));
+      return '<li>' + caixa(p) + '<ul>' + itens.join('') + '</ul></li>';
     }
     if(q){
       var achados = todos.filter(bate).sort(porNome);
@@ -2438,7 +2482,12 @@ function desenharOrganograma(){
       var raizes = todos.filter(function(p){ return !p.responde_a && (filhos[p.id] || p.departamento === 'Diretoria'); })
                         .sort(function(a, b){ return (b.departamento === 'Diretoria' ? 1 : 0) - (a.departamento === 'Diretoria' ? 1 : 0) || total(b.id) - total(a.id) || porNome(a, b); });
       var soltos = todos.filter(function(p){ return !p.responde_a && !filhos[p.id] && p.departamento !== 'Diretoria'; }).sort(porNome);
-      corpo = (raizes.length ? '<ul class="org-arv">' + raizes.map(no).join('') + '</ul>' : '<div class="org-vazio">Ninguém tem chefe definido ainda.</div>')
+      /* mais de uma pessoa no topo: a B&M é a raiz e todas descem dela */
+      var arvore = raizes.length > 1
+        ? '<ul class="org-tree"><li><div class="org-no bm"><b>Brandão &amp; Marmo</b><span class="cg">Engenharia e Construções</span></div><ul>' + raizes.map(no).join('') + '</ul></li></ul>'
+        : '<ul class="org-tree">' + raizes.map(no).join('') + '</ul>';
+      corpo = (raizes.length ? '<div class="org-arvore" id="org-arvore"><div class="org-arvore-in" id="org-arvore-in">' + arvore + '</div></div>'
+                             : '<div class="org-vazio">Ninguém tem chefe definido ainda.</div>')
         + (soltos.length ? '<section class="org-dep" style="margin-top:22px"><h2>Ainda sem chefe definido<small>' + soltos.length + '</small></h2><div class="org-grade">'
             + soltos.map(function(p){ return orgCartao(p, porId, { dep: true }); }).join('') + '</div></section>' : '');
     }
@@ -2446,12 +2495,34 @@ function desenharOrganograma(){
   var foco = document.activeElement && document.activeElement.id === 'org-busca', pos = foco ? document.activeElement.selectionStart : 0;
   $('org-conteudo').innerHTML = barra + nota + '<div style="margin-top:14px">' + corpo + '</div>';
   if(foco){ var i = $('org-busca'); i.focus(); try { i.setSelectionRange(pos, pos); } catch(e){} }
+  orgZoom();
+}
+/* tamanho da árvore: "Ajustar" cabe na largura (no mínimo 45%); − e + de 15 em 15% */
+function orgZoom(){
+  var caixaA = $('org-arvore'), dentro = $('org-arvore-in'); if(!caixaA || !dentro) return;
+  dentro.style.zoom = 1;
+  var largura = dentro.scrollWidth, cabe = Math.max(0.45, Math.min(1, (caixaA.clientWidth - 24) / largura));
+  var z = ORG.zoom == null ? cabe : ORG.zoom;
+  dentro.style.zoom = z;
+  caixaA.scrollLeft = Math.max(0, (caixaA.scrollWidth - caixaA.clientWidth) / 2);
 }
 document.addEventListener('input', function(e){ if(e.target && e.target.id === 'org-busca'){ ORG.busca = e.target.value; desenharOrganograma(); } });
 document.addEventListener('click', function(e){
   var b = e.target.closest ? e.target.closest('[data-org-vista]') : null;
-  if(b){ ORG.vista = b.getAttribute('data-org-vista'); desenharOrganograma(); }
+  if(b){ ORG.vista = b.getAttribute('data-org-vista'); desenharOrganograma(); return; }
+  var z = e.target.closest ? e.target.closest('[data-org-zoom]') : null;
+  if(z){
+    var dentro = $('org-arvore-in'), atual = dentro ? (parseFloat(dentro.style.zoom) || 1) : 1, v = z.getAttribute('data-org-zoom');
+    ORG.zoom = v === '0' ? null : Math.max(0.35, Math.min(1.6, Math.round((atual + (v === '+' ? 0.15 : -0.15)) * 100) / 100));
+    orgZoom(); return;
+  }
+  var n = e.target.closest ? e.target.closest('[data-org-no]') : null;
+  if(n){ var id = n.getAttribute('data-org-no'); ORG.fechados[id] = !ORG.fechados[id]; desenharOrganograma(); }
 });
+document.addEventListener('keydown', function(e){
+  if((e.key === 'Enter' || e.key === ' ') && e.target && e.target.hasAttribute && e.target.hasAttribute('data-org-no')){ e.preventDefault(); e.target.click(); }
+});
+window.addEventListener('resize', function(){ if(ORG.zoom == null && $('org-arvore')) orgZoom(); });
 
 function fmtTam(n){
   n = Number(n) || 0;
