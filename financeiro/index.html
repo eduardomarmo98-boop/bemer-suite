@@ -16801,7 +16801,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.15.8';
+var APP_VERSION = '2026.12.15.9';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -27360,11 +27360,9 @@ seg+
   async function devolver(fid){
     var f=getFin(fid); if(!podeDevolver(f)) return alert("Este lançamento não pode mais ser devolvido. Atualize a tela.");
     var p=getPC(f.pedidoCompraId);
-    var avisar=f.status!=="aguardando_autorizacao";
-    var para=avisar&&window.bmEmailFornecedor?window.bmEmailFornecedor(f):"";
+    /* 15/12/2026 (dono): "não precisa avisar o fornecedor, apenas o comprador" — sem e-mail ao fornecedor */
     window.bmModal("↩ Devolver "+e(p.numero||"o pedido")+" para Suprimentos",
-      '<p class="text-sm text-slate-600 mb-2">O comprador recebe o motivo no sino e corrige o pedido na cotação. '+
-        (avisar?'O fornecedor é avisado por e-mail'+(para?' (<b>'+e(para)+'</b>)':' — <b class="text-red-700">sem e-mail no cadastro: avise por fora</b>')+' de que a NF/boleto não serão usados e que virá uma nova autorização.':'A autorização ainda não foi enviada ao fornecedor.')+'</p>'+
+      '<p class="text-sm text-slate-600 mb-2">O comprador recebe o motivo no sino e corrige o pedido na cotação. O fornecedor <b>não</b> é avisado.</p>'+
         '<textarea id="dev-motivo" rows="4" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Ex.: o valor da NF é maior que o do pedido; a nota veio de outra empresa do grupo…"></textarea>',
       "Devolver para Suprimentos",
       async function(ov){
@@ -27381,16 +27379,8 @@ seg+
         /* o banco já gravou: espelha aqui (o próximo salvar não precisa reenviar) e puxa de novo */
         f.status="cancelada"; if(Array.isArray(d.fin_historico)) f.historico=d.fin_historico;
         p.status="em_cotacao"; p.aprovacaoCoord=null; p.aprovacaoDir=null; if(Array.isArray(d.pc_historico)) p.historico=d.pc_historico;
-        var env={ok:false,erro:""};
-        if(avisar&&para&&window.bmMandarFornecedor){
-          var ref=window.bmRefLancamento?window.bmRefLancamento(f):(p.numero||"");
-          var corpo='<p>Prezado(a),</p><p>A autorização de faturamento'+(ref?' referente a <b>'+e(ref)+'</b>':'')+' foi <b>cancelada para revisão do pedido</b> pelo Financeiro da Brandão &amp; Marmo.</p>'+
-            '<p><b>Motivo:</b><br>'+e(mot).replace(/\n/g,"<br>")+'</p>'+
-            '<p>A nota fiscal e o boleto enviados para esta autorização <b>não serão usados</b>. Aguarde a nova autorização de faturamento, que chegará por e-mail com um link novo.</p>';
-          try{ env=await Promise.race([window.bmMandarFornecedor(f,"Autorização cancelada para revisão — "+ref,corpo),new Promise(function(r){ setTimeout(function(){ r({ok:false,erro:"sem resposta do e-mail"}); },30000); })]); }catch(x){ env={ok:false,erro:(x&&x.message)||String(x)}; }
-        }
         try{ window._lastRefresh=0; if(window.bemerRefresh) window.bemerRefresh(); }catch(x){}
-        showToast("↩ Pedido devolvido ao Suprimentos"+(avisar?(env.ok?" — fornecedor avisado":" — avise o fornecedor por fora"):""),avisar&&!env.ok?"red":"green");
+        showToast("↩ Pedido devolvido ao Suprimentos — comprador avisado no sino","green");
         setTimeout(function(){ try{ go("pedidoDet",{id:p.id}); }catch(x){ render(); } },60);   /* depois de a janela fechar */
       });
   }
