@@ -1651,6 +1651,84 @@
     .dep-item,.dep-link,.dep-cab{font-size:13.5px}
     .dep-item{min-height:40px}
   }
+  /* ===== Organograma (15/12/2026 · 0160/0161) — árvore tipo genealógica ===== */
+  .modal.org{max-width:1400px;height:calc(100dvh - 48px)}
+  .modal.org .modal-corpo{flex:1;overflow:auto}
+  .org-marca{position:absolute;inset:56px 0 0 0;z-index:5;pointer-events:none;background-repeat:repeat}
+  @media print{ .org-marca{position:fixed;inset:0} }
+  .org-barra{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+  .org-barra input{flex:1 1 220px;min-height:42px;padding:0 12px;border:1px solid var(--azul-borda);border-radius:10px;font-size:15px;background:#fff}
+  .org-seg{margin:0}
+  .org-zoom{display:inline-flex;border:1px solid var(--azul-borda);border-radius:10px;overflow:hidden;background:#fff}
+  .org-zoom button{min-width:40px;height:40px;padding:0 10px;font-size:15px;font-weight:600;color:var(--azul)}
+  .org-zoom button+button{border-left:1px solid var(--linha)}
+  .org-montar{min-height:42px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;color:var(--azul);background:#fff;border:1px solid var(--azul-borda)}
+  .org-montar.on{background:var(--azul);color:#fff;border-color:var(--azul)}
+  .org-selbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--laranja-bg);color:var(--laranja-txt);border-radius:10px;padding:8px 12px;margin-bottom:10px;font-size:14px}
+  .org-selbar button{margin-left:auto;font-weight:600;color:var(--azul);min-height:36px;padding:0 10px}
+  .org-area.montar{display:grid;grid-template-columns:260px minmax(0,1fr);gap:12px;align-items:start}
+  .org-arvore{overflow:auto;border:1px solid var(--linha);border-radius:16px;background:#fff linear-gradient(#F6F8FB,#fff 160px);
+              padding:18px 12px 22px;max-height:calc(100dvh - 230px);-webkit-overflow-scrolling:touch}
+  .org-arvore-in{display:inline-block;min-width:100%}
+  .org-tree,.org-tree ul{display:flex;justify-content:center;margin:0;padding:0;list-style:none}
+  .org-tree ul{position:relative;padding-top:22px}
+  .org-tree ul::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid #9FB0C8}
+  .org-tree li{position:relative;display:flex;flex-direction:column;align-items:center;padding:22px 7px 0}
+  .org-tree li::before,.org-tree li::after{content:"";position:absolute;top:0;right:50%;width:50%;height:40px;border-top:2px solid #9FB0C8}
+  .org-tree li::after{right:auto;left:50%;border-left:2px solid #9FB0C8}
+  .org-tree li:first-child::before,.org-tree li:last-child::after{border:0 none}
+  .org-tree li:last-child::before{border-right:2px solid #9FB0C8;border-radius:0 10px 0 0}
+  .org-tree li:first-child::after{border-radius:10px 0 0 0}
+  .org-tree li:only-child::before{display:none}
+  .org-tree li:only-child::after{border-top:0;border-radius:0}
+  .org-tree>li{padding-top:0}
+  .org-tree>li::before,.org-tree>li::after{display:none}
+  .org-no{position:relative;width:158px;margin-top:18px;background:#fff;border:1px solid var(--linha);border-top:4px solid var(--azul);border-radius:12px;
+          padding:24px 8px 9px;text-align:center;box-shadow:0 4px 14px rgba(0,27,77,.08);overflow-wrap:anywhere;line-height:1.3}
+  .org-no.lider{border-top-color:var(--laranja)}
+  .org-no[role=button]{cursor:pointer}
+  .org-no[draggable=true]{cursor:grab}
+  .org-no .av,.org-p .av{display:flex;align-items:center;justify-content:center;border-radius:50%;background:var(--azul);color:#fff;font-weight:600}
+  .org-no .av{position:absolute;left:50%;top:-20px;transform:translateX(-50%);width:38px;height:38px;font-size:15px;border:3px solid #fff;box-shadow:0 0 0 1px var(--linha)}
+  .org-no.lider .av{background:var(--laranja);color:var(--azul)}
+  .org-no b{display:block;font-size:13px;font-weight:600;color:var(--tinta)}
+  .org-no .cg{display:block;font-size:11.5px;color:var(--tinta2);margin-top:2px}
+  .org-no .dp{display:inline-block;margin-top:5px;font-size:10.5px;font-weight:600;color:var(--azul);background:var(--azul-bg);border-radius:999px;padding:1px 8px}
+  .org-no .n-sub{display:block;margin:6px auto 0;width:max-content;font-size:10.5px;font-weight:600;color:var(--laranja-txt);background:var(--laranja-bg);border-radius:999px;padding:1px 8px;cursor:pointer}
+  .org-no.bm{background:var(--azul);border-color:var(--azul);border-top-color:var(--laranja);padding:12px 10px;width:190px}
+  .org-no.bm b{color:#fff;font-size:14px} .org-no.bm .cg{color:#C9D6EE}
+  .org-pilha{display:flex;flex-direction:column;gap:6px;margin-top:18px;padding:8px;border:1px dashed #B8C4D6;border-radius:12px;background:#F8FAFC}
+  .org-pilha .org-no{margin:0;width:180px;padding:7px 8px 7px 46px;text-align:left;border-top-width:1px;border-left:4px solid var(--azul);box-shadow:none}
+  .org-pilha .org-no.lider{border-left-color:var(--laranja)}
+  .org-pilha .org-no .av{left:6px;top:50%;transform:translateY(-50%);width:30px;height:30px;font-size:13px;border-width:2px}
+  .org-pilha .org-no .dp{display:none}
+  .org-no.sel,.org-p.sel{outline:3px solid var(--laranja);outline-offset:2px}
+  .org-no.alvo,.org-p.alvo,[data-org-solta].alvo{outline:3px dashed var(--laranja);outline-offset:3px;background:var(--laranja-bg)}
+  .org-no.bm.alvo{background:var(--azul-claro)}
+  .arrastando{opacity:.45}
+  .org-sem{margin-top:16px}
+  .org-sem.montar{margin:0;background:#fff;border:2px dashed var(--azul-borda);border-radius:14px;padding:10px;max-height:calc(100dvh - 230px);overflow:auto}
+  .org-sem.montar .org-grade{grid-template-columns:1fr}
+  .org-sem h3,.org-dep h3{display:flex;gap:8px;align-items:baseline;font-size:15px;font-weight:700;color:var(--azul);margin:0 0 8px}
+  .org-sem h3 small,.org-dep h3 small{font-size:12px;font-weight:500;color:var(--tinta2)}
+  .org-dep{margin-bottom:16px}
+  .org-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px}
+  .org-p{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--linha);border-left:4px solid var(--azul-borda);border-radius:12px;padding:9px 11px;min-width:0}
+  .org-p.lider{border-left-color:var(--laranja)}
+  .org-p[draggable=true]{cursor:grab}
+  .org-p .av{flex:none;width:32px;height:32px;font-size:13px}
+  .org-p .tx{min-width:0;overflow-wrap:anywhere;line-height:1.3}
+  .org-p b{display:block;font-size:13.5px;font-weight:600}
+  .org-p span{display:block;font-size:12px;color:var(--tinta2)}
+  .org-p em{display:block;font-style:normal;font-size:11.5px;color:var(--tinta2);margin-top:2px}
+  @media (max-width:760px){
+    .modal.org{height:100%}
+    #btn-org-topo{display:none}
+    .org-area.montar{grid-template-columns:1fr}
+    .org-sem.montar{max-height:34vh}
+    .org-arvore{max-height:none;padding:14px 6px 18px}
+    .org-grade{grid-template-columns:1fr}
+  }
 </style>
 </head>
 <body>
@@ -1691,7 +1769,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.11</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1712,7 +1790,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.11</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1729,7 +1807,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.11</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1769,6 +1847,8 @@
     <!-- 14/10/2026: Status Insumos no topo, ao lado do Painel (pedido do dono) -->
     <button class="bt-painel oculto" id="btn-insumos-topo"><span class="so-largo">Status </span>Insumos</button>
     <button class="bt-painel" id="btn-painel">Painel</button>
+    <!-- 15/12/2026 (dono): Organograma no Flow — só quem tem a caixa (hoje: Diretoria). No celular, entra pelo Painel -->
+    <button class="bt-painel oculto" id="btn-org-topo">Organograma</button>
     <button class="btn-nova-topo" id="btn-nova-topo"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>Nova</button>
     <!-- 07/10/2026: "← Portal" padrão da suíte — canto superior direito, a ÚNICA saída para o portal -->
     <a class="bm-portal" href="../" title="Voltar ao portal BeMer">&#8592; Portal</a>
@@ -1855,7 +1935,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.15.11';
+var APP_VERSAO = '2026.12.15.16';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -3033,6 +3113,7 @@ $('btn-recarregar').addEventListener('click', function(){
   Promise.resolve().then(atualizarLista).then(fim, fim);
 });
 $('btn-painel').addEventListener('click', function(){ Visoes.fechar(); Painel.abrir(); });
+$('btn-org-topo').addEventListener('click', function(){ Visoes.fechar(); Organograma.abrir(); });
 $('btn-insumos-topo').addEventListener('click', function(){ Visoes.fechar(); $('btn-insumos').click(); });
 $('btn-nova-topo').addEventListener('click', function(){ $('btn-nova').click(); });
 $('etq-obra-topo').addEventListener('click', function(){ filtrarObra(''); });
@@ -3049,6 +3130,7 @@ function desenhar(){
   var R = recortes();
 
   $('btn-painel').classList.toggle('oculto', !podeNoFlow('ver_painel'));
+  $('btn-org-topo').classList.toggle('oculto', !Organograma.pode());
   $('btn-insumos-topo').classList.toggle('oculto', !(typeof verInsumos === 'function' && verInsumos()));
   $('btn-cadastros').classList.toggle('oculto', !podeNoFlow('assuntos'));
   /* o seletor fica só com as visões e a obra; Obras, Equipe, Assuntos e
@@ -7003,6 +7085,234 @@ $('btn-insumos').addEventListener('click', function(){ Insumos.abrir(); });
 /* =====================================================================
    PAINEL — clicar em qualquer linha abre as pendências daquela linha
    ===================================================================== */
+/* =====================================================================
+   ORGANOGRAMA (15/12/2026 · 0160 + 0161 · pedido do dono)
+   Veio do portal para o Flow; por enquanto só a Diretoria (caixas do Flow
+   "Ver o organograma" e "Montar o organograma" em Cadastros › Permissões).
+   Árvore tipo genealógica: caixas de cima para baixo ligadas por linhas.
+   "Montar": arrasta o cartão da pessoa para cima do chefe (no celular:
+   toca na pessoa e depois no chefe). Grava core.pessoas.responde_a pela
+   core.organograma_chefe (o banco barra si mesmo e círculo).
+   Marca d'água com quem está vendo + data/hora (desestimula print).
+   ===================================================================== */
+var ORG_DEPS = ['Diretoria', 'Engenharia', 'Planejamento e Gestão', 'Orçamento', 'Suprimentos', 'Compras Técnicas', 'Financeiro',
+                'Depto. Pessoal', 'RH', 'SESMT', 'Qualidade', 'Manutenção', 'Comercial', 'Administrativo', 'Jurídico', 'TI'];
+var Organograma = {
+  dados: null, erro: '', vista: 'arv', busca: '', zoom: null, fechados: {}, montar: false, sel: null, arrastando: null,
+  pode: function(){ try { return podeNoFlow('ver_organograma') || podeNoFlow('editar_organograma'); } catch(e){ return false; } },
+  podeMontar: function(){ try { return podeNoFlow('editar_organograma'); } catch(e){ return false; } },
+  sem: function(s){ return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); },
+  abrir: function(){
+    if(!Organograma.pode()) return;
+    Organograma.montar = false; Organograma.sel = null;
+    abrirModal('<div class="modal-topo"><button class="fechar" aria-label="Voltar">'+ICO.voltar+'</button><h2>Organograma</h2></div>'+
+      '<div class="modal-corpo corpo-cinza" id="org-raiz"></div><div class="org-marca" id="org-marca" aria-hidden="true"></div>',
+      true, false, { modal:'org', volta:'organograma' });
+    Organograma.marca();
+    if(!Organograma.dados || Organograma.erro){
+      Organograma.erro = '';
+      $('org-raiz').innerHTML = '<div class="dica">Carregando…</div>';
+      Promise.resolve(sb.schema('core').rpc('organograma')).then(function(r){
+        if(r.error) throw r.error;
+        Organograma.dados = r.data || [];
+        Organograma.desenhar();
+      }).catch(function(e){ Organograma.erro = (e && e.message) || String(e); Organograma.desenhar(); });
+      return;
+    }
+    Organograma.desenhar();
+  },
+  marca: function(){
+    var el = $('org-marca'); if(!el) return;
+    var agora = new Date(), d = agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+    var txt = ((EU && EU.nome) || '') + ' · ' + d + ' · uso interno B&M';
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="130" transform="rotate(-24 210 110)" '
+            + 'font-family="Poppins,Arial,sans-serif" font-size="15" font-weight="600" fill="rgba(0,41,107,0.10)">' + esc(txt) + '</text></svg>';
+    el.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+  },
+  desenhar: function(){
+    var raiz = $('org-raiz'); if(!raiz) return;
+    var O = Organograma;
+    if(O.erro){ raiz.innerHTML = '<div class="dica" style="color:var(--erro)">'+esc(O.erro)+'</div>'; return; }
+    var todos = O.dados || [], porId = {}, filhos = {};
+    todos.forEach(function(p){ porId[p.id] = p; });
+    todos.forEach(function(p){ if(p.responde_a && porId[p.responde_a]) (filhos[p.responde_a] = filhos[p.responde_a] || []).push(p); });
+    O._porId = porId; O._filhos = filhos;
+    function porNome(a, b){ return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); }
+    function total(id){ return (filhos[id] || []).reduce(function(s, f){ return s + 1 + total(f.id); }, 0); }
+    var q = O.sem(O.busca).trim();
+    function bate(p){ return !q || O.sem(p.nome + ' ' + p.cargo + ' ' + p.perfil + ' ' + p.departamento).indexOf(q) >= 0; }
+    var montar = O.montar && O.vista === 'arv' && !q;
+    var ini = function(p){ return esc((String(p.nome || '?').trim().charAt(0) || '?').toUpperCase()); };
+
+    function cartao(p){   /* cartão em grade (Por departamento, busca, sem chefe) */
+      var chefe = p.responde_a && porId[p.responde_a];
+      return '<div class="org-p'+(filhos[p.id] ? ' lider' : '')+'"'+(montar ? ' draggable="true" data-org-p="'+esc(p.id)+'"' : '')+'><span class="av" aria-hidden="true">'+ini(p)+'</span>'+
+        '<div class="tx"><b>'+esc(p.nome || '—')+'</b><span>'+esc(p.cargo || p.perfil || '')+'</span>'+
+        (p.departamento ? '<span>'+esc(p.departamento)+'</span>' : '')+(chefe ? '<em>Responde a: '+esc(chefe.nome)+'</em>' : '')+'</div></div>';
+    }
+    function caixa(p, mini){
+      var n = total(p.id), tem = !!(filhos[p.id] || []).length, fechado = !!O.fechados[p.id];
+      return '<div class="org-no'+(tem ? ' lider' : '')+(O.sel === p.id ? ' sel' : '')+'" data-org-p="'+esc(p.id)+'"'+
+          (montar ? ' draggable="true" role="button" tabindex="0" title="Arraste para cima do novo chefe (ou toque aqui e depois no chefe)"'
+                  : tem ? ' data-org-tog="'+esc(p.id)+'" role="button" tabindex="0" aria-expanded="'+!fechado+'" title="'+(fechado ? 'Abrir' : 'Recolher')+' a equipe"' : '')+'>'+
+        '<span class="av" aria-hidden="true">'+ini(p)+'</span>'+
+        '<b>'+esc(p.nome || '—')+'</b><span class="cg">'+esc(p.cargo || p.perfil || '')+'</span>'+
+        (p.departamento && !mini ? '<span class="dp">'+esc(p.departamento)+'</span>' : '')+
+        (tem ? '<span class="n-sub"'+(montar ? ' data-org-tog="'+esc(p.id)+'"' : '')+'>'+(fechado ? '▸ ' : '▾ ')+n+(n === 1 ? ' pessoa' : ' pessoas')+'</span>' : '')+'</div>';
+    }
+    function no(p){
+      var fs = (filhos[p.id] || []).slice().sort(porNome);
+      if(!fs.length || O.fechados[p.id]) return '<li>'+caixa(p)+'</li>';
+      var ramos = fs.filter(function(f){ return (filhos[f.id] || []).length; }), folhas = fs.filter(function(f){ return !(filhos[f.id] || []).length; });
+      var itens = ramos.map(no);
+      if(folhas.length >= 3) itens.push('<li><div class="org-pilha">'+folhas.map(function(f){ return caixa(f, true); }).join('')+'</div></li>');
+      else itens = itens.concat(folhas.map(no));
+      return '<li>'+caixa(p)+'<ul>'+itens.join('')+'</ul></li>';
+    }
+
+    var semChefe = todos.filter(function(p){ return !p.responde_a && !filhos[p.id] && p.departamento !== 'Diretoria'; }).sort(porNome);
+    var barra = '<div class="org-barra"><input id="org-busca" type="search" placeholder="Buscar nome, cargo ou departamento…" value="'+esc(O.busca)+'" aria-label="Buscar no organograma">'+
+      '<div class="segmentos org-seg"><button type="button" data-org-vista="arv"'+(O.vista === 'arv' ? ' class="on"' : '')+'>Árvore</button>'+
+      '<button type="button" data-org-vista="dep"'+(O.vista === 'dep' ? ' class="on"' : '')+'>Por departamento</button></div>'+
+      (O.vista === 'arv' && !q ? '<div class="org-zoom" role="group" aria-label="Tamanho"><button type="button" data-org-zoom="-" aria-label="Diminuir">−</button>'+
+        '<button type="button" data-org-zoom="0" style="font-size:12px">Ajustar</button><button type="button" data-org-zoom="+" aria-label="Aumentar">+</button></div>' : '')+
+      (O.podeMontar() && O.vista === 'arv' && !q ? '<button type="button" class="org-montar'+(O.montar ? ' on' : '')+'" data-org-montar="1">'+(O.montar ? '✓ Concluir' : '✏️ Montar')+'</button>' : '')+
+      '</div>';
+    var nota = '<div class="dica" style="margin:4px 0 12px">'+todos.length+' pessoas da casa com acesso ao BeMer'+(semChefe.length ? ' · '+semChefe.length+' ainda sem chefe' : '')+'. '+
+      (O.montar ? '<b>Montando:</b> arraste o cartão da pessoa para cima do chefe dela. Soltar em “Brandão &amp; Marmo” ou em “Sem chefe” tira o chefe. No celular: toque na pessoa e depois no chefe.'
+                : 'Uso interno — não compartilhe.')+'</div>';
+    var selBanner = O.montar && O.sel && porId[O.sel] ? '<div class="org-selbar">Escolha o novo chefe de <b>'+esc(porId[O.sel].nome)+'</b> — toque no cartão dele. <button type="button" data-org-cancela="1">Cancelar</button></div>' : '';
+
+    var corpo = '';
+    if(O.vista === 'dep' || q){
+      if(q){
+        var achados = todos.filter(bate).sort(porNome);
+        corpo = achados.length ? '<div class="org-grade">'+achados.map(cartao).join('')+'</div>' : '<div class="dica">Ninguém encontrado.</div>';
+      } else {
+        var grupos = {};
+        todos.forEach(function(p){ (grupos[p.departamento || ''] = grupos[p.departamento || ''] || []).push(p); });
+        var nomes = Object.keys(grupos).sort(function(a, b){
+          var ia = a ? ORG_DEPS.indexOf(a) : 999, ib = b ? ORG_DEPS.indexOf(b) : 999;
+          if(ia < 0) ia = 500; if(ib < 0) ib = 500;
+          return ia - ib || a.localeCompare(b, 'pt-BR');
+        });
+        var nivel = function(p){ var n = 0, c = p; while(c.responde_a && porId[c.responde_a] && porId[c.responde_a].departamento === p.departamento && n < 30){ c = porId[c.responde_a]; n++; } return n; };
+        corpo = nomes.map(function(d){
+          var l = grupos[d].sort(function(a, b){ return nivel(a) - nivel(b) || (filhos[b.id] ? 1 : 0) - (filhos[a.id] ? 1 : 0) || porNome(a, b); });
+          return '<section class="org-dep"><h3>'+esc(d || 'Sem departamento')+'<small>'+l.length+'</small></h3><div class="org-grade">'+l.map(cartao).join('')+'</div></section>';
+        }).join('');
+      }
+    } else {
+      var raizes = todos.filter(function(p){ return !p.responde_a && (filhos[p.id] || p.departamento === 'Diretoria'); })
+                        .sort(function(a, b){ return (b.departamento === 'Diretoria' ? 1 : 0) - (a.departamento === 'Diretoria' ? 1 : 0) || total(b.id) - total(a.id) || porNome(a, b); });
+      var bm = '<div class="org-no bm"'+(montar ? ' data-org-solta="1"' : '')+'><b>Brandão &amp; Marmo</b><span class="cg">Engenharia e Construções</span></div>';
+      var arvore = raizes.length > 1 || montar
+        ? '<ul class="org-tree"><li>'+bm+(raizes.length ? '<ul>'+raizes.map(no).join('')+'</ul>' : '')+'</li></ul>'
+        : '<ul class="org-tree">'+raizes.map(no).join('')+'</ul>';
+      var painelSem = semChefe.length || montar
+        ? '<section class="org-sem'+(montar ? ' montar' : '')+'"'+(montar ? ' data-org-solta="1"' : '')+'><h3>Sem chefe definido<small>'+semChefe.length+'</small></h3>'+
+            (semChefe.length ? '<div class="org-grade">'+semChefe.map(cartao).join('')+'</div>' : '<div class="dica">Todo mundo já tem chefe.</div>')+'</section>'
+        : '';
+      corpo = '<div class="org-area'+(montar ? ' montar' : '')+'">'+
+        (montar ? painelSem : '')+
+        '<div class="org-arvore" id="org-arvore"><div class="org-arvore-in" id="org-arvore-in">'+arvore+'</div></div>'+
+        (montar ? '' : painelSem)+'</div>';
+    }
+    var foco = document.activeElement && document.activeElement.id === 'org-busca', pos = foco ? document.activeElement.selectionStart : 0;
+    var rolo = $('org-arvore'), sl = rolo ? rolo.scrollLeft : null, st = rolo ? rolo.scrollTop : null;
+    raiz.innerHTML = barra + nota + selBanner + corpo;
+    if(foco){ var i = $('org-busca'); i.focus(); try { i.setSelectionRange(pos, pos); } catch(e){} }
+    Organograma.ajustar(sl, st);
+  },
+  ajustar: function(sl, st){
+    var cx = $('org-arvore'), dentro = $('org-arvore-in'); if(!cx || !dentro) return;
+    dentro.style.zoom = 1;
+    var cabe = Math.max(0.45, Math.min(1, (cx.clientWidth - 24) / dentro.scrollWidth));
+    dentro.style.zoom = Organograma.zoom == null ? cabe : Organograma.zoom;
+    if(sl != null){ cx.scrollLeft = sl; cx.scrollTop = st; }
+    else cx.scrollLeft = Math.max(0, (cx.scrollWidth - cx.clientWidth) / 2);
+  },
+  /* é descendente? (não deixa pôr alguém abaixo da própria equipe — o banco também barra) */
+  abaixoDe: function(id, chefe){
+    var p = Organograma._porId, c = chefe ? p[chefe] : null, n = 0;
+    while(c && n < 80){ if(c.id === id) return true; c = c.responde_a ? p[c.responde_a] : null; n++; }
+    return false;
+  },
+  mover: function(id, chefe){
+    var O = Organograma, p = O._porId[id]; O.sel = null;
+    if(!p) return;
+    if(chefe === id){ O.desenhar(); return; }
+    if((p.responde_a || null) === (chefe || null)){ O.desenhar(); return; }
+    if(chefe && O.abaixoDe(id, chefe)){ aviso(O._porId[chefe].nome + ' está abaixo de ' + p.nome + ' — não dá para fechar um círculo.', 'erro'); O.desenhar(); return; }
+    var antes = p.responde_a;
+    p.responde_a = chefe || null; O.desenhar();
+    Promise.resolve(sb.schema('core').rpc('organograma_chefe', { p_pessoa: id, p_chefe: chefe || null })).then(function(r){
+      if(r.error) throw r.error;
+      aviso(chefe ? p.nome + ' agora responde a ' + O._porId[chefe].nome + '.' : p.nome + ' ficou sem chefe.', 'ok');
+    }).catch(function(e){
+      p.responde_a = antes; O.desenhar();
+      aviso('Não gravou: ' + ((e && e.message) || e), 'erro');
+    });
+  }
+};
+/* cliques, teclado, busca e arrastar — tudo por delegação (a folha é redesenhada) */
+document.addEventListener('input', function(e){ if(e.target && e.target.id === 'org-busca'){ Organograma.busca = e.target.value; Organograma.desenhar(); } });
+document.addEventListener('click', function(e){
+  if(!e.target.closest || !e.target.closest('#org-raiz')) return;
+  var O = Organograma, t;
+  if((t = e.target.closest('[data-org-vista]'))){ O.vista = t.getAttribute('data-org-vista'); O.sel = null; O.desenhar(); return; }
+  if((t = e.target.closest('[data-org-montar]'))){ O.montar = !O.montar; O.sel = null; O.desenhar(); return; }
+  if((t = e.target.closest('[data-org-cancela]'))){ O.sel = null; O.desenhar(); return; }
+  if((t = e.target.closest('[data-org-zoom]'))){
+    var dentro = $('org-arvore-in'), atual = dentro ? (parseFloat(dentro.style.zoom) || 1) : 1, v = t.getAttribute('data-org-zoom');
+    O.zoom = v === '0' ? null : Math.max(0.35, Math.min(1.6, Math.round((atual + (v === '+' ? 0.15 : -0.15)) * 100) / 100));
+    O.ajustar(); return;
+  }
+  if((t = e.target.closest('[data-org-tog]')) && (!O.montar || e.target.closest('.n-sub'))){
+    var id = t.getAttribute('data-org-tog'); O.fechados[id] = !O.fechados[id]; O.desenhar(); return;
+  }
+  if(!O.montar) return;
+  /* montar sem arrastar (celular): 1º toque escolhe a pessoa, 2º toque escolhe o chefe */
+  var alvo = e.target.closest('[data-org-p]'), solta = e.target.closest('[data-org-solta]');
+  if(O.sel){
+    if(alvo) O.mover(O.sel, alvo.getAttribute('data-org-p'));
+    else if(solta) O.mover(O.sel, null);
+    return;
+  }
+  if(alvo){ O.sel = alvo.getAttribute('data-org-p'); O.desenhar(); }
+});
+document.addEventListener('keydown', function(e){
+  if((e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('#org-raiz') && e.target.hasAttribute('role')){ e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('dragstart', function(e){
+  var c = e.target && e.target.closest && e.target.closest('#org-raiz [data-org-p][draggable]'); if(!c) return;
+  Organograma.arrastando = c.getAttribute('data-org-p');
+  try { e.dataTransfer.setData('text/plain', Organograma.arrastando); e.dataTransfer.effectAllowed = 'move'; } catch(x){}
+  setTimeout(function(){ c.classList.add('arrastando'); }, 0);
+});
+document.addEventListener('dragend', function(){
+  Organograma.arrastando = null;
+  document.querySelectorAll('#org-raiz .arrastando, #org-raiz .alvo').forEach(function(x){ x.classList.remove('arrastando', 'alvo'); });
+});
+function orgAlvo(e){
+  if(!Organograma.arrastando || !e.target.closest) return null;
+  return e.target.closest('#org-raiz [data-org-p], #org-raiz [data-org-solta]');
+}
+document.addEventListener('dragover', function(e){
+  var a = orgAlvo(e); if(!a) return;
+  if(a.getAttribute('data-org-p') === Organograma.arrastando) return;
+  e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch(x){}
+  document.querySelectorAll('#org-raiz .alvo').forEach(function(x){ if(x !== a) x.classList.remove('alvo'); });
+  a.classList.add('alvo');
+});
+document.addEventListener('drop', function(e){
+  var a = orgAlvo(e); if(!a) return;
+  e.preventDefault();
+  var id = Organograma.arrastando; Organograma.arrastando = null;
+  Organograma.mover(id, a.hasAttribute('data-org-p') ? a.getAttribute('data-org-p') : null);
+});
+window.addEventListener('resize', function(){ if(Organograma.zoom == null && $('org-arvore')) Organograma.ajustar(); });
+
 var Painel = {
   /* O Painel é um botão à parte e uma tela própria (no celular, folha em
      tela cheia com ← para voltar). Os números gerenciais moram só aqui. */
@@ -7043,6 +7353,7 @@ var Painel = {
         [["btn-obras","Obras"]].concat(podeNoFlow("avisos") ? [["btn-avisos","Avisos"]] : [])
           .concat(podeNoFlow("assuntos") ? [["btn-cadastros","Categorias"]] : [])
           .concat(verInsumos() ? [["btn-insumos","Status Insumos"]] : [])
+          .concat(Organograma.pode() ? [["btn-org-topo","Organograma"]] : [])
           .concat(typeof Push !== "undefined" && Push.suporta() ? [["btn-push","Avisos no aparelho"]] : [])
           .concat([["btn-dados","Exportar planilha"]])
           .map(function(x){ return "<button data-painel-link=\""+x[0]+"\">"+x[1]+"</button>"; }).join("")+"</div>";

@@ -1398,7 +1398,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.15.15';
+var VERSAO   = '2026.12.15.16';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -2230,8 +2230,8 @@ function montarPortal(pessoa){
     sb.schema('core').from('perfis').select('nome').eq('codigo', pessoa.perfil).maybeSingle(),
     sb.schema('core').rpc('eh_admin').then(function(x){ return !x.error && x.data === true; }, function(){ return false; }),
     sb.schema('core').rpc('pode', { p_modulo: 'configuracoes', p_acao: 'simular' }).then(function(x){ return !x.error && x.data === true; }, function(){ return false; }),
-    /* 15/12/2026 (0160): organograma — sem a 0160 no banco, o botão não aparece */
-    sb.schema('core').rpc('pode_ver_organograma').then(function(x){ return !x.error && x.data === true; }, function(){ return false; })
+    /* 15/12/2026 (dono): o organograma saiu do portal e foi para o Flow (0161) — o cartão não aparece mais aqui */
+    Promise.resolve(false)
   ]).then(function(rs){
     if(rs[0].error) throw rs[0].error;
     EU = pessoa; ADMIN = rs[2]; PODE_SIM = rs[3] && !window.BM_SIMULAR; PODE_ORG = rs[4];
