@@ -11108,7 +11108,7 @@ window.renderPedidoDet=function(id){
         <tbody>${(p.itens||[]).map(it=>{const oitem=obra?.orcamentoItens?.find(o=>o.id===it.orcamentoItemId);return `<tr class="border-b"><td class="py-2">${esc(it.descricao)}${window.bmTagItemPC?bmTagItemPC(p,it,obra):""}</td><td class="text-right pr-2">${it.qty}</td><td class="text-center">${esc(it.unidade)}</td>${(window.bmVeVerbaPC?bmVeVerbaPC():true)?'<td class="text-xs pl-3">'+esc(oitem?.referencia||"—")+'</td>':""}</tr>`;}).join("")}</tbody>
       </table>
     </div>
-    ${(p.itens||[]).map(it=>{const _ins=(it.insumoKey&&it.insumoKey!=="__geral__")?insumoPorKey(obra,it.insumoKey):null;if(!_ins||_ins.geral||_ins.qtdEstimada==null)return"";const _apr=["aprovada","recebida","aprov_dir_planilha"];const _uso=(S.pedidosCompra||[]).filter(q=>q.obraId===p.obraId&&bmPcReserva(q.status)&&q.id!==p.id).reduce((a,q)=>a+(q.itens||[]).filter(y=>y.insumoKey===insKey(_ins)).reduce((b,y)=>{const f=(+y.fatorConv>0)?+y.fatorConv:insEquivFator(_ins,y.unidade);return b+((+y.qty||0)*(f==null?1:f));},0),0);const _ante=(p.itens||[]).slice(0,(p.itens||[]).indexOf(it)).filter(y=>y.insumoKey===it.insumoKey).reduce((b,y)=>{const f=(+y.fatorConv>0)?+y.fatorConv:insEquivFator(_ins,y.unidade);return b+((+y.qty||0)*(f==null?1:f));},0);const _resta=(+_ins.qtdEstimada||0)-_uso-_ante;const _f=(+it.fatorConv>0)?+it.fatorConv:insEquivFator(_ins,it.unidade);const _r2=v=>Math.round((+v||0)*100)/100;if(_f==null)return`<p class="text-xs text-amber-700 mt-1">📦 <b>${esc(_ins.codigo||"")}${_ins.codigo?" - ":""}${esc(_ins.descricao||"")}</b>: resta ${_r2(_resta)} ${esc(_ins.unidade||"")} · pedido em "${esc(it.unidade||"?")}" sem equivalência — verificar conversão</p>`;const _este=(+it.qty||0)*_f;return`<p class="text-xs text-slate-600 mt-1">📦 <b>${esc(_ins.codigo||"")}${_ins.codigo?" - ":""}${esc(_ins.descricao||"")}</b>: resta ${_r2(_resta)} ${esc(_ins.unidade||"")} · este pedido: ${_r2(_este)} → após: <b class="${(_resta-_este)<0?"text-red-600":"text-green-700"}">${_r2(_resta-_este)} ${esc(_ins.unidade||"")}</b>${it.iaExplic?` · <span class="text-indigo-500">🤖 ${esc(String(it.iaExplic).replace(/\n/g," · "))}</span>`:""}</p>`;}).join("")}
+    
     ${p.justificativa?`<p class="text-sm text-slate-600 mt-3 italic">"${esc(p.justificativa)}"</p>`:""}
   </div>
 
@@ -16562,7 +16562,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.15.1';
+var APP_VERSION = '2026.12.15.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -26764,7 +26764,6 @@ seg+
       L.push("Já pedido em outros PCs: " + r2(outros + antes) + " " + e(unB));
       L.push('Saldo após este pedido: <b style="color:' + (saldo < 0 ? "#b91c1c" : "#15803d") + '">' + r2(saldo) + " " + e(unB) + "</b>" + (saldo < 0 ? " — excede a planilha" : ""));
     }
-    if(it.orcamentoItemId && obra && obra.orcamentoItens && window.bmVeVerbaPC && bmVeVerbaPC()){ var oi = obra.orcamentoItens.find(function(o){ return o.id === it.orcamentoItemId; }); if(oi) L.push("Verba: " + e(oi.referencia || oi.descricao || "")); }
     return '<div class="text-xs mt-1"><span style="background:#dbeafe;color:#1e3a8a;border-radius:6px;padding:1px 6px;font-weight:600">📏 Com controle de quantidade</span>' +
       '<div class="text-slate-600 mt-1 pl-1" style="line-height:1.5">' + L.join(" · ") + '</div>' +
       (it.iaExplic ? '<div class="text-slate-400 mt-0.5 pl-1" title="' + e(it.iaExplic) + '">🤖 ' + e(String(it.iaExplic).split("\n")[1] || "").slice(0, 160) + '</div>' : '') + '</div>';
