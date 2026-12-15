@@ -1670,6 +1670,7 @@
   .org-arvore{overflow:auto;border:1px solid var(--linha);border-radius:16px;background:#fff linear-gradient(#F6F8FB,#fff 160px);
               padding:18px 12px 22px;max-height:calc(100dvh - 230px);-webkit-overflow-scrolling:touch}
   .org-arvore-in{display:inline-block;min-width:100%}
+  .org-area.montar .org-arvore{max-height:calc(100dvh - 200px)}
   .org-tree,.org-tree ul{display:flex;justify-content:center;margin:0;padding:0;list-style:none}
   .org-tree ul{position:relative;padding-top:22px}
   .org-tree ul::before{content:"";position:absolute;top:0;left:50%;height:22px;border-left:2px solid #9FB0C8}
@@ -1769,7 +1770,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1790,7 +1791,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1807,7 +1808,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.16</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.15.17</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1935,7 +1936,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.15.16';
+var APP_VERSAO = '2026.12.15.17';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -7227,7 +7228,9 @@ var Organograma = {
   ajustar: function(sl, st){
     var cx = $('org-arvore'), dentro = $('org-arvore-in'); if(!cx || !dentro) return;
     dentro.style.zoom = 1;
-    var cabe = Math.max(0.45, Math.min(1, (cx.clientWidth - 24) / dentro.scrollWidth));
+    /* 15/12/2026 (dono: "não tá dando para rebaixar"): a árvore crescia para baixo e os níveis de baixo
+       ficavam fora da vista — agora cabe na largura E na altura */
+    var cabe = Math.max(0.45, Math.min(1, (cx.clientWidth - 24) / dentro.scrollWidth, (cx.clientHeight - 24) / dentro.scrollHeight));
     dentro.style.zoom = Organograma.zoom == null ? cabe : Organograma.zoom;
     if(sl != null){ cx.scrollLeft = sl; cx.scrollTop = st; }
     else cx.scrollLeft = Math.max(0, (cx.scrollWidth - cx.clientWidth) / 2);
@@ -7298,7 +7301,27 @@ function orgAlvo(e){
   if(!Organograma.arrastando || !e.target.closest) return null;
   return e.target.closest('#org-raiz [data-org-p], #org-raiz [data-org-solta]');
 }
+/* arrastando perto da borda de cima/de baixo (ou dos lados) da caixa, ela rola sozinha */
+function orgRolar(e){
+  var el = e.target && e.target.closest ? e.target : null;
+  while(el && el !== document.body){
+    if(el.id === 'org-arvore' || (el.classList && (el.classList.contains('org-sem') || el.classList.contains('modal-corpo')))){
+      var r = el.getBoundingClientRect(), borda = 70, dy = 0, dx = 0;
+      if(el.scrollHeight > el.clientHeight + 2){
+        if(e.clientY < r.top + borda) dy = -Math.ceil((r.top + borda - e.clientY) / 4);
+        else if(e.clientY > r.bottom - borda) dy = Math.ceil((e.clientY - (r.bottom - borda)) / 4);
+      }
+      if(el.scrollWidth > el.clientWidth + 2){
+        if(e.clientX < r.left + borda) dx = -Math.ceil((r.left + borda - e.clientX) / 4);
+        else if(e.clientX > r.right - borda) dx = Math.ceil((e.clientX - (r.right - borda)) / 4);
+      }
+      if(dy || dx){ el.scrollTop += dy; el.scrollLeft += dx; return; }
+    }
+    el = el.parentElement;
+  }
+}
 document.addEventListener('dragover', function(e){
+  if(Organograma.arrastando) orgRolar(e);
   var a = orgAlvo(e); if(!a) return;
   if(a.getAttribute('data-org-p') === Organograma.arrastando) return;
   e.preventDefault(); try { e.dataTransfer.dropEffect = 'move'; } catch(x){}
