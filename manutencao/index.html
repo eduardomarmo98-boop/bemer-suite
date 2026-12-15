@@ -488,13 +488,19 @@
     'table.bm-cards>tbody,table.bm-cards>tfoot{display:block!important;width:100%!important}' +
     'table.bm-cards>tbody>tr,table.bm-cards>tfoot>tr{display:block!important;background:#fff;border:1px solid #e2e8f0!important;border-radius:12px;padding:8px 12px!important;margin:0 0 10px!important;box-shadow:0 1px 2px rgba(15,23,42,.05);height:auto!important}' +
     /* 15/12/2026 (dono: "palavras empilhadas"): a célula era flex — cada pedaço de texto/negrito virava um item espremido, uma palavra por linha. Agora é bloco: rótulo numa coluna à esquerda (absoluta), conteúdo corre normal. */
-    'table.bm-cards>tbody>tr>td,table.bm-cards>tfoot>tr>td,table.bm-cards>tbody>tr>th{display:block!important;position:relative!important;width:auto!important;max-width:none!important;min-width:0!important;padding:5px 0!important;border:0!important;border-bottom:1px dashed #eef2f7!important;text-align:right!important;white-space:normal!important;overflow-wrap:anywhere;height:auto!important;min-height:26px}' +
+    'table.bm-cards>tbody>tr>td,table.bm-cards>tfoot>tr>td,table.bm-cards>tbody>tr>th{display:block!important;position:relative!important;width:auto!important;max-width:none!important;min-width:0!important;padding:5px 0!important;border:0!important;border-bottom:1px dashed #eef2f7!important;text-align:right!important;white-space:normal!important;overflow-wrap:anywhere;height:auto!important;min-height:26px;box-shadow:none!important;left:auto!important;right:auto!important}' +
     'table.bm-cards>tbody>tr>td[data-label],table.bm-cards>tfoot>tr>td[data-label]{padding-left:calc(38% + 12px)!important}' +
     'table.bm-cards>tbody>tr>td:last-child,table.bm-cards>tfoot>tr>td:last-child{border-bottom:0!important}' +
     'table.bm-cards>tbody>tr>td[data-label]::before,table.bm-cards>tfoot>tr>td[data-label]::before{content:attr(data-label);position:absolute;left:0;top:6px;width:38%;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;color:#64748b;padding-top:2px}' +
     'table.bm-cards>tbody>tr>td.bm-c-1{display:block!important;text-align:left!important;font-size:15px;padding-left:0!important}' +
     'table.bm-cards>tbody>tr>td.bm-c-1::before{display:none!important}' +
     'table.bm-cards>tbody>tr>td.bm-c-vazia{display:none!important}' +
+    /* 15/12/2026: campo de anexar arquivo cortava "Nenhum arquivo escolhido" */
+    'input[type=file]{max-width:100%;width:100%;font-size:14px!important}' +
+    /* e-mail comprido (sem espaço) passava da borda — ex.: Manutenção › chamado › Engenharia */
+    'a[href^="mailto:"]{overflow-wrap:anywhere;word-break:break-word}' +
+    'table.bm-cards>tbody>tr>td.bm-c-icone{float:right;width:auto!important;min-height:0;padding:2px 0 0 8px!important;border:0!important}' +
+    'table.bm-cards>tbody>tr>td.bm-c-icone::before{display:none!important}' +
     'table.bm-cards>tbody>tr>td.bm-c-span{display:block!important;text-align:left!important;padding-left:0!important}' +
     'table.bm-cards>tbody>tr>td.bm-c-span::before{display:none!important}' +
     'table.bm-cards td input:not([type=checkbox]):not([type=radio]),table.bm-cards td select,table.bm-cards td textarea{max-width:100%;min-width:0}' +
@@ -543,13 +549,15 @@
     Array.prototype.forEach.call(t.tBodies, function(b){ Array.prototype.forEach.call(b.rows, function(r){ linhas.push(r); }); });
     if (t.tFoot) Array.prototype.forEach.call(t.tFoot.rows, function(r){ linhas.push(r); });
     linhas.forEach(function(r){
-      var col = 0, n = r.cells.length;
+      var col = 0, n = r.cells.length, tit = 0;
       Array.prototype.forEach.call(r.cells, function(c, i){
         var sp = Math.max(1, +c.colSpan || 1);
-        c.classList.remove('bm-c-1', 'bm-c-vazia', 'bm-c-span', 'bm-c-acoes');
+        c.classList.remove('bm-c-1', 'bm-c-vazia', 'bm-c-span', 'bm-c-acoes', 'bm-c-icone');
         if (sp > 1 && (sp >= nomes.length - 1 || n === 1)) { c.classList.add('bm-c-span'); c.removeAttribute('data-label'); col += sp; return; }
         var nome = nomes[col] || '';
-        if (col === 0 && n > 1) c.classList.add('bm-c-1');
+        /* 15/12/2026: 1ª coluna só com ícone/caixinha → vai para o canto e a coluna seguinte vira o título do cartão */
+        if (col === 0 && n > 2 && (c.textContent || '').replace(/[^\p{L}\p{N}]/gu, '').length === 0 && !c.querySelector('input:not([type=checkbox]),select,textarea,button')) { c.classList.add('bm-c-icone'); tit = 1; col += sp; return; }
+        if (col === tit && n > 1) c.classList.add('bm-c-1');
         var vazio = !c.children.length && !(c.textContent || '').trim();
         if (vazio && col !== 0) c.classList.add('bm-c-vazia');
         if ((!nome || /^a[çc][õo]es$/i.test(nome)) && col === ultimo && c.querySelector('button,a,select')) c.classList.add('bm-c-acoes');
@@ -571,6 +579,11 @@
 
   /* ---------- 2) filtros recolhidos ---------- */
   function ehTodos(s){ var o = s.options && s.options[0]; return !!o && /^\s*(tod[oa]s?|qualquer|—\s*tod)/i.test(o.text || ''); }
+  function textoFora(b){   /* texto do bloco fora das listas (opções não contam) */
+    var tot = (b.textContent || '').replace(/\s+/g, ' ').length;
+    Array.prototype.forEach.call(b.querySelectorAll('select,datalist'), function(s){ tot -= (s.textContent || '').replace(/\s+/g, ' ').length; });
+    return tot;
+  }
   function blocoFiltros(){
     var sels = Array.prototype.filter.call(document.querySelectorAll('select'), function(s){
       return ehTodos(s) && s.offsetParent !== null || (ehTodos(s) && s.closest('.bm-filtros-fechado'));
@@ -583,7 +596,10 @@
       while (b && b !== document.body) {
         var n = Array.prototype.filter.call(b.querySelectorAll('select'), ehTodos).length;
         var campos = b.querySelectorAll('input,select,textarea').length;
-        if (n >= 2) { if (campos <= 14 && !b.querySelector('table,ul li,[class*=card] [class*=card]')) achou = b; break; }
+        /* 15/12/2026: Patrimônio › Bens — o <main> inteiro (com a lista de 366 bens) entrava como "bloco de filtros" e sumia.
+           Agora o bloco não pode ser a área principal nem ter texto além dos campos (rótulos curtos).
+           Fileira de só 2 listas cabe numa linha — não recolhe (senão aparecia um "Filtros" por fileira) */
+        if (n >= 2) { if (campos >= 3 && campos <= 14 && !/^(MAIN|BODY|ARTICLE)$/.test(b.tagName) && b.id !== 'app' && textoFora(b) <= 300 && !b.querySelector('table,ul li,[class*=card] [class*=card]')) achou = b; break; }
         b = b.parentElement;
       }
       if (achou && vistos.indexOf(achou) < 0) vistos.push(achou);
@@ -973,6 +989,8 @@ td.n,th.n{text-align:right}
 }
 @media (min-width:769px){ .fab{display:none!important} }
 @media print{ header.topo,nav.abas,.rodape,.fab{display:none} }
+  /* 15/12/2026 (revisão do celular): filtros do Relatório espremiam a obra e cortavam a data "até" */
+  @media (max-width:640px){ .rel-filtros{grid-template-columns:1fr 1fr!important} .rel-filtros>.campo:first-child{grid-column:1/-1} .rel-filtros input,.rel-filtros select{min-width:0;width:100%} }
 </style>
 </head>
 <body>
@@ -1013,7 +1031,7 @@ td.n,th.n{text-align:right}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.15.10';
+var APP_VERSION = '2026.12.15.11';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -2136,7 +2154,7 @@ function telaObras(){
   $('main').innerHTML =
       '<div class="cab"><h1>Obras entregues</h1>' + (PODE.obras ? '<button type="button" class="btn btn-laranja" data-nova-obra="1">+ Nova obra</button>' : '') + '</div>'
     + (D.config ? '<div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap">'
-        + '<div><div class="dica">Chamados abertos pelo cliente (link/QR de cada obra) chegam para</div><b>' + esc(D.config.email_triagem) + '</b></div>'
+        + '<div style="min-width:0;overflow-wrap:anywhere"><div class="dica">Chamados abertos pelo cliente (link/QR de cada obra) chegam para</div><b>' + esc(String(D.config.email_triagem || '').replace(/\s*,\s*/g, ', ')) + '</b></div>'
         + (PODE.atender ? '<button type="button" class="btn btn-sm btn-secondary" data-cfg-triagem="1">Alterar</button>' : '') + '</div>' : '')
     + (lista.length ? lista.map(function(o){
         var f = fimGarantia(o), ab = D.chamados.filter(function(c){ return c.obra_id === o.id && aberto(c); }).length;
@@ -2346,7 +2364,7 @@ function telaRelatorio(){
   }
   $('main').innerHTML =
       '<div class="cab"><h1>Relatório</h1><button type="button" class="btn btn-secondary" data-exportar="1"' + (L.length ? '' : ' disabled') + '>Exportar Excel</button></div>'
-    + '<div class="card"><div class="lado" style="grid-template-columns:2fr 1fr 1fr">'
+    + '<div class="card"><div class="lado rel-filtros" style="grid-template-columns:2fr 1fr 1fr">'
     + '<div class="campo"><label class="rot" for="r-obra">Obra</label><select id="r-obra"><option value="">Todas</option>' + D.obras.map(function(o){ return '<option value="' + o.id + '"' + (REL.obra === o.id ? ' selected' : '') + '>' + esc(o.nome) + '</option>'; }).join('') + '</select></div>'
     + '<div class="campo"><label class="rot" for="r-de">Aberto de</label><input id="r-de" type="date" value="' + esc(REL.de) + '"></div>'
     + '<div class="campo"><label class="rot" for="r-ate">até</label><input id="r-ate" type="date" value="' + esc(REL.ate) + '"></div></div></div>'
