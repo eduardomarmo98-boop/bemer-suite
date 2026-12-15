@@ -1326,7 +1326,6 @@ table.uso tr.sub td:first-child{padding-left:22px}
         <span class="chip" id="chip-perfil">—</span>
         <h1 id="saudacao">Olá.</h1>
         <p id="hoje"></p>
-        <a id="btn-org" class="org-link oculto" href="#organograma"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg>Organograma</a>
       </div>
     </section>
 
@@ -1399,7 +1398,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.15.14';
+var VERSAO   = '2026.12.15.15';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -2240,7 +2239,6 @@ function montarPortal(pessoa){
                                .filter(function(m){ return MODULOS[m]; });
     var perfilNome = (rs[1].data && rs[1].data.nome) || pessoa.perfil;
     TEM_CADASTROS = meus.indexOf('configuracoes') >= 0 || ADMIN;
-    $('btn-org').classList.toggle('oculto', !PODE_ORG);
 
     $('p-nome').textContent    = pessoa.nome || 'Sem nome';
     $('p-perfil').textContent  = perfilNome;
@@ -2271,7 +2269,7 @@ function montarPortal(pessoa){
     }
 
     if(!cards.length){
-      $('cards').innerHTML = '<div class="vazio">Nenhum sistema liberado para o seu perfil ainda. Fale com a diretoria.</div>';
+      $('cards').innerHTML = '<div class="vazio">Nenhum sistema liberado para o seu perfil ainda. Fale com a diretoria.</div>' + cartaoOrg();
       mostrarPortal();
       return;
     }
@@ -2289,7 +2287,7 @@ function montarPortal(pessoa){
                        : '<span class="tag">Em breve</span>')
            +   '</div>'
            + fim;
-    }).join('');
+    }).join('') + cartaoOrg();
     if(meus.indexOf('flow') >= 0) conviteCelular();
     mostrarPortal();
   });
@@ -2396,6 +2394,15 @@ function orgMarca(){
   var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="130" transform="rotate(-24 210 110)" '
           + 'font-family="Poppins,Arial,sans-serif" font-size="15" font-weight="600" fill="rgba(0,41,107,0.10)">' + x(txt) + '</text></svg>';
   $('org-marca').style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+}
+/* 15/12/2026 (dono: "não achei"): o botão na faixa azul ficava atrás dos cartões no computador —
+   agora é um cartão junto dos módulos, no fim da grade */
+function cartaoOrg(){
+  if(!PODE_ORG) return '';
+  return '<a class="card" href="#organograma"><span class="tile"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+       + '<rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg></span>'
+       + '<div class="texto-card"><h2>Organograma</h2><p>Quem é quem na B&amp;M: diretoria, departamentos e equipes.</p></div>'
+       + '<div class="rodape-card"><span class="abrir">Abrir</span><span class="seta">' + SETA + '</span></div></a>';
 }
 function abrirOrganograma(){
   orgMarca();
