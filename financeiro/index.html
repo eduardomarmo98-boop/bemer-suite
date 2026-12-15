@@ -27209,6 +27209,74 @@ seg+
 
 </script>
 <script>
+/* =============================================================================
+   15/12/2026 (dono: "tela desconfigurada no celular") — cabeçalho do Custos no celular.
+   O menu agrupado (Cadastro/Suprimentos/Financeiro) e os botões de auditoria,
+   WhatsApp, ⚙ e ↻ ficavam FORA do ☰ e quebravam o topo em 3 linhas; o ☰ abria
+   vazio. No celular (≤ 767 px) eles entram no ☰, cada grupo vira um título com
+   os itens embaixo. No topo ficam só: logo, 🔔, ← Portal, Sair e ☰.
+   A versão do rodapé (que ficava por cima do conteúdo) vai para o fim do ☰.
+   ============================================================================= */
+(function(){
+  var MQ = window.matchMedia('(max-width: 767px)');
+  var css = '@media (max-width:767px){' +
+    '#h-nav .h-grp{display:block!important;width:100%}' +
+    '#h-nav .h-grp>button:first-child{display:block;width:100%;pointer-events:none;font-size:12px!important;text-transform:uppercase;letter-spacing:.04em;color:#64748b!important;padding:12px 14px 4px!important;border:0!important;background:none!important}' +
+    '#h-nav .h-grp-panel{display:block!important;position:static!important;box-shadow:none!important;border:0!important;padding:0!important;margin:0!important;min-width:0!important}' +
+    '#h-nav .bm-cel-extra{display:flex!important;align-items:center;gap:10px;width:100%;text-align:left;font-size:16px!important;padding:13px 14px!important;border-radius:12px;border-bottom:1px solid #f1f5f9!important;margin:0!important;color:#334155!important;font-weight:500!important}' +
+    '#h-nav .bm-cel-extra svg{display:inline-block!important}' +
+    '#h-nav .bm-cel-ver{font-size:11px;color:#94a3b8;text-align:center;padding:14px 0 4px}' +
+    '#bemer-foot{display:none!important}' +
+    'header .py-3{padding-top:8px!important;padding-bottom:8px!important;padding-left:10px!important;padding-right:10px!important}' +
+    'header #h-home{gap:6px!important}' +
+    'header .bm-portal{padding:6px 9px!important;font-size:13px!important}' +
+  '}';
+  var st = document.createElement('style'); st.id = 'bm-custos-celular'; st.textContent = css; document.head.appendChild(st);
+
+  var EXTRAS = [['h-wa', 'WhatsApp'], ['h-audit', '🕵 Auditoria'], ['h-cfg', '⚙ Configurações'], ['h-refresh', '↻ Atualizar']];
+  function arruma(){
+    try{
+      var nav = document.getElementById('h-nav'); if(!nav) return;
+      var celular = MQ.matches;
+      var grupos = document.querySelectorAll('header .h-grp');
+      var sino = document.getElementById('h-notif');
+      var ref = sino && sino.parentElement;   /* no computador os grupos voltam para antes do 🔔 */
+      Array.prototype.forEach.call(grupos, function(g){
+        if (celular && g.parentElement !== nav) nav.appendChild(g);
+        else if (!celular && g.parentElement === nav && ref && ref.parentElement) ref.parentElement.insertBefore(g, ref);
+      });
+      EXTRAS.forEach(function(par){
+        var b = document.getElementById(par[0]); if(!b) return;
+        if (celular) {
+          if (!b.__bmCasa) b.__bmCasa = { pai: b.parentElement, prox: b.nextSibling, html: b.innerHTML, css: b.style.cssText };
+          if (b.parentElement !== nav) {
+            nav.appendChild(b);
+            b.classList.add('bm-cel-extra');
+            if (par[0] === 'h-wa') b.innerHTML = b.__bmCasa.html.replace('display:block', 'display:inline-block') + '<span>WhatsApp</span>';
+            else b.textContent = par[1];
+          }
+        } else if (b.__bmCasa && b.parentElement === nav) {
+          var c = b.__bmCasa;
+          if (c.pai && c.pai.isConnected) c.pai.insertBefore(b, c.prox && c.prox.parentElement === c.pai ? c.prox : null);
+          b.classList.remove('bm-cel-extra'); b.innerHTML = c.html; b.style.cssText = c.css; b.__bmCasa = null;
+        }
+      });
+      var v = nav.querySelector('.bm-cel-ver');
+      if (!v) { v = document.createElement('div'); v.className = 'bm-cel-ver'; nav.appendChild(v); }
+      v.textContent = 'Custos v' + (window.APP_VERSION || (typeof APP_VERSION !== 'undefined' ? APP_VERSION : '')) + ' · © Brandão & Marmo';
+      v.style.display = celular ? '' : 'none';
+      if (v !== nav.lastElementChild) nav.appendChild(v);
+    }catch(e){ console.warn('custos celular:', e && e.message); }
+  }
+  var _bh = window.bindHeader;
+  window.bindHeader = function(){ if (typeof _bh === 'function') _bh.apply(this, arguments); arruma(); };
+  if (MQ.addEventListener) MQ.addEventListener('change', arruma); else if (MQ.addListener) MQ.addListener(arruma);
+  if (document.readyState !== 'loading') setTimeout(arruma, 0); else document.addEventListener('DOMContentLoaded', arruma);
+  window.bmCustosCelular = arruma;
+})();
+
+</script>
+<script>
 /* =====================================================================
    Inatividade da suíte (18/11/2026)
    O publicar.js põe este bloco no fim de TODA página com login (portal e
