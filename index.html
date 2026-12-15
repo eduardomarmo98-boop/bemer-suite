@@ -1053,6 +1053,39 @@ table.uso tr.sub td:first-child{padding-left:22px}
           background:var(--campo);border:1px solid var(--borda);border-radius:10px;padding:8px 12px}
 .prog{font-size:12px;color:var(--texto2)}
 .aviso-cfg{font-size:13px;line-height:1.5;padding:12px 14px;border-radius:10px;background:var(--laranja-claro);color:var(--texto);margin-top:12px}
+/* ===== Organograma (15/12/2026 · 0160) ===== */
+.org-link{align-self:flex-start;display:inline-flex;align-items:center;gap:7px;margin-top:6px;padding:7px 14px;border-radius:999px;
+          background:rgba(255,255,255,.14);color:#fff;font-size:13px;font-weight:600;text-decoration:none;border:1px solid rgba(255,255,255,.25)}
+.org-link:hover{background:rgba(255,255,255,.24)}
+.org-barra{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:18px 0 14px}
+.org-barra input{flex:1 1 220px;height:42px;padding:0 14px;border:1px solid var(--borda-forte);border-radius:10px;font:inherit;font-size:15px;background:#fff}
+.org-seg{display:inline-flex;border:1px solid var(--borda-forte);border-radius:10px;overflow:hidden;background:#fff}
+.org-seg button{border:0;background:none;padding:10px 14px;font:inherit;font-size:13px;font-weight:600;color:var(--texto2);cursor:pointer}
+.org-seg button.ativo{background:var(--azul);color:#fff}
+.org-dep{margin-bottom:16px}
+.org-dep h2{display:flex;align-items:baseline;gap:8px;font-size:16px;font-weight:600;color:var(--azul);margin-bottom:10px}
+.org-dep h2 small{font-size:12px;font-weight:500;color:var(--texto2)}
+.org-grade{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.org-p{display:flex;gap:10px;align-items:flex-start;background:#fff;border:1px solid var(--borda);border-left:4px solid var(--borda-forte);
+       border-radius:12px;padding:10px 12px;min-width:0}
+.org-p.lider{border-left-color:var(--laranja)}
+.org-p .av{flex:none;width:34px;height:34px;border-radius:17px;background:var(--azul);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:600;font-size:14px}
+.org-p .tx{min-width:0;overflow-wrap:anywhere}
+.org-p b{display:block;font-size:14px;font-weight:600;color:var(--texto);line-height:1.3}
+.org-p span{display:block;font-size:12.5px;color:var(--texto2);line-height:1.35}
+.org-p em{display:block;font-style:normal;font-size:11.5px;color:var(--texto2);margin-top:3px}
+.org-arv,.org-arv ul{list-style:none;margin:0;padding:0}
+.org-arv ul{margin-left:18px;padding-left:14px;border-left:2px solid var(--borda-forte)}
+.org-arv li{position:relative;margin:8px 0}
+.org-arv ul>li::before{content:"";position:absolute;left:-14px;top:24px;width:12px;border-top:2px solid var(--borda-forte)}
+.org-arv .org-p{max-width:420px}
+.org-arv details>summary{list-style:none;cursor:pointer}
+.org-arv details>summary::-webkit-details-marker{display:none}
+.org-arv .n-sub{display:inline-block;margin-top:4px;font-size:11px;font-weight:600;color:var(--azul);background:var(--laranja-claro);border-radius:999px;padding:1px 8px}
+.org-vazio{font-size:13px;color:var(--texto2);padding:6px 0}
+/* marca d'água: quem está vendo, data e hora (desestimula print) */
+.org-marca{position:fixed;inset:0;z-index:150;pointer-events:none;background-repeat:repeat}
+@media print{ .org-marca{position:fixed} }
 
 /* ========================== CELULAR ========================== */
 @media (max-width: 760px){
@@ -1062,6 +1095,9 @@ table.uso tr.sub td:first-child{padding-left:22px}
   .cfg{padding:18px 16px 0}
   .cfg-cab h1{font-size:22px}
   .bloco{padding:16px}
+  .org-grade{grid-template-columns:1fr}
+  .org-arv ul{margin-left:8px;padding-left:10px}
+  .org-arv ul>li::before{left:-10px;width:8px}
   .chave-ia{grid-template-columns:28px minmax(0,1fr)}
   .chave-ia .acoes{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
   .cartao .marcar input{width:18px;height:18px;margin:0}
@@ -1260,6 +1296,7 @@ table.uso tr.sub td:first-child{padding-left:22px}
         <span class="chip" id="chip-perfil">—</span>
         <h1 id="saudacao">Olá.</h1>
         <p id="hoje"></p>
+        <a id="btn-org" class="org-link oculto" href="#organograma"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="5" rx="1"/><rect x="2" y="17" width="6" height="5" rx="1"/><rect x="16" y="17" width="6" height="5" rx="1"/><path d="M12 7v5M5 17v-5h14v5"/></svg>Organograma</a>
       </div>
     </section>
 
@@ -1275,6 +1312,16 @@ table.uso tr.sub td:first-child{padding-left:22px}
     <nav class="cfg-abas" id="cfg-abas" aria-label="Seções das configurações"></nav>
     <div id="cfg-conteudo"></div>
   </main>
+
+  <!-- Organograma (15/12/2026 · 0160): quem tem "Ver o organograma" (Cadastros › Permissões) -->
+  <main id="vista-org" class="cfg oculto">
+    <div class="cfg-cab">
+      <div><h1>Organograma</h1><p>Quem é quem na Brandão &amp; Marmo. Uso interno — não compartilhe.</p></div>
+      <a class="voltar" href="#"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5"/><path d="M11 18l-6-6 6-6"/></svg>Início</a>
+    </div>
+    <div id="org-conteudo"></div>
+  </main>
+  <div id="org-marca" class="org-marca oculto" aria-hidden="true"></div>
 
   <footer class="rodape"><b>Sua obra em ordem.</b><span class="copy">© 2026 Brandão &amp; Marmo Engenharia e Construções · Todos os direitos reservados · <button type="button" class="link-lgpd" onclick="abrirPrivacidade()">Privacidade (LGPD)</button></span><span id="versao-portal"></span></footer>
 </div>
@@ -1322,7 +1369,7 @@ var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYm
 /* Formato AAAA.MM.DD.N, igual ao Flow. O publicar.js copia este número
    para publicar/version.json — é ele que faz aparecer o aviso de "nova
    versão" em quem está com o portal aberto. SUBA O NÚMERO A CADA PUBLICAÇÃO. */
-var VERSAO   = '2026.12.15.11';
+var VERSAO   = '2026.12.15.13';
 var AMBIENTE = 'homologação';   // '' em produção
 
 /* A EMPRESA CLIENTE. O BeMer é o produto; a construtora é quem usa.
@@ -1913,7 +1960,8 @@ $('form-nova').addEventListener('submit', function(e){
 
 function sair(){
   pararContagem2fa(); EU = null; ADMIN = false; RECUPERANDO = false;
-  if(/^#config/.test(location.hash)) limparEndereco();
+  if(/^#(config|organograma)/.test(location.hash)) limparEndereco();
+  PODE_ORG = false; ORG.dados = null;
   sb.auth.signOut().then(function(){ telaLogin(''); });
 }
 
@@ -2152,13 +2200,17 @@ function montarPortal(pessoa){
     sb.schema('core').from('perfil_modulos').select('modulo').eq('perfil', pessoa.perfil),
     sb.schema('core').from('perfis').select('nome').eq('codigo', pessoa.perfil).maybeSingle(),
     sb.schema('core').rpc('eh_admin').then(function(x){ return !x.error && x.data === true; }, function(){ return false; }),
-    sb.schema('core').rpc('pode', { p_modulo: 'configuracoes', p_acao: 'simular' }).then(function(x){ return !x.error && x.data === true; }, function(){ return false; })
+    sb.schema('core').rpc('pode', { p_modulo: 'configuracoes', p_acao: 'simular' }).then(function(x){ return !x.error && x.data === true; }, function(){ return false; }),
+    /* 15/12/2026 (0160): organograma — sem a 0160 no banco, o botão não aparece */
+    sb.schema('core').rpc('pode_ver_organograma').then(function(x){ return !x.error && x.data === true; }, function(){ return false; })
   ]).then(function(rs){
     if(rs[0].error) throw rs[0].error;
-    EU = pessoa; ADMIN = rs[2]; PODE_SIM = rs[3] && !window.BM_SIMULAR;
+    EU = pessoa; ADMIN = rs[2]; PODE_SIM = rs[3] && !window.BM_SIMULAR; PODE_ORG = rs[4];
     var meus = (rs[0].data||[]).map(function(x){ return x.modulo; })
                                .filter(function(m){ return MODULOS[m]; });
     var perfilNome = (rs[1].data && rs[1].data.nome) || pessoa.perfil;
+    TEM_CADASTROS = meus.indexOf('configuracoes') >= 0 || ADMIN;
+    $('btn-org').classList.toggle('oculto', !PODE_ORG);
 
     $('p-nome').textContent    = pessoa.nome || 'Sem nome';
     $('p-perfil').textContent  = perfilNome;
@@ -2183,7 +2235,7 @@ function montarPortal(pessoa){
     /* Quem tem um módulo só e ele já está ligado entra direto.
        É o ponto de aderência: o pessoal de obra não escolhe card.        */
     var ligados = cards.filter(function(m){ return MODULOS[m].url; });
-    if(cards.length === 1 && ligados.length === 1 && !temCfg){
+    if(cards.length === 1 && ligados.length === 1 && !temCfg && !(PODE_ORG && location.hash === '#organograma')){
       location.replace(MODULOS[cards[0]].url);
       return;
     }
@@ -2266,9 +2318,13 @@ function rota(){
   if($('tela-portal').classList.contains('oculto')) return;
   var m = /^#config(?:\/(\w+))?/.exec(location.hash);
   var naCfg = !!m && (ADMIN || (PODE_SIM && m[1] === 'vercomo'));   /* 08/12: o Ver como não depende de ser administrador */
-  $('vista-inicio').classList.toggle('oculto', naCfg);
+  var naOrg = !naCfg && location.hash === '#organograma' && PODE_ORG;
+  $('vista-inicio').classList.toggle('oculto', naCfg || naOrg);
   $('vista-config').classList.toggle('oculto', !naCfg);
+  $('vista-org').classList.toggle('oculto', !naOrg);
+  $('org-marca').classList.toggle('oculto', !naOrg);
   if(naCfg) abrirConfig(m[1] || 'seguranca');
+  if(naOrg) abrirOrganograma();
 }
 window.addEventListener('hashchange', function(){ rota(); window.scrollTo(0, 0); });
 /* VOLTA (05/10/2026) — as Configurações são UMA camada sobre o início,
@@ -2279,8 +2335,8 @@ window.addEventListener('hashchange', function(){ rota(); window.scrollTo(0, 0);
 document.addEventListener('click', function(e){
   var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
   if(!a || e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
-  var h = a.getAttribute('href'), naCfg = /^#config/.test(location.hash);
-  if(/^#config/.test(h)){
+  var h = a.getAttribute('href'), naCfg = /^#(config|organograma)/.test(location.hash);
+  if(/^#(config|organograma)/.test(h)){
     e.preventDefault();
     if(naCfg) history.replaceState(history.state, '', h);
     else history.pushState({ bm:1 }, '', h);
@@ -2290,6 +2346,111 @@ document.addEventListener('click', function(e){
     if(history.state && history.state.bm) history.back();
     else { limparEndereco(); rota(); window.scrollTo(0, 0); }
   }
+});
+
+/* =====================================================================
+   ORGANOGRAMA (15/12/2026 · migração 0160 · pedido do dono)
+   Sai de core.pessoas (só quem é da casa): cargo, departamento e "Responde a"
+   se preenchem em Cadastros › Pessoas. A leitura é core.organograma(), que
+   devolve só esses campos. Marca d'água com quem vê + data/hora.
+   ===================================================================== */
+var PODE_ORG = false, TEM_CADASTROS = false;
+var ORG = { dados: null, erro: '', vista: 'dep', busca: '' };
+var ORG_DEPS = ['Diretoria', 'Engenharia', 'Planejamento e Gestão', 'Orçamento', 'Suprimentos', 'Compras Técnicas', 'Financeiro',
+                'Depto. Pessoal', 'RH', 'SESMT', 'Qualidade', 'Manutenção', 'Comercial', 'Administrativo', 'Jurídico', 'TI'];
+function orgSem(s){ return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(); }
+function orgMarca(){
+  var agora = new Date(), d = agora.toLocaleDateString('pt-BR') + ' ' + agora.toLocaleTimeString('pt-BR', { hour:'2-digit', minute:'2-digit' });
+  var txt = ((EU && EU.nome) || '') + ' · ' + d + ' · uso interno B&M';
+  var x = function(s){ return String(s).replace(/[&<>"']/g, function(c){ return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]; }); };
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="220"><text x="10" y="130" transform="rotate(-24 210 110)" '
+          + 'font-family="Poppins,Arial,sans-serif" font-size="15" font-weight="600" fill="rgba(0,41,107,0.10)">' + x(txt) + '</text></svg>';
+  $('org-marca').style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")';
+}
+function abrirOrganograma(){
+  orgMarca();
+  if(!ORG.dados && !ORG.erro){
+    $('org-conteudo').innerHTML = blocoMsg('Carregando…');
+    Promise.resolve(sb.schema('core').rpc('organograma')).then(function(r){
+      if(r.error) throw r.error;
+      ORG.dados = r.data || [];
+      desenharOrganograma();
+    }).catch(function(e){ ORG.erro = msgBanco(e); desenharOrganograma(); });
+    return;
+  }
+  desenharOrganograma();
+}
+function orgCartao(p, porId, extra){
+  var chefe = p.responde_a && porId[p.responde_a];
+  return '<div class="org-p' + (extra && extra.lider ? ' lider' : '') + '"><span class="av" aria-hidden="true">' + esc((String(p.nome || '?').trim().charAt(0) || '?').toUpperCase()) + '</span>'
+       + '<div class="tx"><b>' + esc(p.nome || '—') + '</b><span>' + esc(p.cargo || p.perfil || '') + '</span>'
+       + (extra && extra.dep && p.departamento ? '<span>' + esc(p.departamento) + '</span>' : '')
+       + (extra && extra.chefe !== false ? (chefe ? '<em>Responde a: ' + esc(chefe.nome) + '</em>' : '') : '')
+       + (extra && extra.nSub ? '<span class="n-sub">' + extra.nSub + (extra.nSub === 1 ? ' pessoa' : ' pessoas') + '</span>' : '')
+       + '</div></div>';
+}
+function desenharOrganograma(){
+  if(ORG.erro){ $('org-conteudo').innerHTML = blocoMsg(esc(ORG.erro), true); return; }
+  var todos = ORG.dados || [], porId = {};
+  todos.forEach(function(p){ porId[p.id] = p; });
+  var filhos = {};
+  todos.forEach(function(p){ if(p.responde_a && porId[p.responde_a]) (filhos[p.responde_a] = filhos[p.responde_a] || []).push(p); });
+  function porNome(a, b){ return String(a.nome).localeCompare(String(b.nome), 'pt-BR'); }
+  function total(id){ return (filhos[id] || []).reduce(function(s, f){ return s + 1 + total(f.id); }, 0); }
+  var q = orgSem(ORG.busca).trim();
+  function bate(p){ return !q || orgSem(p.nome + ' ' + p.cargo + ' ' + p.perfil + ' ' + p.departamento).indexOf(q) >= 0; }
+
+  var barra = '<div class="org-barra"><input id="org-busca" type="search" placeholder="Buscar nome, cargo ou departamento…" value="' + esc(ORG.busca) + '" aria-label="Buscar no organograma">'
+    + '<div class="org-seg" role="group" aria-label="Como mostrar"><button type="button" data-org-vista="dep" class="' + (ORG.vista === 'dep' ? 'ativo' : '') + '">Por departamento</button>'
+    + '<button type="button" data-org-vista="arv" class="' + (ORG.vista === 'arv' ? 'ativo' : '') + '">Hierarquia</button></div></div>';
+  var semChefe = todos.filter(function(p){ return !p.responde_a && !filhos[p.id] && p.departamento !== 'Diretoria'; }).length;
+  var nota = '<p class="dica" style="font-size:13px;color:var(--texto2);margin-top:6px">' + todos.length + ' pessoas da casa com acesso ao BeMer.'
+    + (semChefe ? ' ' + semChefe + ' ainda sem chefe definido.' : '')
+    + ' Cargo, departamento e chefe se preenchem em ' + (TEM_CADASTROS && MODULOS.configuracoes.url ? '<a href="' + esc(MODULOS.configuracoes.url) + '">Cadastros › Pessoas</a>' : 'Cadastros › Pessoas (fale com o RH)') + '.</p>';
+
+  var corpo = '';
+  if(ORG.vista === 'dep'){
+    var grupos = {};
+    todos.forEach(function(p){ if(bate(p)) (grupos[p.departamento || ''] = grupos[p.departamento || ''] || []).push(p); });
+    var nomes = Object.keys(grupos).sort(function(a, b){
+      var ia = a ? ORG_DEPS.indexOf(a) : 999, ib = b ? ORG_DEPS.indexOf(b) : 999;
+      if(ia < 0) ia = 500; if(ib < 0) ib = 500;
+      return ia - ib || a.localeCompare(b, 'pt-BR');
+    });
+    /* dentro do departamento: quem lidera (o chefe é de fora do departamento, ou não tem chefe e tem equipe) vem primeiro */
+    function nivel(p){ var n = 0, c = p; while(c.responde_a && porId[c.responde_a] && porId[c.responde_a].departamento === p.departamento && n < 30){ c = porId[c.responde_a]; n++; } return n; }
+    corpo = nomes.length ? nomes.map(function(d){
+      var l = grupos[d].sort(function(a, b){ return nivel(a) - nivel(b) || (filhos[b.id] ? 1 : 0) - (filhos[a.id] ? 1 : 0) || porNome(a, b); });
+      return '<section class="org-dep"><h2>' + esc(d || 'Sem departamento') + '<small>' + l.length + (l.length === 1 ? ' pessoa' : ' pessoas') + '</small></h2><div class="org-grade">'
+        + l.map(function(p){ return orgCartao(p, porId, { lider: !!filhos[p.id] && nivel(p) === 0 }); }).join('') + '</div></section>';
+    }).join('') : '<div class="org-vazio">Ninguém encontrado.</div>';
+  } else {
+    function no(p){
+      var fs = (filhos[p.id] || []).slice().sort(porNome), n = total(p.id);
+      var card = orgCartao(p, porId, { dep: true, chefe: false, nSub: n, lider: !!fs.length });
+      if(!fs.length) return '<li>' + card + '</li>';
+      return '<li><details open><summary>' + card + '</summary><ul>' + fs.map(no).join('') + '</ul></details></li>';
+    }
+    if(q){
+      var achados = todos.filter(bate).sort(porNome);
+      corpo = achados.length ? '<div class="org-grade">' + achados.map(function(p){ return orgCartao(p, porId, { dep: true }); }).join('') + '</div>' : '<div class="org-vazio">Ninguém encontrado.</div>';
+    } else {
+      var raizes = todos.filter(function(p){ return !p.responde_a && (filhos[p.id] || p.departamento === 'Diretoria'); })
+                        .sort(function(a, b){ return (b.departamento === 'Diretoria' ? 1 : 0) - (a.departamento === 'Diretoria' ? 1 : 0) || total(b.id) - total(a.id) || porNome(a, b); });
+      var soltos = todos.filter(function(p){ return !p.responde_a && !filhos[p.id] && p.departamento !== 'Diretoria'; }).sort(porNome);
+      corpo = (raizes.length ? '<ul class="org-arv">' + raizes.map(no).join('') + '</ul>' : '<div class="org-vazio">Ninguém tem chefe definido ainda.</div>')
+        + (soltos.length ? '<section class="org-dep" style="margin-top:22px"><h2>Ainda sem chefe definido<small>' + soltos.length + '</small></h2><div class="org-grade">'
+            + soltos.map(function(p){ return orgCartao(p, porId, { dep: true }); }).join('') + '</div></section>' : '');
+    }
+  }
+  var foco = document.activeElement && document.activeElement.id === 'org-busca', pos = foco ? document.activeElement.selectionStart : 0;
+  $('org-conteudo').innerHTML = barra + nota + '<div style="margin-top:14px">' + corpo + '</div>';
+  if(foco){ var i = $('org-busca'); i.focus(); try { i.setSelectionRange(pos, pos); } catch(e){} }
+}
+document.addEventListener('input', function(e){ if(e.target && e.target.id === 'org-busca'){ ORG.busca = e.target.value; desenharOrganograma(); } });
+document.addEventListener('click', function(e){
+  var b = e.target.closest ? e.target.closest('[data-org-vista]') : null;
+  if(b){ ORG.vista = b.getAttribute('data-org-vista'); desenharOrganograma(); }
 });
 
 function fmtTam(n){

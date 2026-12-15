@@ -963,7 +963,7 @@ label.rot{display:block;font-size:12px;font-weight:600;color:var(--texto2);margi
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.15.11';
+var APP_VERSION = '2026.12.15.13';
 var AMBIENTE    = 'homologação';
 /* Edge function que cria o acesso (auth + core.pessoas + e-mail de senha). */
 var FUNCAO_CRIAR_PESSOA = 'core-criar-usuario';   // NUNCA 'criar-usuario': é a edge do Docs no mesmo projeto
@@ -1175,7 +1175,9 @@ function recarregar(){
     core('construtora').select('*').maybeSingle(),
     PODE.verPessoas || PODE.verPermissoes
       /* 09/12/2026 (0143): + assinatura do e-mail; sem a 0143 no banco, lê como antes */
-      ? core('pessoas').select('id,nome,email,tipo,perfil,empresa_id,ativo,whatsapp,avisa_whatsapp,assinatura_email').order('nome')
+      /* 15/12/2026 (0160): + cargo, departamento e chefe (organograma); sem a 0160, lê como antes */
+      ? core('pessoas').select('id,nome,email,tipo,perfil,empresa_id,ativo,whatsapp,avisa_whatsapp,assinatura_email,cargo,departamento,responde_a').order('nome')
+          .then(function(r){ return (r.error && /departamento|responde_a/.test(r.error.message || '')) ? core('pessoas').select('id,nome,email,tipo,perfil,empresa_id,ativo,whatsapp,avisa_whatsapp,assinatura_email').order('nome') : r; })
           .then(function(r){ return (r.error && /assinatura_email/.test(r.error.message || '')) ? core('pessoas').select('id,nome,email,tipo,perfil,empresa_id,ativo,whatsapp,avisa_whatsapp').order('nome') : r; }) : nada,
     PODE.verPessoas ? core('pessoa_obras').select('pessoa_id,obra_id') : nada,
     core('perfil_modulos').select('perfil,modulo'),
@@ -1446,6 +1448,18 @@ function abrirPessoa(id){
         return '<option value="' + esc(x.codigo) + '"' + (x.codigo === p.perfil ? ' selected' : '') + '>' + esc(x.nome) + '</option>'; }).join('') + '</select>'
         + (sou ? '<div class="sub">Ninguém muda o próprio perfil.</div>' : consulta ? '' : protegido ? '<div class="sub">Perfil da diretoria/TI: só o administrador do sistema altera.</div>'
            : folhaTrava ? '<div class="sub">Perfil com acesso à folha: só a diretoria ou o DP altera.</div>' : ''))
+    /* 15/12/2026 (0160): o organograma do portal sai daqui */
+    + ('departamento' in p && p.tipo === 'colaborador'
+        ? '<div class="inteiro sec-obras"><b>Organograma</b><span>Aparece no organograma do portal (só nome, cargo, departamento e chefe).</span></div>'
+          + campo('Cargo', '<input type="text" id="p-cargo" maxlength="80" placeholder="' + esc(perfilNome(p.perfil)) + '" value="' + esc(p.cargo || '') + '"' + (fora ? ' disabled' : dis) + '>'
+              + '<div class="sub">Vazio = mostra o nome do perfil.</div>')
+          + campo('Departamento', '<input type="text" id="p-depto" maxlength="60" list="lista-deptos" value="' + esc(p.departamento || '') + '"' + (fora ? ' disabled' : dis) + '>'
+              + '<datalist id="lista-deptos">' + deptosConhecidos().map(function(d){ return '<option value="' + esc(d) + '">'; }).join('') + '</datalist>')
+          + campo('Responde a (chefe direto)', '<select id="p-chefe"' + (fora ? ' disabled' : dis) + '><option value="">— ninguém (topo ou ainda não definido) —</option>'
+              + D.pessoas.filter(function(x){ return x.tipo === 'colaborador' && x.id !== p.id && (x.ativo || x.id === p.responde_a); })
+                  .map(function(x){ return '<option value="' + esc(x.id) + '"' + (x.id === p.responde_a ? ' selected' : '') + '>' + esc(x.nome || x.email) + (x.ativo ? '' : ' (inativo)') + '</option>'; }).join('')
+              + '</select>', true)
+        : '')
     + campo('WhatsApp', '<input type="tel" id="p-whats" placeholder="11 91234-5678" value="' + esc(p.whatsapp) + '"' + dis + '>')
     + campo('', '<label class="marcar"><input type="checkbox" id="p-avisa"' + (p.avisa_whatsapp ? ' checked' : '') + dis + '> Receber avisos de aprovação do Custos pelo WhatsApp</label>'
         + '<div class="sub">O resumo diário do Flow chega sozinho a quem tem WhatsApp preenchido e pendência em aberto.</div>')
@@ -1491,10 +1505,12 @@ function abrirPessoa(id){
         };
         if(!travaPerfil) tela.perfil = $('p-perfil').value;
         if($('p-assin')) tela.assinatura_email = $('p-assin').value.replace(/\s+$/g, '').slice(0, 1000);
+        if($('p-cargo') && !fora){ tela.cargo = $('p-cargo').value.trim(); tela.departamento = $('p-depto').value.trim(); tela.responde_a = $('p-chefe').value; }
         if(tela.nome.length < 3) throw new Error('Informe o nome completo.');
         if(tela.avisa_whatsapp && tela.whatsapp.length < 10) throw new Error('Para receber avisos, informe o WhatsApp com DDD.');
         /* só o que mudou: a página aberta há horas não desfaz o que outra pessoa gravou */
         Object.keys(tela).forEach(function(k){ if(tela[k] !== (p[k] == null ? '' : p[k])) dados[k] = tela[k]; });
+        if(dados.responde_a === '') dados.responde_a = null;
       }
       /* 0051: a marca de administrador (o banco confere: só administrador, nunca em si mesmo) */
       var cxAdm = $('p-admin');
@@ -1572,6 +1588,14 @@ function abrirPessoa(id){
      core.pessoa_obras_todas (0053) + a lista completa; obra nova entra
      sozinha (gatilho). Sem a 0053 no banco, "Todas" = todas as de hoje.
    --------------------------------------------------------------------- */
+/* 15/12/2026: os departamentos da B&M + os que já estão em uso */
+var DEPTOS_BM = ['Diretoria', 'Engenharia', 'Planejamento e Gestão', 'Orçamento', 'Suprimentos', 'Compras Técnicas', 'Financeiro',
+                 'Depto. Pessoal', 'RH', 'SESMT', 'Qualidade', 'Manutenção', 'Comercial', 'Administrativo', 'Jurídico', 'TI'];
+function deptosConhecidos(){
+  var l = DEPTOS_BM.slice();
+  D.pessoas.forEach(function(x){ if(x.departamento && l.indexOf(x.departamento) < 0) l.push(x.departamento); });
+  return l;
+}
 function blocoObras(pre, modo, itens, marcados, editavel, dica){
   return '<div class="seg seg-obras" id="' + pre + '-modo" data-v="' + modo + '">'
     + '<button type="button" data-v="todas" class="' + (modo === 'todas' ? 'ativo' : '') + '"' + (editavel ? '' : ' disabled') + '>Todas as obras</button>'
@@ -2041,7 +2065,7 @@ function telaPermissoes(){
               var base = mod === 'docs' && daBaseDocs(p.codigo, a.codigo);
               var folha = (mod === 'folha' || (mod === 'docs' && /^folha_/.test(a.codigo))) && !PODE.folha;
               var naoRecebe = mod === 'folha' && ['editar', 'importar', 'fechar', 'reabrir'].indexOf(a.codigo) >= 0 && !podeReceberFolha(p.codigo) && !temAcao(p.codigo, mod, a.codigo);
-              var fora = comVer && !dentro;
+              var fora = comVer && !dentro && !(mod === 'configuracoes' && a.codigo === 'ver_organograma');   /* 0160: vale sem o módulo */
               return '<td' + (base ? ' class="base" title="Vem da base (tipo no Docs). Para tirar, troque a base do perfil."' : '') + '><input type="checkbox" data-pa-perfil="' + esc(p.codigo) + '" data-pa-acao="' + esc(a.codigo) + '"'
                    + (tr || base || temAcao(p.codigo, mod, a.codigo) ? ' checked' : '') + (tr || base || !ed || folha || fora || naoRecebe ? ' disabled' : '')
                    + (folha && ed && !tr ? ' title="Folha interna: só a diretoria ou o DP marcam"' : naoRecebe && ed && !tr ? ' title="Só perfis da diretoria ou do DP recebem"' : fora && ed && !tr ? ' title="Marque Ver o módulo antes"' : '')
