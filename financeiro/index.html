@@ -16801,7 +16801,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.15.4';
+var APP_VERSION = '2026.12.15.5';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -25951,9 +25951,11 @@ window.finCarregarAcoes = async function(cli){
       lst.style.left=Math.max(4,r.left)+"px"; lst.style.top=(r.bottom+2)+"px";
       lst.style.width=Math.max(r.width,260)+"px";
       if(LISTA){   /* cabe na tela: abre para baixo; sem espaço, para cima */
-        var em=window.innerHeight, baixo=em-r.bottom-10, cima=r.top-10, alto=Math.min(340,Math.max(baixo,cima));
-        lst.style.maxHeight=alto+"px";
-        if(baixo<180&&cima>baixo){ lst.style.top=""; lst.style.bottom=(em-r.top+2)+"px"; } else lst.style.bottom="";
+        /* 15/12/2026 (dono: "barras de rolagem infinitas, invadem a barra do Windows"): a altura era a do MAIOR espaço (cima ou baixo) mesmo abrindo para baixo — a lista passava do fim da janela. Agora usa o espaço do lado em que abre. */
+        var em=document.documentElement.clientHeight||window.innerHeight, baixo=em-r.bottom-12, cima=r.top-12, paraCima=baixo<180&&cima>baixo;
+        lst.style.boxSizing="border-box";
+        lst.style.maxHeight=Math.max(80,Math.min(340,paraCima?cima:baixo))+"px";
+        if(paraCima){ lst.style.top=""; lst.style.bottom=(em-r.top+2)+"px"; } else lst.style.bottom="";
       }
     }
     function desenha(todosSeVazio,tudo){
