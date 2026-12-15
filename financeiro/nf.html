@@ -145,6 +145,7 @@ footer{max-width:640px;margin:0 auto;padding:0 16px 30px;color:var(--suave);font
 
   /* 08/12/2026: formas aceitas (a edge manda; sem ela, o mesmo cálculo pelo texto da autorização) */
   function formasDe(d){
+    return {boleto:true,conta:true};   /* 15/12/2026 (dono): o fornecedor sempre escolhe aqui — boleto ou conta */
     if(d.formas) return d.formas;
     var f=String((d.resumo&&d.resumo.formaPgto)||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase();
     var b=/BOLETO/.test(f), c=/DEPOSITO|TRANSF|TED|PIX|CONTA|CREDITO/.test(f);

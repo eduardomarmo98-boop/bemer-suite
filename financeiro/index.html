@@ -16801,7 +16801,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.15.7';
+var APP_VERSION = '2026.12.15.8';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -24866,7 +24866,9 @@ window.finCarregarAcoes = async function(cli){
       (cf.trecho?'<br><span class="italic">Na nota: “'+esc(cf.trecho)+'”</span>':"")+
       (c.aceitaPor?'<br>NF aceita por '+esc(c.aceitaPor)+'.':"")+'</p>';
   }
-  var SEM_CONTA_TXT="A conta bancária é informada pelo fornecedor no link da NF (quando o pagamento não é por boleto), tem que estar escrita na própria nota e no CNPJ do emitente — a IA confere. Ela aparece aqui quando a NF é aceita.";
+  /* 15/12/2026 (dono): "os dados bancários têm que ser informados no link, não é dever do financeiro perguntar antes de autorizar" —
+     no link o fornecedor SEMPRE escolhe boleto ou conta; antes de a NF chegar este quadro não aparece. */
+  var SEM_CONTA_TXT="O fornecedor escolhe no link da NF: boleto ou conta bancária (escrita na própria nota, no CNPJ do emitente — a IA confere). Aparece aqui quando a NF é aceita.";
   window.bmContaPagHtml=function(f){
     if(!f||f.tipoFat!=="construtora") return "";
     var c=contaValidada(f);
@@ -24882,6 +24884,7 @@ window.finCarregarAcoes = async function(cli){
     try{
       var f=getFin(id); if(!f||f.tipoFat!=="construtora") return html;
       var c=contaValidada(f), corpo;
+      if(!c&&!temBoleto(f)&&["aguardando_autorizacao","autorizado_emissao"].indexOf(f.status)>=0) return html;
       if(c) corpo='<div class="grid sm:grid-cols-2 gap-x-6 text-sm">'+linhasConta(c).map(function(l){ return '<div><span class="text-slate-500">'+l[0]+':</span> <b>'+esc(l[1])+'</b></div>'; }).join("")+'</div>'+conferenciaHtml(c);
       else if(temBoleto(f)) corpo='<p class="text-sm">🧾 Pagamento por <b>boleto</b> (veio com a NF pelo link).</p>';
       else corpo='<p class="text-sm text-slate-600">'+esc(SEM_CONTA_TXT)+'</p>';
@@ -26799,7 +26802,7 @@ seg+
     "obras_editar", "insumos_editar", "fornecedores_editar", "saes_criar", "contratacoes_editar",
     "medicoes_criar", "medicoes_aprovar",
     "compras_criar", "compras_cotar", "compras_assumir", "compras_aprovar", "compras_explodir", "compras_ver_verba",
-    "fat_cliente_editar", "fat_construtora_editar", "banco_remessa", "banco_retorno",
+    "fat_cliente_editar", "fat_construtora_editar", "banco_remessa", "banco_retorno", "pc_devolver",
     "indiretos_editar", "indiretos_aprovar", "indiretos_pagar", "indiretos_categorias",
     "receber_lancar", "receber_registrar"];
 
@@ -27272,6 +27275,161 @@ seg+
     try{ renderPCItensRows(); }catch(_){}
     try{ if(typeof verificarTravaInsumos === "function") verificarTravaInsumos(); }catch(_){}
   });
+})();
+
+</script>
+<script>
+/* =====================================================================
+   custos-devolver.js — 15/12/2026 (dono): "o financeiro pode recusar uma
+   nota e boleto pedindo para suprimentos (compras) editar um pedido de
+   compra, pois às vezes muda o valor, a empresa etc. Suprimentos editaria
+   e iria subir de novo para autorização."
+   · Lançamento de PC (antes do pagamento e fora do banco): botão
+     "↩ Devolver para Suprimentos" (caixa `pc_devolver`, diretoria sempre).
+     Banco (0159, financeiro.pc_devolver_suprimentos): lançamento cancelado,
+     link da NF fechado, envios negados, PC volta para cotação, sino para o
+     comprador e quem pediu. Aqui: e-mail ao fornecedor (se já tinha recebido
+     a autorização) e o espelho local.
+   · Pedido de compra devolvido: faixa com o motivo até nascer o lançamento
+     novo.
+   · Nova aprovação: criarFinanceiroPC cria lançamento NOVO quando o único
+     que existe foi cancelado pela devolução (antes: "já existe" e parava).
+   ===================================================================== */
+(function(){
+  "use strict";
+  if(window._custosDevolver) return; window._custosDevolver=true;
+  function el(id){ return document.getElementById(id); }
+  function e(v){ return String(v==null?"":v).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;"); }
+  function sbc(){ try{ return (window.finSb&&window.finSb())||window._bemerSb||null; }catch(x){ return null; } }
+  function quem(){ try{ return (usuarioLogado()&&usuarioLogado().nome)||"—"; }catch(x){ return "—"; } }
+  function dir(){ try{ return typeof isDir2==="function"&&isDir2(); }catch(x){ return false; } }
+  function dataBR(ms){ try{ return new Date(ms).toLocaleDateString("pt-BR"); }catch(x){ return ""; } }
+
+  var ABERTOS=["aguardando_autorizacao","autorizado_emissao","nf_recebida","enviada_cliente","em_pgto_interno"];
+  function noBanco(f){ var bp=f&&f.bancoPagamento; return !!(bp&&(bp.situacao==="enviado"||bp.situacao==="agendado")); }
+  function pode(){
+    if(dir()) return true;
+    var a=window.FIN_ACOES;
+    if(a&&typeof a.pc_devolver==="boolean") return a.pc_devolver;
+    return !!(a&&(a.fat_construtora_editar||a.fat_cliente_editar));   /* sem resposta do banco: quem edita faturamento */
+  }
+  function podeDevolver(f){
+    if(!f||!f.pedidoCompraId||ABERTOS.indexOf(f.status)<0||noBanco(f)) return false;
+    var p=getPC(f.pedidoCompraId);
+    return !!(p&&p.status==="aprovada"&&pode());
+  }
+  function devolucao(p){   /* a última devolução, se ainda não nasceu lançamento novo depois dela */
+    var h=((p&&p.historico)||[]).filter(function(x){ return x&&x.tipo==="devolvido_financeiro"; }).pop();
+    if(!h) return null;
+    var novo=(S.financeiro||[]).some(function(f){ return f.pedidoCompraId===p.id&&f.status!=="cancelada"&&(f.criadoEm||0)>(h.em||0); });
+    return novo?null:h;
+  }
+
+  /* ---------- nova aprovação: lançamento novo ---------- */
+  var _cf=window.criarFinanceiroPC;
+  window.criarFinanceiroPC=function(p){
+    if(!p||p.status!=="aprovada") return;
+    var dele=(S.financeiro||[]).filter(function(f){ return f.pedidoCompraId===p.id; });
+    var vivo=dele.some(function(f){ return f.status!=="cancelada"; });
+    var devolvido=dele.length&&!vivo&&dele.some(function(f){ return (f.historico||[]).some(function(h){ return h&&h.tipo==="devolvido_suprimentos"; }); });
+    if(!devolvido) return typeof _cf==="function"?_cf.apply(this,arguments):undefined;
+    var fin={id:uid(),pedidoCompraId:p.id,obraId:p.obraId,status:"aguardando_autorizacao",valor:p.valor,tipoFat:p.tipoFat||"construtora",
+      nfNumero:"",nfData:"",nfValor:0,nfAnexo:null,boletoAnexo:null,
+      historico:[{acao:"PC reaprovado depois da devolução ao Suprimentos — aguardando autorização de NF",por:quem(),em:Date.now()}],
+      criadoEm:Date.now(),origem:"PC"};
+    S.financeiro.push(fin);
+    try{ pushNotif(fin.tipoFat==="cliente"?"financeiroA":"financeiroB","aprovada",null,"PC "+(p.numero||"")+" reaprovado (depois da devolução) — autorizar NF "+fmtBRL(p.valor)); }catch(x){}
+  };
+
+  /* ---------- lançamento: botão ---------- */
+  var _rfd=window.renderFinanceiroDet;
+  if(typeof _rfd==="function") window.renderFinanceiroDet=function(id){
+    var html=_rfd.apply(this,arguments);
+    try{
+      var f=getFin(id); if(!podeDevolver(f)) return html;
+      var p=getPC(f.pedidoCompraId);
+      var card='<div id="bm-pc-devolver" class="bg-white rounded-xl border border-red-200 p-5 mb-5">'+
+        '<h3 class="font-semibold text-red-800 mb-1">↩ Devolver para Suprimentos</h3>'+
+        '<p class="text-sm text-slate-600 mb-3">Se a NF/boleto mostrou que o pedido '+e(p.numero||"")+' precisa mudar (valor, empresa, condição…): este lançamento é cancelado, a NF é recusada, o link do fornecedor é fechado e o pedido volta para a cotação. Depois de corrigido ele passa de novo pela aprovação e nasce um lançamento novo.</p>'+
+        '<button type="button" data-pc-devolver="'+e(f.id)+'" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2 rounded-lg text-sm">↩ Devolver para Suprimentos</button></div>';
+      var reH=/<div class="bg-white rounded-xl border p-5">\s*<h3[^>]*>🕓 Histórico/;
+      return reH.test(html)?html.replace(reH,function(m){ return card+m; }):html+card;
+    }catch(x){ console.warn("[Custos] devolver PC:",x); return html; }
+  };
+
+  async function devolver(fid){
+    var f=getFin(fid); if(!podeDevolver(f)) return alert("Este lançamento não pode mais ser devolvido. Atualize a tela.");
+    var p=getPC(f.pedidoCompraId);
+    var avisar=f.status!=="aguardando_autorizacao";
+    var para=avisar&&window.bmEmailFornecedor?window.bmEmailFornecedor(f):"";
+    window.bmModal("↩ Devolver "+e(p.numero||"o pedido")+" para Suprimentos",
+      '<p class="text-sm text-slate-600 mb-2">O comprador recebe o motivo no sino e corrige o pedido na cotação. '+
+        (avisar?'O fornecedor é avisado por e-mail'+(para?' (<b>'+e(para)+'</b>)':' — <b class="text-red-700">sem e-mail no cadastro: avise por fora</b>')+' de que a NF/boleto não serão usados e que virá uma nova autorização.':'A autorização ainda não foi enviada ao fornecedor.')+'</p>'+
+        '<textarea id="dev-motivo" rows="4" class="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Ex.: o valor da NF é maior que o do pedido; a nota veio de outra empresa do grupo…"></textarea>',
+      "Devolver para Suprimentos",
+      async function(ov){
+        var mot=ov.querySelector("#dev-motivo").value.trim();
+        if(mot.length<5){ alert("Escreva o motivo (o comprador recebe este texto)."); return false; }
+        var sb=sbc(); if(!sb){ alert("Sem conexão com o banco."); return false; }
+        var r=await sb.rpc("pc_devolver_suprimentos",{p_fin:f.id,p_motivo:mot});
+        if(r.error){
+          var m=r.error.message||String(r.error);
+          alert(/pc_devolver_suprimentos|schema cache|function/i.test(m)&&!/perfil|pedido|lançamento|banco|motivo|obra/i.test(m)?"Ainda não disponível (falta a migração 0159 no banco).":m);
+          return false;
+        }
+        var d=r.data||{};
+        /* o banco já gravou: espelha aqui (o próximo salvar não precisa reenviar) e puxa de novo */
+        f.status="cancelada"; if(Array.isArray(d.fin_historico)) f.historico=d.fin_historico;
+        p.status="em_cotacao"; p.aprovacaoCoord=null; p.aprovacaoDir=null; if(Array.isArray(d.pc_historico)) p.historico=d.pc_historico;
+        var env={ok:false,erro:""};
+        if(avisar&&para&&window.bmMandarFornecedor){
+          var ref=window.bmRefLancamento?window.bmRefLancamento(f):(p.numero||"");
+          var corpo='<p>Prezado(a),</p><p>A autorização de faturamento'+(ref?' referente a <b>'+e(ref)+'</b>':'')+' foi <b>cancelada para revisão do pedido</b> pelo Financeiro da Brandão &amp; Marmo.</p>'+
+            '<p><b>Motivo:</b><br>'+e(mot).replace(/\n/g,"<br>")+'</p>'+
+            '<p>A nota fiscal e o boleto enviados para esta autorização <b>não serão usados</b>. Aguarde a nova autorização de faturamento, que chegará por e-mail com um link novo.</p>';
+          try{ env=await Promise.race([window.bmMandarFornecedor(f,"Autorização cancelada para revisão — "+ref,corpo),new Promise(function(r){ setTimeout(function(){ r({ok:false,erro:"sem resposta do e-mail"}); },30000); })]); }catch(x){ env={ok:false,erro:(x&&x.message)||String(x)}; }
+        }
+        try{ window._lastRefresh=0; if(window.bemerRefresh) window.bemerRefresh(); }catch(x){}
+        showToast("↩ Pedido devolvido ao Suprimentos"+(avisar?(env.ok?" — fornecedor avisado":" — avise o fornecedor por fora"):""),avisar&&!env.ok?"red":"green");
+        setTimeout(function(){ try{ go("pedidoDet",{id:p.id}); }catch(x){ render(); } },60);   /* depois de a janela fechar */
+      });
+  }
+  document.addEventListener("click",function(ev){
+    var b=ev.target&&ev.target.closest&&ev.target.closest("[data-pc-devolver]"); if(!b) return;
+    ev.preventDefault(); devolver(b.getAttribute("data-pc-devolver"));
+  });
+
+  /* ---------- pedido devolvido: faixa ---------- */
+  var _rpd=window.renderPedidoDet;
+  if(typeof _rpd==="function") window.renderPedidoDet=function(id){
+    var html=_rpd.apply(this,arguments);
+    try{
+      var p=getPC(id), h=devolucao(p); if(!h) return html;
+      var faixa='<div class="bg-red-50 border border-red-200 rounded-xl px-4 py-3 mb-4 text-sm text-red-800">'+
+        '<b>↩ Devolvido pelo Financeiro</b>'+(h.por?' ('+e(h.por)+(h.em?', '+e(dataBR(h.em)):'')+')':'')+'<br>'+
+        '<b>Motivo:</b> '+e(h.motivo||"")+
+        '<div class="text-xs text-red-700 mt-1">Corrija o que precisar (valor, fornecedor/empresa, condição) na cotação e finalize: o pedido passa de novo pela aprovação e o Financeiro recebe um lançamento novo.</div></div>';
+      var i=html.indexOf("</h2>"); if(i<0) return faixa+html;
+      var j=html.indexOf("</div>",i);   /* depois da linha do título */
+      return j<0?faixa+html:html.slice(0,j+6)+faixa+html.slice(j+6);
+    }catch(x){ console.warn("[Custos] faixa devolvido:",x); return html; }
+  };
+
+  /* lista de pedidos: etiqueta */
+  var _rp=window.renderPedidos;
+  if(typeof _rp==="function") window.renderPedidos=function(){
+    var html=_rp.apply(this,arguments);
+    try{
+      var doc=new DOMParser().parseFromString('<div id="r">'+html+'</div>',"text/html"), r=doc.getElementById("r"), mudou=false;
+      r.querySelectorAll("[data-p]").forEach(function(n){
+        var p=getPC(n.getAttribute("data-p")); if(!devolucao(p)) return;
+        var alvo=n.querySelector("td")||n;
+        alvo.insertAdjacentHTML("beforeend",' <span class="inline-block mt-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-red-100 text-red-800" title="Devolvido pelo Financeiro">↩ Devolvido pelo Financeiro</span>');
+        mudou=true;
+      });
+      return mudou?r.innerHTML:html;
+    }catch(x){ return html; }
+  };
 })();
 
 </script>
