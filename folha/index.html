@@ -462,9 +462,198 @@
   window.bmQuadroImpressao = quadro;   /* para quem quiser chamar direto */
 })();
 </script>
+<script>
+/* =============================================================================
+   BeMer — celular (15/12/2026, dono: "tela desconfigurada, cortada, sem mostrar
+   tudo, que permite diminuir zoom"). Entra em TODA página com login, pelo
+   publicar.js (junto do simular/arrastar/imprimir). Mexeu = subir a versão de todas.
+
+   Só age em tela estreita (≤ 640 px); no computador não muda nada.
+   1) Tabela vira CARTÕES: cada linha é um cartão e cada célula mostra o nome
+      da coluna ao lado (data-label). Ficam de fora (continuam rolando de lado):
+      tabelas com mais de 10 colunas ou cabeçalho em 2 linhas (calendário,
+      matriz de indicadores), sem cabeçalho, ou marcadas com data-sem-cartao.
+   2) FILTROS recolhidos: um bloco com 2+ listas "Todas/Todos…" vira um botão
+      "🔍 Filtros (n)" que abre e fecha — a lista aparece logo, sem rolar.
+      Lembra aberto/fechado por tela. Fora: janelas (modal) e data-sem-recolher.
+   O zoom de afastar sai no <meta viewport> (minimum-scale=1), no publicar.js.
+   ============================================================================= */
+(function(){
+  if (window.__bmCelular) return; window.__bmCelular = true;
+  var MQ = window.matchMedia ? window.matchMedia('(max-width: 640px)') : { matches: false, addListener: function(){} };
+
+  var css = '@media (max-width:640px){' +
+    'table.bm-cards{display:block!important;width:100%!important;min-width:0!important;border:0!important;background:transparent!important}' +
+    'table.bm-cards>thead{display:none!important}' +
+    'table.bm-cards>tbody,table.bm-cards>tfoot{display:block!important;width:100%!important}' +
+    'table.bm-cards>tbody>tr,table.bm-cards>tfoot>tr{display:block!important;background:#fff;border:1px solid #e2e8f0!important;border-radius:12px;padding:8px 12px!important;margin:0 0 10px!important;box-shadow:0 1px 2px rgba(15,23,42,.05);height:auto!important}' +
+    'table.bm-cards>tbody>tr>td,table.bm-cards>tfoot>tr>td,table.bm-cards>tbody>tr>th{display:flex!important;justify-content:space-between;align-items:flex-start;gap:12px;width:auto!important;max-width:none!important;min-width:0!important;padding:5px 0!important;border:0!important;border-bottom:1px dashed #eef2f7!important;text-align:right!important;white-space:normal!important;position:static!important;word-break:break-word;height:auto!important}' +
+    'table.bm-cards>tbody>tr>td:last-child,table.bm-cards>tfoot>tr>td:last-child{border-bottom:0!important}' +
+    'table.bm-cards>tbody>tr>td[data-label]::before,table.bm-cards>tfoot>tr>td[data-label]::before{content:attr(data-label);flex:0 0 38%;max-width:38%;text-align:left;font-weight:600;font-size:11px;text-transform:uppercase;letter-spacing:.02em;color:#64748b;padding-top:2px}' +
+    'table.bm-cards>tbody>tr>td.bm-c-1{display:block!important;text-align:left!important;font-size:15px}' +
+    'table.bm-cards>tbody>tr>td.bm-c-1::before{display:none!important}' +
+    'table.bm-cards>tbody>tr>td.bm-c-vazia{display:none!important}' +
+    'table.bm-cards>tbody>tr>td.bm-c-span{display:block!important;text-align:left!important}' +
+    'table.bm-cards>tbody>tr>td.bm-c-span::before{display:none!important}' +
+    'table.bm-cards td input:not([type=checkbox]):not([type=radio]),table.bm-cards td select,table.bm-cards td textarea{max-width:62%;min-width:0}' +
+    'table.bm-cards td.bm-c-1 input:not([type=checkbox]):not([type=radio]),table.bm-cards td.bm-c-1 select,table.bm-cards td.bm-c-1 textarea{max-width:100%;width:100%}' +
+    'table.bm-cards td.bm-c-acoes{justify-content:flex-end;flex-wrap:wrap}' +
+    'table.bm-cards td.bm-c-acoes::before{display:none!important}' +
+    '.bm-filtros-btn{display:flex;align-items:center;justify-content:space-between;width:100%;margin:0 0 10px;padding:10px 14px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:#00296B;font:600 14px Poppins,system-ui,sans-serif;cursor:pointer}' +
+    '.bm-filtros-btn b{background:#FE9400;color:#fff;border-radius:999px;padding:0 8px;font-size:12px;margin-left:6px}' +
+    '.bm-filtros-fechado{display:none!important}' +
+    'input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}' +
+  '}' +
+  '@media (min-width:641px){.bm-filtros-btn{display:none!important}}';
+
+  function poeCss(){
+    if (document.getElementById('bm-celular-css') || !document.head) return;
+    var s = document.createElement('style'); s.id = 'bm-celular-css'; s.textContent = css; document.head.appendChild(s);
+  }
+
+  /* ---------- 1) tabelas em cartões ---------- */
+  function cabecalho(t){
+    var th = t.tHead; if (!th || !th.rows.length || th.rows.length > 1) return null;
+    var nomes = [];
+    Array.prototype.forEach.call(th.rows[0].cells, function(c){
+      var n = (c.innerText || c.textContent || '').replace(/\s+/g, ' ').trim();
+      var sp = Math.max(1, +c.colSpan || 1);
+      for (var k = 0; k < sp; k++) nomes.push(n);
+    });
+    return nomes;
+  }
+  function serve(t){
+    if (t.__bmCartaoNao) return false;
+    if (t.closest('[data-sem-cartao]') || t.hasAttribute('data-sem-cartao')) return false;
+    if (t.closest('.bm-imp')) return false;             // documento de imprimir
+    var nomes = cabecalho(t);
+    if (!nomes || nomes.length < 3 || nomes.length > 10) return false;
+    if (!t.tBodies.length) return false;
+    return nomes;
+  }
+  function rotular(t, nomes){
+    var ultimo = nomes.length - 1;
+    var linhas = [];
+    Array.prototype.forEach.call(t.tBodies, function(b){ Array.prototype.forEach.call(b.rows, function(r){ linhas.push(r); }); });
+    if (t.tFoot) Array.prototype.forEach.call(t.tFoot.rows, function(r){ linhas.push(r); });
+    linhas.forEach(function(r){
+      var col = 0, n = r.cells.length;
+      Array.prototype.forEach.call(r.cells, function(c, i){
+        var sp = Math.max(1, +c.colSpan || 1);
+        c.classList.remove('bm-c-1', 'bm-c-vazia', 'bm-c-span', 'bm-c-acoes');
+        if (sp > 1 && (sp >= nomes.length - 1 || n === 1)) { c.classList.add('bm-c-span'); c.removeAttribute('data-label'); col += sp; return; }
+        var nome = nomes[col] || '';
+        if (col === 0 && n > 1) c.classList.add('bm-c-1');
+        var vazio = !c.children.length && !(c.textContent || '').trim();
+        if (vazio && col !== 0) c.classList.add('bm-c-vazia');
+        if ((!nome || /^a[çc][õo]es$/i.test(nome)) && col === ultimo && c.querySelector('button,a,select')) c.classList.add('bm-c-acoes');
+        if (nome) c.setAttribute('data-label', nome); else c.removeAttribute('data-label');
+        col += sp;
+      });
+    });
+    t.classList.add('bm-cards');
+  }
+  function tabelas(){
+    var ts = document.querySelectorAll('table');
+    Array.prototype.forEach.call(ts, function(t){
+      if (!MQ.matches) { t.classList.remove('bm-cards'); return; }
+      var nomes = serve(t);
+      if (!nomes) { t.classList.remove('bm-cards'); return; }
+      rotular(t, nomes);
+    });
+  }
+
+  /* ---------- 2) filtros recolhidos ---------- */
+  function ehTodos(s){ var o = s.options && s.options[0]; return !!o && /^\s*(tod[oa]s?|qualquer|—\s*tod)/i.test(o.text || ''); }
+  function blocoFiltros(){
+    var sels = Array.prototype.filter.call(document.querySelectorAll('select'), function(s){
+      return ehTodos(s) && s.offsetParent !== null || (ehTodos(s) && s.closest('.bm-filtros-fechado'));
+    });
+    var vistos = [];
+    sels.forEach(function(s){
+      if (s.closest('[role=dialog],.modal,.modal-overlay,.fixed,[data-sem-recolher],dialog,form')) return;
+      /* sobe até o bloco que junta 2+ dessas listas e não é a página inteira */
+      var b = s.parentElement, achou = null;
+      while (b && b !== document.body) {
+        var n = Array.prototype.filter.call(b.querySelectorAll('select'), ehTodos).length;
+        var campos = b.querySelectorAll('input,select,textarea').length;
+        if (n >= 2) { if (campos <= 14 && !b.querySelector('table,ul li,[class*=card] [class*=card]')) achou = b; break; }
+        b = b.parentElement;
+      }
+      if (achou && vistos.indexOf(achou) < 0) vistos.push(achou);
+    });
+    return vistos;
+  }
+  function chave(){ return 'bmFiltros:' + location.pathname + (location.hash || '').split('/')[0]; }
+  function ativos(b){
+    var n = 0;
+    Array.prototype.forEach.call(b.querySelectorAll('select'), function(s){ if (s.selectedIndex > 0) n++; });
+    Array.prototype.forEach.call(b.querySelectorAll('input'), function(i){ if (/checkbox|radio/.test(i.type)) return; if ((i.value || '').trim()) n++; });
+    return n;
+  }
+  function filtros(){
+    /* botão órfão (o bloco foi redesenhado) sai */
+    Array.prototype.forEach.call(document.querySelectorAll('.bm-filtros-btn'), function(btn){
+      var nx = btn.nextElementSibling;
+      if (!nx || !nx.__bmFiltro) btn.remove();
+    });
+    if (!MQ.matches) {
+      Array.prototype.forEach.call(document.querySelectorAll('.bm-filtros-fechado'), function(b){ b.classList.remove('bm-filtros-fechado'); });
+      return;
+    }
+    blocoFiltros().forEach(function(b){
+      var aberto = sessionStorage.getItem(chave()) === '1';
+      var btn = b.previousElementSibling;
+      if (!btn || !btn.classList || !btn.classList.contains('bm-filtros-btn')) {
+        btn = document.createElement('button'); btn.type = 'button'; btn.className = 'bm-filtros-btn';
+        btn.addEventListener('click', function(){
+          var ab = b.classList.contains('bm-filtros-fechado');
+          b.classList.toggle('bm-filtros-fechado', !ab);
+          sessionStorage.setItem(chave(), ab ? '1' : '0');
+          desenha(btn, b);
+        });
+        b.parentNode.insertBefore(btn, b);
+        b.__bmFiltro = true;
+        b.classList.toggle('bm-filtros-fechado', !aberto);
+        b.addEventListener('change', function(){ desenha(btn, b); });
+      }
+      desenha(btn, b);
+    });
+  }
+  function desenha(btn, b){
+    var n = ativos(b), ab = !b.classList.contains('bm-filtros-fechado');
+    btn.innerHTML = '<span>🔍 Filtros' + (n ? '<b>' + n + '</b>' : '') + '</span><span>' + (ab ? '▲' : '▼') + '</span>';
+  }
+
+  /* ---------- laço ---------- */
+  var timer = null, rodando = false;
+  function tudo(){
+    if (rodando) return; rodando = true;
+    try { poeCss(); tabelas(); filtros(); } catch (e) { if (window.console) console.warn('celular', e); }
+    rodando = false;
+  }
+  function agenda(){ if (timer) return; timer = setTimeout(function(){ timer = null; tudo(); }, 120); }
+  function liga(){
+    tudo();
+    try {
+      new MutationObserver(function(ms){
+        for (var i = 0; i < ms.length; i++) {
+          var t = ms[i].target;
+          if (t && t.classList && (t.classList.contains('bm-filtros-btn'))) continue;
+          agenda(); return;
+        }
+      }).observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+    if (MQ.addEventListener) MQ.addEventListener('change', tudo); else if (MQ.addListener) MQ.addListener(tudo);
+    window.addEventListener('hashchange', agenda);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', liga); else liga();
+  window.bmCelular = { refazer: tudo };
+})();
+</script>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; media-src 'self' data: blob: https://cupdrskggjmhbzdxiume.supabase.co; connect-src 'self' https://cupdrskggjmhbzdxiume.supabase.co wss://cupdrskggjmhbzdxiume.supabase.co https://viacep.com.br https://generativelanguage.googleapis.com https://hook.eu2.make.com https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; worker-src 'self' blob: https://cdn.jsdelivr.net https://cdnjs.cloudflare.com https://unpkg.com; frame-src 'self' blob: data: https://cupdrskggjmhbzdxiume.supabase.co https://www.youtube-nocookie.com https://drive.google.com; object-src 'none'; base-uri 'self'; form-action 'self'; manifest-src 'self'">
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, minimum-scale=1">
 <title>Folha · BeMer</title>
 <meta name="theme-color" content="#00296B">
 <link rel="manifest" href="../manifest.webmanifest"><!-- 04/11/2026: o Chrome do Android instala o BeMer a partir de qualquer módulo (antes só pelo portal) -->
@@ -689,7 +878,7 @@ td.small-actions .btn{margin:2px 0}
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.15.1';
+var APP_VERSION = '2026.12.15.3';
 var AMBIENTE    = 'homologação';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
