@@ -1770,7 +1770,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1791,7 +1791,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1808,7 +1808,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.3</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1938,7 +1938,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.16.2';
+var APP_VERSAO = '2026.12.16.3';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -7349,6 +7349,42 @@ document.addEventListener('drop', function(e){
   Organograma.mover(id, a.hasAttribute('data-org-p') ? a.getAttribute('data-org-p') : null);
 });
 window.addEventListener('resize', function(){ if(Organograma.zoom == null && $('org-arvore')) Organograma.ajustar(); });
+/* 16/12/2026 (dono): zoom também pela rodinha do mouse (ancorado onde está o ponteiro) e,
+   como a rodinha deixou de rolar, arrastar o fundo branco move a árvore (como num mapa). */
+document.addEventListener('wheel', function(e){
+  var cx = e.target.closest && e.target.closest('#org-arvore'), dentro = $('org-arvore-in');
+  if(!cx || !dentro || Organograma.vista !== 'arv') return;
+  e.preventDefault();
+  var z = parseFloat(dentro.style.zoom) || 1, dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+  var nz = Math.max(0.35, Math.min(1.6, Math.round(z * Math.exp(-dy * 0.0015) * 1000) / 1000));
+  if(nz === z) return;
+  var r = cx.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  var px = (cx.scrollLeft + mx) / z, py = (cx.scrollTop + my) / z;
+  Organograma.zoom = nz; dentro.style.zoom = nz;
+  cx.scrollLeft = px * nz - mx; cx.scrollTop = py * nz - my;
+}, { passive:false });
+(function(){
+  var arr = null, fim = 0;
+  /* o clique que fecha um arraste não abre/fecha nada */
+  document.addEventListener('click', function(ev){ if(Date.now() - fim < 120){ ev.stopPropagation(); ev.preventDefault(); } }, true);
+  document.addEventListener('mousedown', function(e){
+    var cx = e.button === 0 && e.target.closest && e.target.closest('#org-arvore');
+    if(!cx || e.target.closest('[data-org-p],[draggable="true"],button,a,input,select,textarea,label')) return;
+    arr = { cx:cx, x:e.clientX, y:e.clientY, sl:cx.scrollLeft, st:cx.scrollTop, mexeu:false };
+  });
+  document.addEventListener('mousemove', function(e){
+    if(!arr) return;
+    var dx = e.clientX - arr.x, dy = e.clientY - arr.y;
+    if(!arr.mexeu && Math.abs(dx) + Math.abs(dy) < 4) return;
+    arr.mexeu = true; arr.cx.style.cursor = 'grabbing'; e.preventDefault();
+    arr.cx.scrollLeft = arr.sl - dx; arr.cx.scrollTop = arr.st - dy;
+  });
+  document.addEventListener('mouseup', function(){
+    if(!arr) return;
+    if(arr.mexeu){ arr.cx.style.cursor = ''; fim = Date.now(); }
+    arr = null;
+  });
+})();
 
 var Painel = {
   /* O Painel é um botão à parte e uma tela própria (no celular, folha em
