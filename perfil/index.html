@@ -1201,10 +1201,6 @@ div.av{cursor:default}
   .pv-crit,.fv-crit{flex-direction:column;align-items:stretch}
   .pv-bts .pv-b,.fv-esc .fv-n{flex:1}
   .fv-portes,.fv-busca{grid-template-columns:1fr}
-  /* 15/12/2026 (revisão do celular): Fornecedores — os botões espremiam a ficha (nome e nota uma palavra por linha) */
-  .av:has(.fv-bts){flex-wrap:wrap}
-  .av .fv-bts{flex:1 1 100%;justify-content:flex-start}
-  .av:has(.fv-bts) .meio{flex:1 1 60%}
 }
 @media print{
   .pv-res{position:static}
@@ -1226,6 +1222,12 @@ div.av{cursor:default}
 .eq-tab td.n{text-align:right;white-space:nowrap}
 .bm-link{width:100%;border:1px solid var(--borda-forte);border-radius:9px;padding:10px;font-size:12.5px;background:var(--campo,#F7F9FC);margin:8px 0}
 .bm-st{font-size:12px;color:var(--texto2);margin-top:3px}
+
+/* 16/12/2026 (0163): Cobrança das avaliações */
+.cb-itens{margin-top:6px;font-size:13px;line-height:1.55}
+.cb-para{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--borda);flex-wrap:wrap}
+.cb-acoes{align-items:center}
+#cb-msg{font:inherit;font-size:13px;border:1px solid var(--borda-forte);border-radius:10px;padding:10px;resize:vertical}
 /* OBRA:CSS:FIM */
 </style>
 </head>
@@ -1250,6 +1252,7 @@ div.av{cursor:default}
   <button type="button" data-area="mao" class="so-prova">Prova de mão de obra<small>Obra · ajudante, pedreiro, azulejista</small></button>
   <button type="button" data-area="forn" class="so-forn">Fornecedores<small>Nós avaliamos · eles avaliam a B&amp;M</small></button>
   <button type="button" data-area="equipe" class="so-equipe">Equipe B&amp;M<small>Avaliação anual · por nome</small></button>
+  <button type="button" data-area="cobranca" class="so-cobrar">Cobrança<small>Quem fez · quem falta</small></button>
 </div>
 <div class="trilho" id="trilho-sel">
   <button type="button" data-aba="painel" class="so-rh">Painel</button>
@@ -2205,13 +2208,278 @@ window.EQUIPE = (function(){
     _S:S
   };
 })();
+/* =====================================================================
+   COBRANÇA DAS AVALIAÇÕES (16/12/2026, migração 0163) — embutido junto
+   com obra.js por _fontes/embutir-obra.js. Não edite no index.html.
+   ---------------------------------------------------------------------
+   Dono: o Jovem Aprendiz cobra as avaliações, mas "não tem que ter acesso
+   às avaliações, precisa saber apenas quem fez e quem não fez".
+   · Tudo vem de perfil.cobranca(): situação, quem tem que fazer e contato.
+     Nenhuma nota, comentário ou "quem avaliou quem" chega aqui.
+   · Três frentes: a B&M avalia o fornecedor (cobra a pessoa da obra),
+     o fornecedor avalia a B&M (cobra a empresa, com o link de 30 dias) e a
+     autoavaliação anual da equipe (cobra a pessoa).
+   · "Cobrar" abre a mensagem pronta (dá para mudar) e manda por WhatsApp
+     ou e-mail; "Copiar lista" monta o texto para um grupo.
+   Usa do script principal: $, esc, toast, msgErro, abrirModal, fmtData,
+   sem, P, PODE, ABA.
+   ===================================================================== */
+window.COBRANCA = (function(){
+  'use strict';
+  var S = { d:null, frente:'forn', vista:'pessoa', sit:'falta', obra:'', busca:'' };
+  var FRENTES = [
+    ['forn', 'B&M avalia o fornecedor'],
+    ['bm', 'Fornecedor avalia a B&M'],
+    ['equipe', 'Autoavaliação da equipe']
+  ];
+
+  function pode(){ return !!PODE.cobrar; }
+  async function carregar(){
+    var r = await P().rpc('cobranca'); if(r.error) throw r.error;
+    S.d = r.data || { forn:[], bm:[], equipe:[], ano:String(new Date().getFullYear()) };
+  }
+  function baseUrl(){ return location.origin + location.pathname.replace(/[^\/]*$/, ''); }
+  function primeiro(n){ return String(n || '').trim().split(/\s+/)[0] || ''; }
+  /* telefone → número do WhatsApp (55 + DDD + número); sem número válido, o WhatsApp abre para escolher o contato */
+  function zap(tel){
+    var d = String(tel || '').replace(/\D/g, '').replace(/^0+/, '');
+    if(d.length === 10 || d.length === 11) d = '55' + d;
+    return (d.length === 12 || d.length === 13) && d.indexOf('55') === 0 ? d : '';
+  }
+
+  /* ---------------- dados de cada frente ---------------- */
+  function itensForn(){ return (S.d.forn || []).map(function(x){ return Object.assign({}, x, { feito:x.feita, urgente:!x.feita && !x.ativos }); }); }
+  function itensBm(){
+    return (S.d.bm || []).map(function(x){
+      var st = x.respondida ? 'respondida' : x.link ? 'enviado' : x.enviado_em ? 'vencido' : 'sem_link';
+      return Object.assign({}, x, { feito:x.respondida, st:st });
+    });
+  }
+  function itensEquipe(){ return (S.d.equipe || []).map(function(x){ return Object.assign({}, x, { feito:x.auto_feita }); }); }
+  function itens(){ return S.frente === 'forn' ? itensForn() : S.frente === 'bm' ? itensBm() : itensEquipe(); }
+  function filtrar(l){
+    var b = sem(S.busca);
+    return l.filter(function(x){
+      if(S.sit === 'falta' && x.feito) return false;
+      if(S.sit === 'feitas' && !x.feito) return false;
+      if(S.frente !== 'equipe' && S.obra && String(x.obra_id) !== S.obra) return false;
+      if(b){
+        var txt = S.frente === 'equipe' ? x.nome + ' ' + (x.cargo || '') + ' ' + x.depto
+          : x.empresa + ' ' + x.obra + ' ' + (x.quem || []).map(function(q){ return q.nome; }).join(' ') + ' ' + (x.responsavel || '');
+        if(sem(txt).indexOf(b) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  /* ---------------- tela ---------------- */
+  async function tela(){
+    if(!S.d){
+      $('main').innerHTML = '<div class="carregando">Carregando…</div>';
+      try { await carregar(); } catch(e){ $('main').innerHTML = '<div class="cartao-aviso"><h1>Não foi possível carregar</h1><p>' + esc(msgErro(e)) + '</p></div>'; return; }
+      if(ABA !== 'cobranca') return;
+    }
+    var todos = itens(), falta = todos.filter(function(x){ return !x.feito; }).length, feitas = todos.length - falta;
+    var obras = [];
+    if(S.frente !== 'equipe') todos.forEach(function(x){ if(!obras.some(function(o){ return o.id === x.obra_id; })) obras.push({ id:x.obra_id, nome:x.obra }); });
+    var urg = S.frente === 'forn' ? todos.filter(function(x){ return x.urgente; }).length : S.frente === 'bm' ? todos.filter(function(x){ return x.st === 'sem_link' || x.st === 'vencido'; }).length : 0;
+    var intro = S.frente === 'forn'
+      ? 'Cada empresa é avaliada <b>uma vez por obra</b> por quem está na obra (engenharia). Cobre a pessoa; quem já saiu da obra vem primeiro.'
+      : S.frente === 'bm'
+      ? 'A empresa avalia a B&amp;M por um link (vale 30 dias, sem login). Cobre o responsável da empresa; se não houver link, o botão gera.'
+      : 'Uma vez por ano cada pessoa da B&amp;M faz a autoavaliação (Avaliações › Equipe B&amp;M › Minha avaliação).';
+    $('main').innerHTML = '<div class="cab"><h1>Cobrança das avaliações</h1>' + (S.frente === 'equipe' ? '<span class="selo cinza">' + esc(S.d.ano) + '</span>' : '') + '</div>'
+      + '<p class="area-intro">Aqui aparece <b>só quem fez e quem falta</b> — nenhuma nota nem comentário. ' + intro + '</p>'
+      + '<div class="filtros">' + FRENTES.map(function(f){ return '<button type="button" class="chip' + (S.frente === f[0] ? ' ativo' : '') + '" data-fr="' + f[0] + '">' + esc(f[1]) + '</button>'; }).join('') + '</div>'
+      + '<div class="blocos fv-blocos">'
+      + '<button type="button" class="bloco' + (S.sit === 'falta' ? ' on' : '') + '" data-sit="falta"><div class="v">' + falta + '</div><div class="r">faltam'
+      + (urg ? ' (' + urg + (S.frente === 'forn' ? ' com a empresa já fora da obra' : ' sem link válido') + ')' : '') + '</div></button>'
+      + '<button type="button" class="bloco ok' + (S.sit === 'feitas' ? ' on' : '') + '" data-sit="feitas"><div class="v">' + feitas + '</div><div class="r">' + (S.frente === 'bm' ? 'responderam' : 'feitas') + '</div></button>'
+      + '</div>'
+      + '<div class="busca fv-busca"><input type="search" id="cb-busca" placeholder="' + (S.frente === 'equipe' ? 'Buscar pessoa, cargo ou departamento' : 'Buscar empresa, obra ou pessoa') + '" value="' + esc(S.busca) + '">'
+      + (obras.length ? '<select id="cb-obra"><option value="">Todas as obras</option>' + obras.map(function(o){ return '<option value="' + o.id + '"' + (S.obra === String(o.id) ? ' selected' : '') + '>' + esc(o.nome) + '</option>'; }).join('') + '</select>' : '')
+      + '<select id="cb-sit">' + [['falta','Faltam'],['feitas', S.frente === 'bm' ? 'Responderam' : 'Feitas'],['todas','Todas']].map(function(s){ return '<option value="' + s[0] + '"' + (S.sit === s[0] ? ' selected' : '') + '>' + s[1] + '</option>'; }).join('') + '</select></div>'
+      + '<div class="filtros cb-acoes">'
+      + (S.frente === 'forn' ? [['pessoa','Por pessoa'],['obra','Por obra']].map(function(v){ return '<button type="button" class="chip' + (S.vista === v[0] ? ' ativo' : '') + '" data-vista="' + v[0] + '">' + v[1] + '</button>'; }).join('') : '')
+      + '<button type="button" class="chip" id="cb-copiar">📋 Copiar lista de quem falta</button></div>'
+      + '<div id="cb-lista"></div>';
+    document.querySelectorAll('#main [data-fr]').forEach(function(b){ b.addEventListener('click', function(){ S.frente = b.getAttribute('data-fr'); S.obra = ''; tela(); }); });
+    document.querySelectorAll('#main [data-sit]').forEach(function(b){ b.addEventListener('click', function(){ var v = b.getAttribute('data-sit'); S.sit = S.sit === v ? 'todas' : v; tela(); }); });
+    document.querySelectorAll('#main [data-vista]').forEach(function(b){ b.addEventListener('click', function(){ S.vista = b.getAttribute('data-vista'); tela(); }); });
+    $('cb-busca').addEventListener('input', function(e){ S.busca = e.target.value; lista(); });
+    if($('cb-obra')) $('cb-obra').addEventListener('change', function(e){ S.obra = e.target.value; tela(); });
+    $('cb-sit').addEventListener('change', function(e){ S.sit = e.target.value; tela(); });
+    $('cb-copiar').addEventListener('click', copiarLista);
+    lista();
+  }
+
+  function lista(){
+    var el = $('cb-lista'); if(!el) return;
+    var l = filtrar(itens());
+    if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.sit === 'falta' ? 'Ninguém em falta com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
+    if(S.frente === 'forn' && S.vista === 'pessoa') el.innerHTML = porPessoa(l);
+    else if(S.frente === 'equipe') el.innerHTML = porDepto(l);
+    else el.innerHTML = porObra(l);
+    el.querySelectorAll('[data-cb]').forEach(function(b){ b.addEventListener('click', function(){ acaoCobrar(b.getAttribute('data-cb')); }); });
+  }
+
+  function seloSit(x){
+    if(S.frente === 'bm'){
+      if(x.st === 'respondida') return '<span class="selo res-ok">✓ respondeu ' + fmtData(x.respondida_em) + '</span>';
+      if(x.st === 'enviado') return '<span class="selo fs-pendente">link enviado ' + fmtData(x.enviado_em) + ' · vale até ' + fmtData(x.expira_em) + '</span>';
+      if(x.st === 'vencido') return '<span class="selo fs-pendente">link vencido</span>';
+      return '<span class="selo fs-pendente">sem link</span>';
+    }
+    return x.feito ? '<span class="eq-ok">✓ ' + (S.frente === 'equipe' ? 'se avaliou' : 'avaliada ' + fmtData(x.feita_em)) + '</span>' : '<span class="eq-falta">falta</span>';
+  }
+  function contatos(l){
+    return (l || []).map(function(q){
+      return esc(q.nome) + (zap(q.whatsapp || q.telefone) ? ' 📱' : '') + (q.email ? ' ✉️' : '');
+    }).join(', ');
+  }
+
+  /* B&M avalia fornecedor — cada pessoa com tudo o que falta para ela */
+  function porPessoa(l){
+    var pes = {}, ordem = [], ninguem = [];
+    l.forEach(function(x){
+      if(!x.quem || !x.quem.length){ ninguem.push(x); return; }
+      x.quem.forEach(function(q){
+        var k = q.nome;
+        if(!pes[k]){ pes[k] = { q:q, itens:[] }; ordem.push(k); }
+        pes[k].itens.push(x);
+      });
+    });
+    ordem.sort(function(a, b){ return pes[b].itens.filter(function(x){ return !x.feito; }).length - pes[a].itens.filter(function(x){ return !x.feito; }).length || a.localeCompare(b); });
+    var h = ordem.map(function(k, i){
+      var p = pes[k], f = p.itens.filter(function(x){ return !x.feito; });
+      return '<div class="av' + (f.length ? ' fv-pendente' : ' fv-feita') + '"><div class="meio"><div class="nm">' + esc(p.q.nome) + '</div>'
+        + '<div class="sub">' + (f.length ? '<b>' + f.length + ' empresa(s) para avaliar</b>' : 'nada em falta') + (zap(p.q.whatsapp) ? ' · 📱' : '') + (p.q.email ? ' · ✉️' : '') + '</div>'
+        + '<div class="cb-itens">' + p.itens.map(function(x){ return '<div>' + (x.feito ? '<span class="eq-ok">✓</span> ' : x.urgente ? '<span class="eq-falta">⚠</span> ' : '• ') + esc(x.empresa) + ' <span class="dica">· ' + esc(x.obra) + (x.urgente ? ' · já saiu da obra' : '') + '</span></div>'; }).join('') + '</div></div>'
+        + (f.length ? '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-cb="p|' + i + '">Cobrar</button></div>' : '') + '</div>';
+    }).join('');
+    S._pes = ordem.map(function(k){ return pes[k]; });
+    if(ninguem.length) h += '<div class="card"><h2>Sem ninguém da obra para avaliar</h2><p class="dica">Ninguém com a permissão de avaliar fornecedores está vinculado a estas obras no Docs. Avise a Diretoria.</p>'
+      + ninguem.map(function(x){ return '<div>• ' + esc(x.empresa) + ' <span class="dica">· ' + esc(x.obra) + '</span></div>'; }).join('') + '</div>';
+    return '<div class="lista">' + h + '</div>';
+  }
+
+  function porObra(l){
+    var g = {}, ordem = [];
+    l.forEach(function(x){ if(!g[x.obra_id]){ g[x.obra_id] = []; ordem.push(x.obra_id); } g[x.obra_id].push(x); });
+    S._itens = l;
+    return ordem.map(function(oid){
+      var tudo = itens().filter(function(z){ return z.obra_id === oid; }), fe = tudo.filter(function(z){ return z.feito; }).length, pc = tudo.length ? Math.round(fe / tudo.length * 100) : 0;
+      return '<div class="card"><div class="fv-obra-cab"><h2>' + esc(g[oid][0].obra) + '</h2><div class="fv-prog"><span><b>' + fe + ' de ' + tudo.length + '</b> ' + (S.frente === 'bm' ? 'responderam' : 'avaliadas') + '</span><div class="fv-barra"><i style="width:' + pc + '%"></i></div></div></div><div class="lista">'
+        + g[oid].map(function(x){
+            var i = l.indexOf(x);
+            var sub = S.frente === 'bm'
+              ? (x.responsavel ? 'Responsável: ' + esc(x.responsavel) : 'sem responsável no cadastro') + (zap(x.telefone) ? ' · 📱' : '') + (x.email ? ' · ✉️' : '') + (x.enviado_por && !x.feito ? ' · link gerado por ' + esc(x.enviado_por) : '')
+              : (x.ativos ? x.ativos + ' funcionário(s) na obra' : '<b>já saiu da obra' + (x.saida ? ' em ' + fmtData(x.saida) : '') + '</b>') + ' · quem avalia: ' + (x.quem && x.quem.length ? contatos(x.quem) : '<span class="eq-falta">ninguém vinculado à obra</span>');
+            var bt = x.feito ? '' : S.frente === 'bm'
+              ? '<button type="button" class="btn btn-sm btn-primary" data-cb="b|' + i + '">' + (x.st === 'enviado' ? 'Cobrar' : 'Gerar link e cobrar') + '</button>'
+              : (x.quem && x.quem.length ? '<button type="button" class="btn btn-sm btn-primary" data-cb="f|' + i + '">Cobrar</button>' : '');
+            return '<div class="av' + (x.feito ? ' fv-feita' : x.urgente ? ' fv-saida' : ' fv-pendente') + '"><div class="meio"><div class="nm">' + esc(x.empresa) + '</div><div class="sub">' + sub + '</div><div style="margin-top:3px">' + seloSit(x) + '</div></div>'
+              + (bt ? '<div class="fv-bts">' + bt + '</div>' : '') + '</div>';
+          }).join('') + '</div></div>';
+    }).join('');
+  }
+
+  function porDepto(l){
+    var g = {}, ordem = [];
+    l.forEach(function(x){ if(!g[x.depto]){ g[x.depto] = []; ordem.push(x.depto); } g[x.depto].push(x); });
+    S._itens = l;
+    return ordem.map(function(d){
+      return '<div class="card"><h2>' + esc(d) + '</h2><div class="lista">' + g[d].map(function(x){
+        var i = l.indexOf(x);
+        var sub = (x.cargo ? esc(x.cargo) + ' · ' : '') + seloSit(x) + (x.avalia_outros ? ' · avaliou ' + (x.n_feitas || 0) + ' colega(s)' : '') + (zap(x.whatsapp) ? ' · 📱' : '') + (x.email ? ' · ✉️' : '');
+        return '<div class="av' + (x.feito ? ' fv-feita' : ' fv-pendente') + '"><div class="meio"><div class="nm">' + esc(x.nome) + '</div><div class="sub">' + sub + '</div></div>'
+          + (x.feito ? '' : '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-cb="e|' + i + '">Cobrar</button></div>') + '</div>';
+      }).join('') + '</div></div>';
+    }).join('');
+  }
+
+  /* ---------------- mensagens ---------------- */
+  function msgForn(nome, l){
+    var f = l.filter(function(x){ return !x.feito; });
+    return 'Olá, ' + primeiro(nome) + '! Aqui é da Brandão & Marmo. Falta a sua avaliação de ' + (f.length > 1 ? 'fornecedores' : 'fornecedor') + ' no BeMer:\n'
+      + f.map(function(x){ return '• ' + x.empresa + ' — ' + x.obra + (x.urgente ? ' (já saiu da obra)' : ''); }).join('\n')
+      + '\n\nÉ rápido: Avaliações › Fornecedores › Avaliar.\n' + baseUrl() + '#fornecedores';
+  }
+  function msgEquipe(x){
+    return 'Olá, ' + primeiro(x.nome) + '! Aqui é da Brandão & Marmo. Falta a sua autoavaliação ' + S.d.ano + ' no BeMer. Leva uns 5 minutos e é confidencial (só a Diretoria vê).\n'
+      + 'Avaliações › Equipe B&M › Minha avaliação: ' + baseUrl() + '#eu';
+  }
+  function msgBm(x){
+    return 'Olá' + (x.responsavel ? ', ' + primeiro(x.responsavel) : '') + '! Aqui é da Brandão & Marmo. Gostaríamos da avaliação da ' + x.empresa + ' sobre como foi trabalhar com a nossa equipe na obra ' + x.obra + '. Leva 2 minutos, sem login'
+      + (x.expira_em ? ' (o link vale até ' + fmtData(x.expira_em) + ')' : '') + ':\n' + baseUrl() + 'fornecedor.html#t=' + x.link;
+  }
+
+  function janela(titulo, para, msg, assunto){
+    var linhas = para.map(function(q, i){
+      var w = zap(q.whatsapp || q.telefone);
+      return '<div class="cb-para"><div><b>' + esc(q.nome || 'Contato') + '</b><div class="dica">' + esc([q.whatsapp || q.telefone || '', q.email || ''].filter(Boolean).join(' · ') || 'sem telefone nem e-mail no cadastro') + '</div></div>'
+        + '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-zap="' + i + '">WhatsApp' + (w ? '' : ' (escolher contato)') + '</button>'
+        + (q.email ? '<button type="button" class="btn btn-sm btn-secondary" data-mail="' + i + '">E-mail</button>' : '') + '</div></div>';
+    }).join('');
+    abrirModal(titulo,
+      '<label class="rot">Mensagem (pode mudar antes de mandar)</label><textarea id="cb-msg" rows="8" style="width:100%">' + esc(msg) + '</textarea>'
+      + '<div style="margin-top:12px">' + linhas + '</div>', [
+      { rotulo:'Fechar' },
+      { rotulo:'Copiar mensagem', fn:function(){ return copiar($('cb-msg').value).then(function(){ return false; }); } }
+    ]);
+    var body = $('modalBody');
+    body.querySelectorAll('[data-zap]').forEach(function(b){ b.addEventListener('click', function(){
+      var q = para[+b.getAttribute('data-zap')], w = zap(q.whatsapp || q.telefone);
+      window.open('https://wa.me/' + w + '?text=' + encodeURIComponent($('cb-msg').value), '_blank', 'noopener');
+    }); });
+    body.querySelectorAll('[data-mail]').forEach(function(b){ b.addEventListener('click', function(){
+      var q = para[+b.getAttribute('data-mail')];
+      location.href = 'mailto:' + encodeURIComponent(q.email) + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent($('cb-msg').value);
+    }); });
+  }
+  function copiar(t){
+    return (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ toast('Copiado.'); }, function(){ toast('Não consegui copiar: selecione o texto e use Ctrl+C.', 'err'); });
+  }
+
+  async function acaoCobrar(k){
+    var p = k.split('|'), i = +p[1];
+    if(p[0] === 'p'){ var pe = S._pes[i]; return janela('Cobrar · ' + pe.q.nome, [pe.q], msgForn(pe.q.nome, pe.itens), 'Avaliação de fornecedor pendente — BeMer'); }
+    var x = S._itens[i];
+    if(p[0] === 'f') return janela('Cobrar · ' + x.empresa + ' · ' + x.obra, x.quem, msgForn('', [x]).replace('Olá, !', 'Olá!'), 'Avaliação de fornecedor pendente — BeMer');
+    if(p[0] === 'e') return janela('Cobrar · ' + x.nome, [x], msgEquipe(x), 'Autoavaliação ' + S.d.ano + ' pendente — BeMer');
+    if(p[0] === 'b'){
+      if(!x.link){
+        var r = await P().rpc('bm_gerar_link', { p_obra:x.obra_id, p_empresa:x.empresa_id });
+        if(r.error){ toast(msgErro(r.error), 'err'); return; }
+        x.link = r.data.token; x.expira_em = r.data.expira_em;
+        carregar().then(function(){ if(ABA === 'cobranca' && !$('modal').classList.contains('show')) tela(); }, function(){});
+      }
+      return janela('Cobrar · ' + x.empresa + ' · ' + x.obra, [{ nome:x.responsavel || x.empresa, telefone:x.telefone, email:x.email }], msgBm(x), 'Avaliação da Brandão & Marmo — obra ' + x.obra);
+    }
+  }
+
+  function copiarLista(){
+    var l = filtrar(itens()).filter(function(x){ return !x.feito; }), t;
+    if(!l.length){ toast('Ninguém em falta com esse filtro.'); return; }
+    if(S.frente === 'equipe') t = 'Falta a autoavaliação ' + S.d.ano + ' (BeMer › Avaliações › Equipe B&M):\n' + l.map(function(x){ return '• ' + x.nome + ' (' + x.depto + ')'; }).join('\n');
+    else if(S.frente === 'bm') t = 'Fornecedores que ainda não avaliaram a B&M:\n' + l.map(function(x){ return '• ' + x.empresa + ' — ' + x.obra + (x.st === 'enviado' ? ' (link enviado ' + fmtData(x.enviado_em) + ')' : ' (' + (x.st === 'vencido' ? 'link vencido' : 'sem link') + ')'); }).join('\n');
+    else t = 'Avaliações de fornecedor que faltam (BeMer › Avaliações › Fornecedores):\n' + l.map(function(x){ return '• ' + x.empresa + ' — ' + x.obra + ' — ' + ((x.quem || []).map(function(q){ return primeiro(q.nome); }).join(', ') || 'ninguém vinculado'); }).join('\n');
+    copiar(t);
+  }
+
+  return {
+    pode:pode, tela:tela,
+    recarregar:function(){ if($('modal').classList.contains('show')) return; carregar().then(function(){ if(ABA === 'cobranca') tela(); }, function(){}); },
+    _S:S, _zap:zap
+  };
+})();
 /* OBRA:FIM */</script>
 <script>
 /* ===================================================================== */
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.15.11';
+var APP_VERSION = '2026.12.16.1';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
@@ -2530,10 +2798,11 @@ function abasPermitidas(){
   if(PODE.bm_ver) l.push('bm');
   if(EQUIPE.podeEu()) l.push('eu');
   if(EQUIPE.podeTime()) l.push('time');
+  if(COBRANCA.pode()) l.push('cobranca');   /* 16/12/2026 (0163) */
   return l;
 }
 /* 10/12/2026: cada aba pertence a uma área; a barra de cima troca de área, a de baixo só mostra as abas da área */
-var AREA_DE = { painel:'selecao', avaliacoes:'selecao', comparar:'selecao', vagas:'selecao', perguntas:'selecao', provas:'mao', fornecedores:'forn', bm:'forn', eu:'equipe', time:'equipe' };
+var AREA_DE = { painel:'selecao', avaliacoes:'selecao', comparar:'selecao', vagas:'selecao', perguntas:'selecao', provas:'mao', fornecedores:'forn', bm:'forn', eu:'equipe', time:'equipe', cobranca:'cobranca' };
 function irArea(ar){ var ok = abasPermitidas().filter(function(x){ return AREA_DE[x] === ar; }); if(ok.length) irAba(ok[0]); }
 document.querySelectorAll('#areas button').forEach(function(b){ b.addEventListener('click', function(){ if(AREA_DE[ABA] !== b.getAttribute('data-area')) irArea(b.getAttribute('data-area')); }); });
 function irAba(a){
@@ -2547,7 +2816,7 @@ function irAba(a){
   $('abas').classList.toggle('uma-area', Object.keys(areas).length < 2);
   $('abas').classList.toggle('sem-trilho', ar !== 'selecao');
   /* 15/12/2026: no celular só a área aparece (o título inteiro quebrava em 3 linhas no cabeçalho) */
-  $('nome-mod').innerHTML = '<span class="nm-pre">Avaliações · </span>' + (ar === 'mao' ? 'Mão de obra' : ar === 'forn' ? 'Fornecedores' : ar === 'equipe' ? 'Equipe' : 'Seleção');
+  $('nome-mod').innerHTML = '<span class="nm-pre">Avaliações · </span>' + (ar === 'mao' ? 'Mão de obra' : ar === 'forn' ? 'Fornecedores' : ar === 'equipe' ? 'Equipe' : ar === 'cobranca' ? 'Cobrança' : 'Seleção');
   try { history.replaceState(history.state, '', '#' + a); } catch(e){}
   desenhar();
 }
@@ -2557,6 +2826,7 @@ function desenhar(){
   $('fab').classList.toggle('oculto', !(fabProva || (PODE.aplicar && ['painel','avaliacoes','comparar'].indexOf(ABA) >= 0)));
   if(ABA === 'provas' || ABA === 'fornecedores') return OBRA.tela(ABA);
   if(ABA === 'eu' || ABA === 'time' || ABA === 'bm') return EQUIPE.tela(ABA);
+  if(ABA === 'cobranca') return COBRANCA.tela();
   if(ABA === 'painel') return telaPainel();
   if(ABA === 'avaliacoes') return telaAvaliacoes();
   if(ABA === 'comparar') return telaComparar();
@@ -3598,7 +3868,9 @@ async function iniciar(){
              rh: a.data.rh == null ? !!a.data.ver : !!a.data.rh,
              prova_aplicar:!!a.data.prova_aplicar, prova_ver:!!a.data.prova_ver, forn_avaliar:!!a.data.forn_avaliar, forn_ver:!!a.data.forn_ver,
              /* 0151: Equipe B&M */
-             equipe_auto:!!a.data.equipe_auto, equipe_avaliar:!!a.data.equipe_avaliar, equipe_ver:!!a.data.equipe_ver, bm_ver:!!a.data.bm_ver, bm_pedir:!!a.data.bm_pedir };
+             equipe_auto:!!a.data.equipe_auto, equipe_avaliar:!!a.data.equipe_avaliar, equipe_ver:!!a.data.equipe_ver, bm_ver:!!a.data.bm_ver, bm_pedir:!!a.data.bm_pedir,
+             /* 0163: Cobrança (vê só quem fez e quem falta) */
+             cobrar:!!a.data.cobrar };
     if(!PODE.ver){
       semAcesso('Sem acesso às Avaliações', 'As Avaliações são liberadas por perfil (Cadastros › Permissões). Se você precisa dele, peça à diretoria.');
       return;
@@ -3609,6 +3881,7 @@ async function iniciar(){
     document.querySelectorAll('.so-prova').forEach(function(b){ b.classList.toggle('oculto', !OBRA.podeProva()); });
     document.querySelectorAll('.so-forn').forEach(function(b){ b.classList.toggle('oculto', !OBRA.podeForn() && !PODE.bm_ver); });
     document.querySelectorAll('.so-equipe').forEach(function(b){ b.classList.toggle('oculto', !EQUIPE.podeEu() && !EQUIPE.podeTime()); });
+    document.querySelectorAll('.so-cobrar').forEach(function(b){ b.classList.toggle('oculto', !COBRANCA.pode()); });
     if(!abasPermitidas().length){
       semAcesso('Sem acesso às Avaliações', 'Seu perfil tem o card, mas nenhuma caixa marcada (Cadastros › Permissões › Avaliações). Se você precisa, peça à diretoria.');
       return;
@@ -3625,6 +3898,7 @@ document.addEventListener('visibilitychange', function(){
   if(document.hidden || !PODE.ver || C || ABA === 'rel' || $('modal').classList.contains('show') || Date.now() - D.carregadoEm < 60000) return;
   if(ABA === 'provas' || ABA === 'fornecedores'){ D.carregadoEm = Date.now(); OBRA.recarregar(ABA); return; }
   if(ABA === 'eu' || ABA === 'time' || ABA === 'bm'){ D.carregadoEm = Date.now(); EQUIPE.recarregar(ABA); return; }
+  if(ABA === 'cobranca'){ D.carregadoEm = Date.now(); COBRANCA.recarregar(); return; }
   carregar().then(desenhar, function(){});
 });
 
