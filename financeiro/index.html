@@ -16845,7 +16845,7 @@ ${tomadores.map(t=>`<tr><td>${esc(t.empresa)}</td><td>${esc(t.cnpj||"")}</td><td
     return html;
   };
 })();
-var APP_VERSION = '2026.12.16.1';
+var APP_VERSION = '2026.12.16.2';
 /* 18/11/2026: 2 h sem uso em toda a suíte → encerra a sessão (portal/inatividade.js, que o publicar.js põe no fim da página) */
 var BM_SAIR_INATIVO = 2;
 /* Tradutor de perfis: o core (0033) usa os códigos novos; as telas do
@@ -26998,6 +26998,10 @@ seg+
         (⚙ Configurações › Documentos base).
      9) Solicitação: trocou descrição, insumo ou unidade → a conversão antiga
         (fator, explicação da IA, insumo de antes) sai e o 🤖 volta.
+    16/12/2026 (dono, print): o quadro Preço por item fica ABAIXO de "+ Adicionar fornecedor"
+     (era "+ Adicionar linha" e parecia ser do quadro); o quadro ganha o próprio
+     "+ Adicionar linha" (frete, item que o fornecedor incluiu) e compara o total dos
+     itens com o valor da cotação vencedora: não sobrescreve mais; finalizar exige igual (±R$ 0,05).
    =========================================================================== */
 (function(){
   function cx(a){ var x = window.FIN_ACOES; return (x && typeof x[a] === "boolean") ? x[a] : null; }
@@ -27032,7 +27036,7 @@ seg+
   /* ---- 4) marcas do item no pedido ---- */
   function norm(s){ return String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim(); }
   function naTabela(obra, it){
-    var d = norm(it.descricao); if(!d) return true;
+    var d = norm(it.descricao); if(!d || it.extraCotacao) return true;
     if(it.insumoKey && it.insumoKey !== "__geral__") return true;
     var o = (obra && obra.insumosEstimados) || [];
     if(o.some(function(x){ return !x.geral && norm(x.descricao) === d; })) return true;
@@ -27075,7 +27079,8 @@ seg+
     var h = "";
     var geral = !it.insumoKey || it.insumoKey === "__geral__";
     if(!geral) h += tagControle(p, it, obra);
-    if(geral) h +='<div class="text-xs mt-1"><span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:600">📦 Item geral — sem controle de quantidade</span>' +
+    if(geral && it.extraCotacao) h += '<div class="text-xs mt-1"><span style="background:#e0e7ff;color:#3730a3;border-radius:6px;padding:1px 6px;font-weight:600">➕ Incluído na cotação — sem controle de quantidade</span></div>';
+    else if(geral) h +='<div class="text-xs mt-1"><span style="background:#fef3c7;color:#92400e;border-radius:6px;padding:1px 6px;font-weight:600">📦 Item geral — sem controle de quantidade</span>' +
       (it.insumoAntes ? ' <span class="text-slate-500">pedido como: ' + e(it.insumoAntes) + '</span>' : '') + '</div>';
     if(!naTabela(obra, it)){
       var i = (p.itens || []).indexOf(it);
@@ -27112,19 +27117,35 @@ seg+
   function cotando(p){ return (typeof podeCotarPC === "function" ? podeCotarPC() : false) && ["solicitada", "em_cotacao", "duvida"].indexOf(p.status) >= 0; }
   function totItens(p){ return (p.itens || []).reduce(function(a, it){ return a + (+it.valorUnit > 0 ? (+it.qty || 0) * it.valorUnit : 0); }, 0); }
   function temPreco(p){ return (p.itens || []).some(function(it){ return +it.valorUnit > 0; }); }
+  var DIF_OK = 0.05; /* arredondamento aceito entre a soma dos itens e o valor da proposta */
+  function vencedora(p){ return (p.cotacoes || []).find(function(x){ return x && x.escolhida; }) || null; }
+  function htmlConfere(p){
+    var w = vencedora(p), tot = Math.round(totItens(p) * 100) / 100;
+    if(!w) return '<span class="text-slate-500">Marque a cotação vencedora (coluna Venc.) para conferir o total.</span>';
+    if(!(+w.valor > 0)) return '<span class="text-slate-500">Vencedora: ' + e(w.fornecedor || "—") + ' sem valor: o total dos itens será usado.</span>';
+    var d = Math.round((tot - w.valor) * 100) / 100;
+    var ok = Math.abs(d) <= DIF_OK;
+    return 'Cotação vencedora (' + e(w.fornecedor || "—") + '): <b>' + brl(w.valor) + '</b> · ' +
+      (ok ? '<b style="color:#15803d">✓ confere</b>' : '<b style="color:#b91c1c">diferença ' + brl(d) + '</b>');
+  }
   function boxPrecos(p){
     var edit = cotando(p);
     if(!edit && !temPreco(p)) return "";
     var linhas = (p.itens || []).map(function(it, i){
-      var vu = +it.valorUnit > 0 ? +it.valorUnit : 0;
-      return '<tr class="border-b"><td class="py-1.5">' + e(it.descricao) + '</td><td class="text-right pr-2">' + e(it.qty) + '</td><td class="text-center">' + e(it.unidade) + '</td>' +
+      var vu = +it.valorUnit > 0 ? +it.valorUnit : 0, x = it.extraCotacao && edit;
+      var ip = function(k, v, w, al){ return '<input data-bm-x' + k + '="' + i + '" value="' + e(v) + '" class="' + w + ' border rounded px-2 py-1 text-sm ' + (al || "") + '"/>'; };
+      return '<tr class="border-b"><td class="py-1.5">' + (x ? ip("d", it.descricao, "w-full", "") : e(it.descricao) + (it.extraCotacao ? ' <span class="text-xs text-indigo-600">(incluído na cotação)</span>' : '')) + '</td>' +
+        '<td class="text-right pr-2">' + (x ? ip("q", it.qty, "w-20", "text-right") : e(it.qty)) + '</td><td class="text-center">' + (x ? ip("u", it.unidade, "w-16", "text-center") : e(it.unidade)) + '</td>' +
         '<td class="text-right">' + (edit ? '<input data-bm-pu="' + i + '" inputmode="decimal" value="' + (vu ? un2(vu) : "") + '" placeholder="0,00" class="w-28 border rounded px-2 py-1 text-sm text-right"/>' : brl(vu)) + '</td>' +
-        '<td class="text-right pl-2 font-semibold" data-bm-pt="' + i + '">' + (vu ? brl(vu * (+it.qty || 0)) : "—") + '</td></tr>';
+        '<td class="text-right pl-2 font-semibold whitespace-nowrap" data-bm-pt="' + i + '">' + (vu ? brl(vu * (+it.qty || 0)) : "—") + '</td>' +
+        '<td class="text-center w-6">' + (x ? '<button type="button" data-bm-xdel="' + i + '" class="text-red-500" title="Tirar linha">x</button>' : '') + '</td></tr>';
     }).join("");
     return '<div class="mt-2 mb-3 border rounded-lg p-3 bg-slate-50" id="bm-precos"><p class="text-sm font-semibold text-indigo-700 mb-1">💲 Preço por item (cotação vencedora)</p>' +
-      (edit ? '<p class="text-xs text-slate-500 mb-2">Preencha o preço unitário de cada item: o valor da vencedora passa a ser a soma e a Autorização de Compra sai com unitário e total.</p>' : '') +
-      '<div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs uppercase text-slate-500 border-b"><tr><th class="text-left py-1">Material</th><th class="text-right pr-2">Qtd</th><th class="text-center">Un</th><th class="text-right">Vl. unit.</th><th class="text-right pl-2">Total</th></tr></thead><tbody>' + linhas +
-      '</tbody><tfoot><tr><td colspan="4" class="text-right pt-2 font-semibold">Total dos itens</td><td class="text-right pl-2 pt-2 font-bold" id="bm-precos-tot">' + brl(totItens(p)) + '</td></tr></tfoot></table></div></div>';
+      (edit ? '<p class="text-xs text-slate-500 mb-2">Preencha o preço unitário de cada item. A soma tem de bater com o valor da cotação vencedora; frete ou item que o fornecedor incluiu entra em "+ Adicionar linha". A Autorização de Compra sai com unitário e total.</p>' : '') +
+      '<div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs uppercase text-slate-500 border-b"><tr><th class="text-left py-1">Material</th><th class="text-right pr-2">Qtd</th><th class="text-center">Un</th><th class="text-right">Vl. unit.</th><th class="text-right pl-2">Total</th><th></th></tr></thead><tbody>' + linhas +
+      '</tbody><tfoot><tr><td colspan="4" class="text-right pt-2 font-semibold">Total dos itens</td><td class="text-right pl-2 pt-2 font-bold whitespace-nowrap" id="bm-precos-tot">' + brl(totItens(p)) + '</td><td></td></tr>' +
+      '<tr><td colspan="6" class="text-right pt-1 text-xs" id="bm-precos-conf">' + htmlConfere(p) + '</td></tr></tfoot></table></div>' +
+      (edit ? '<button type="button" id="bm-precos-add" class="text-xs text-indigo-600 font-semibold mt-2">+ Adicionar linha</button>' : '') + '</div>';
   }
   window.bmItensAF = function(p){
     var it = p.itens || [];
@@ -27233,8 +27254,14 @@ seg+
                .split('<td class="px-1"><input data-cot="valor"').join('<td class="px-1" style="width:10rem"><input data-cot="valor"')
                .split('class="w-28 border rounded px-2 py-1 text-sm text-right cot-val-edit"').join('class="w-full border rounded px-2 py-1 text-sm text-right cot-val-edit"')
                .split('<td class="text-right pr-6 whitespace-nowrap">').join('<td class="text-right pr-2 whitespace-nowrap">');
+    html = html.split('font-semibold mb-3">+ Adicionar linha</button>').join('font-semibold mb-3">+ Adicionar fornecedor</button>');
     var c = html.indexOf('id="cot-rows"');
-    if(c >= 0){ var f = html.indexOf("</table></div>", c); if(f >= 0){ f += "</table></div>".length; html = html.slice(0, f) + boxPrecos(p) + html.slice(f); } }
+    if(c >= 0){
+      var fi = html.indexOf('<input id="cot-imp-file"', c), f = -1;
+      if(fi >= 0){ f = html.indexOf("/>", fi); if(f >= 0) f += 2; }
+      if(f < 0){ f = html.indexOf("</table></div>", c); if(f >= 0) f += "</table></div>".length; }
+      if(f >= 0) html = html.slice(0, f) + boxPrecos(p) + html.slice(f);
+    }
     return html;
   };
   function rotaId(){ try{ return (typeof R !== "undefined" && R && R.params && R.params.id) || null; }catch(_){ return null; } }
@@ -27247,31 +27274,62 @@ seg+
     var b2 = document.getElementById("bm-xls-cc"); if(b2) b2.onclick = function(){ excelConstrucompras(p).catch(function(err){ alert("Não consegui gerar o Excel: " + (err.message || err)); }); };
     document.querySelectorAll("[data-bm-cadins]").forEach(function(b){ b.onclick = function(){ modalInsumo(p, +b.getAttribute("data-bm-cadins")); }; });
     var bx = document.getElementById("bm-precos");
+    var atuConf = function(){
+      var tt = document.getElementById("bm-precos-tot"); if(tt) tt.textContent = brl(Math.round(totItens(p) * 100) / 100);
+      var cf = document.getElementById("bm-precos-conf"); if(cf) cf.innerHTML = htmlConfere(p);
+    };
+    var linhaTot = function(i){
+      var it = (p.itens || [])[i], pt = bx && bx.querySelector('[data-bm-pt="' + i + '"]');
+      if(it && pt) pt.textContent = +it.valorUnit > 0 ? brl(it.valorUnit * (+it.qty || 0)) : "—";
+    };
     if(bx) bx.addEventListener("change", function(ev){
-      var t = ev.target; if(!t.hasAttribute || !t.hasAttribute("data-bm-pu")) return;
-      var i = +t.getAttribute("data-bm-pu"), it = (p.itens || [])[i]; if(!it) return;
-      var v = num(t.value); if(v > 0) it.valorUnit = Math.round(v * 10000) / 10000; else delete it.valorUnit;
-      t.value = v > 0 ? un2(it.valorUnit) : "";
-      var pt = bx.querySelector('[data-bm-pt="' + i + '"]'); if(pt) pt.textContent = v > 0 ? brl(it.valorUnit * (+it.qty || 0)) : "—";
-      var tot = Math.round(totItens(p) * 100) / 100;
-      var tt = document.getElementById("bm-precos-tot"); if(tt) tt.textContent = brl(tot);
-      var wi = (p.cotacoes || []).findIndex(function(x){ return x && x.escolhida; });
-      if(wi >= 0 && tot > 0){
-        p.cotacoes[wi].valor = tot;
-        var inp = document.querySelector('#cot-rows input[data-cot="valor"][data-ci="' + wi + '"]');
-        if(inp) inp.value = fmtBRLInput(Math.round(tot * 100).toString());
-      }
+      var t = ev.target; if(!t.getAttribute) return;
+      var k = ["pu", "xd", "xq", "xu"].find(function(a){ return t.hasAttribute("data-bm-" + a); }); if(!k) return;
+      var i = +t.getAttribute("data-bm-" + k), it = (p.itens || [])[i]; if(!it) return;
+      if(k === "pu"){
+        var v = num(t.value); if(v > 0) it.valorUnit = Math.round(v * 10000) / 10000; else delete it.valorUnit;
+        t.value = v > 0 ? un2(it.valorUnit) : "";
+      } else if(k === "xd") it.descricao = t.value.trim();
+      else if(k === "xu") it.unidade = t.value.trim();
+      else { it.qty = num(t.value); t.value = it.qty || ""; }
+      linhaTot(i); atuConf();
       if(p.status === "solicitada") p.status = "em_cotacao";
       save();
     });
+    if(bx) bx.addEventListener("click", function(ev){
+      var t = ev.target; if(!t.closest) return;
+      if(t.closest("#bm-precos-add")){
+        p.itens = p.itens || [];
+        p.itens.push({descricao:"Frete", qty:1, unidade:"vb", insumoKey:"__geral__", insumoGeral:true, extraCotacao:true});
+        p.historico = p.historico || [];
+        p.historico.push({acao:"Linha incluída no preço por item (cotação)", por:quem(), em:Date.now()});
+        if(p.status === "solicitada") p.status = "em_cotacao";
+        save(); render(); return;
+      }
+      var d = t.closest("[data-bm-xdel]"); if(!d) return;
+      var i = +d.getAttribute("data-bm-xdel"), it = (p.itens || [])[i]; if(!it || !it.extraCotacao) return;
+      if(!confirm('Tirar a linha "' + (it.descricao || "") + '"?')) return;
+      p.itens.splice(i, 1);
+      p.historico = p.historico || [];
+      p.historico.push({acao:"Linha tirada do preço por item: " + (it.descricao || ""), por:quem(), em:Date.now()});
+      save(); render();
+    });
+    /* valor ou vencedora mudou na tabela de cotações → atualiza a conferência (depois do handler original) */
+    var cr = document.getElementById("cot-rows"); if(cr && bx) cr.addEventListener("change", function(){ setTimeout(atuConf, 0); });
     var bFin = document.getElementById("btn-finalizar-cot");
     if(bFin && bFin.onclick){
       var _fin = bFin.onclick;
       bFin.onclick = function(ev){
         var falta = (p.itens || []).filter(function(it){ return !(+it.valorUnit > 0); });
         if(falta.length) return alert("Preencha o preço unitário de todos os itens (quadro 💲 Preço por item). Faltam " + falta.length + ".");
-        var win = (p.cotacoes || []).find(function(x){ return x && x.escolhida; });
-        if(win) win.valor = Math.round(totItens(p) * 100) / 100;
+        var falta2 = (p.itens || []).filter(function(it){ return it.extraCotacao && (!it.descricao || !(+it.qty > 0)); });
+        if(falta2.length) return alert("Linha incluída na cotação sem descrição ou quantidade.");
+        var win = vencedora(p);
+        if(!win) return alert("Marque a cotação vencedora (coluna Venc.).");
+        var tot = Math.round(totItens(p) * 100) / 100;
+        if(!(+win.valor > 0)) win.valor = tot;
+        else if(Math.abs(tot - win.valor) > DIF_OK) return alert("O total dos itens (" + brl(tot) + ") não bate com o valor da cotação vencedora (" + brl(win.valor) + "). Diferença: " + brl(tot - win.valor) + ".\n\nConfira os preços unitários. Se a proposta tem frete ou outro item, use \"+ Adicionar linha\" no quadro 💲 Preço por item.");
+        win.valor = tot;
         return _fin.call(this, ev);
       };
     }

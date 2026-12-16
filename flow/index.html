@@ -1770,7 +1770,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1791,7 +1791,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1808,7 +1808,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.15.18</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1936,7 +1936,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.15.18';
+var APP_VERSAO = '2026.12.16.1';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
@@ -8255,6 +8255,7 @@ function comPapel(p){
    Permissões. */
 CADASTROS_NO_PORTAL = true;
 gereUsuarios = function(){ return false; };
+var PM_FLOW = null, PRE_TUDO = null;
 function carregarPermissoesFlow(){
   /* lista (mesmo vazia) = tabela lida; nulo = erro (tabela ausente, sem rede):
      aí vale a regra de antes. Vazio é estado válido — o dono desmarcou tudo. */
@@ -8266,6 +8267,7 @@ function carregarPermissoesFlow(){
   ]).then(function(r){
     if(r[0]) r[0].forEach(function(x){ NOME_PERFIL[x.codigo] = x.nome; });
     if(r[1]){ ACOES_FLOW = {}; r[1].forEach(function(x){ (ACOES_FLOW[x.perfil] = ACOES_FLOW[x.perfil] || {})[x.acao] = true; }); }
+    PM_FLOW = r[2];
     if(r[2] && r[2].length){ PERFIS_FLOW = {}; r[2].forEach(function(x){ PERFIS_FLOW[x.perfil] = true; }); }
   });
 }
@@ -9667,6 +9669,12 @@ $('btn-dados').addEventListener('click', function(){
 function iniciar(sessao){
   if(!sessao){ telaLogin(); return; }
   SESSAO = sessao;
+  /* 16/12/2026 (dono: "delay p/ entrar"): a lista, as permissões e a própria pessoa
+     começam a vir JÁ, junto com os portões (senha/2FA) — antes eram 5 idas ao
+     servidor em fila antes do esqueleto. O RLS continua protegendo os dados. */
+  PRE_TUDO = carregarTudo(); PRE_TUDO.catch(function(){});   /* sempre nova: outra sessão não herda a carga */
+  var PRE_PERM = carregarPermissoesFlow();
+  var PRE_EU = sb.schema('core').from('pessoas').select(CAMPOS_COLAB).eq('id', sessao.user.id).maybeSingle();
   if(location.hash.indexOf('access_token') >= 0)
     history.replaceState(null,'',location.pathname+location.search);
 
@@ -9691,7 +9699,7 @@ function iniciar(sessao){
   /* O cadastro é fechado: quem cria o perfil é a função core-criar-usuario.
      Não existe mais insert aqui — o RLS barraria de qualquer jeito, e o
      usuário cairia numa tela de erro sem instrução. */
-  sb.schema('core').from('pessoas').select(CAMPOS_COLAB).eq('id', sessao.user.id).maybeSingle()
+  Promise.resolve(PRE_EU)
     .then(function(r){
       if(r.error) throw r.error;
       if(!r.data){
@@ -9699,7 +9707,7 @@ function iniciar(sessao){
           'Peça à Diretoria ou ao TI para cadastrar você no portal, na engrenagem › <b>Cadastros › Pessoas</b>.</span>');
         return sb.auth.signOut().then(function(){ return null; });
       }
-      return carregarPermissoesFlow().then(function(){ return comPapel(r.data); });
+      return PRE_PERM.then(function(){ return comPapel(r.data); });
     })
     .then(function(perfil){
       if(perfil === null) return;          // já mostrou a tela de login e saiu
@@ -9716,10 +9724,10 @@ function iniciar(sessao){
       /* Tela de Permissões do portal (0025): o perfil sem o Flow marcado não
          entra, mesmo com o link. Se a consulta falhar, deixa entrar — quem
          protege os dados é o RLS; isto é o "não é pra você" da tela. */
-      return sb.schema('core').from('perfil_modulos').select('modulo')
-        .eq('perfil', perfil.perfil).eq('modulo', 'flow')
+      /* a lista de perfis com o Flow já veio em carregarPermissoesFlow (PM_FLOW) */
+      return Promise.resolve({ data: Array.isArray(PM_FLOW) ? PM_FLOW.filter(function(x){ return x.perfil === perfil.perfil; }) : null })
         .then(function(pm){
-          if(pm && !pm.error && Array.isArray(pm.data) && pm.data.length === 0){
+          if(pm && Array.isArray(pm.data) && pm.data.length === 0){
             $('carregando').innerHTML = '<div class="caixa-aviso"><h1>Sem acesso ao Flow</h1>'+
               '<p>Seu perfil não tem o Flow liberado. Se precisar, peça à diretoria ou à TI.</p>'+
               '<p style="margin-top:12px"><a href="../">Voltar ao portal</a></p></div>';
@@ -9762,11 +9770,13 @@ function iniciar(sessao){
           '<p>O servidor não respondeu em 8 segundos. Confira a internet da obra.</p>'+
           '<button type="button" onclick="location.reload()">Tentar de novo</button></div>';
       }, 8000);
-      return carregarTudo().then(function(){
+      var carga = PRE_TUDO || carregarTudo(); PRE_TUDO = null;
+      var sino = Sino.carregar();
+      return carga.then(function(){
         pronto = true; clearTimeout(oito);
         $('carregando').classList.add('oculto');
         $('app-todo').classList.remove('oculto');
-        return Sino.carregar().then(function(){
+        return sino.then(function(){
         desenhar();
         Sino.atualizar();
         ligarTempoReal();
