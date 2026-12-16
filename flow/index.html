@@ -1770,7 +1770,7 @@
     </div>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1791,7 +1791,7 @@
     <div id="msg-nova-senha" class="dica" style="margin-top:14px;text-align:center"></div>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1808,7 +1808,7 @@
     </form>
     
     <div class="rodape">
-      <span class="v">v2026.12.16.1</span> · © Brandão &amp; Marmo
+      <span class="v">v2026.12.16.2</span> · © Brandão &amp; Marmo
     </div>
   </div>
 </div>
@@ -1818,7 +1818,9 @@
 
 <!-- Trocar de pessoa só existe na versão local de teste. Na publicada o
      login decide quem você é: o _prod.js esconde isto. -->
-<div class="troca" id="troca">
+<!-- 16/12/2026 (dono, print): nasce escondida — antes só sumia depois da carga e, nesse meio
+     tempo, empurrava o topo por cima da busca (o main é fixo em top:var(--topo)) -->
+<div class="troca oculto" id="troca">
   <span>Usando como:</span>
   <select id="quem"></select>
 </div>
@@ -1936,7 +1938,7 @@ if(SUPABASE_URL.indexOf('COLE_AQUI') === 0 || SUPABASE_KEY.indexOf('COLE_AQUI') 
 
 /* Versão. Uma constante só, referenciada em todo lugar — no BeMer ela
    vive em cinco pontos e vive dessincronizada. Formato AAAA.MM.DD.N. */
-var APP_VERSAO = '2026.12.16.1';
+var APP_VERSAO = '2026.12.16.2';
 
 var APP_NOME = 'BeMer FLOW';
 var APP_SUB  = 'Pendências entre escritório e obra';
