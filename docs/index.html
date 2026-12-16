@@ -777,7 +777,7 @@
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
 <!-- VERSÃO DO APP — atualize a cada deploy (formato: AAAA.MM.DD.N) -->
-<meta name="app-version" content="2026.12.15.229">
+<meta name="app-version" content="2026.12.16.230">
 <!-- 29/09/2026: o Docs mudou para bemer.brandaoemarmo.com.br/docs/. O endereço antigo
      serve este mesmo arquivo e manda para o novo — MAS só com a fila offline da
      portaria vazia: ela fica no aparelho, presa ao endereço antigo; mudar antes
@@ -4311,6 +4311,9 @@ function escopoMaquinas(){
    Para anunciar algo novo: acrescente UM item no topo da lista. Só isso.
    ========================================================================= */
 const NOVIDADES = [
+  {v:'2026.12.16.230', d:'16/12/2026', t:'Histograma semanal mais simples',
+   txt:'O histograma semanal não pede mais Engenheiro Residente nem Administrativo, já abre na semana em curso e, se a obra ainda não tinha portaria naquela semana, avisa desde quando ela tem.',
+   perfis:['sesmt','coord_sesmt','diretoria','ti','tst','engenheiro','coordenador']},
   {v:'2026.12.15.226', d:'15/12/2026', t:'Melhor no celular',
    txt:'No celular, as tabelas viram cartões (cada linha mostra todos os campos, um embaixo do outro), os filtros ficam num botão 🔍 Filtros e a tela não afasta mais o zoom sozinha.',
    perfis:null},
@@ -16996,12 +16999,25 @@ function abrirEfetivoMensal(){
    no dia (horário de Brasília), como no mensal. A B&M (empresa da casa) vem
    primeiro e ENTRA no total (a planilha da obra soma tudo).
    MÉDIA = total da semana ÷ dias com efetivo (a planilha mostrava só o 1º dia).
-   Engenheiro Residente vem da obra; Administrativo é digitado (não há campo).
+   16/12/2026 (v.230, dono): sem Engenheiro Residente / Administrativo no
+   cabeçalho ("qual o sentido? tira isso"). Semana padrão = a da semana em
+   curso (seg–sex → sexta desta semana; sáb/dom → a sexta que passou): a obra
+   que começou a usar a portaria na segunda (Maternidade, 14/12) saía vazia.
+   Sem leitura na semana, o aviso diz desde quando a obra tem portaria.
    ========================================================================= */
 function _hsSextaAte(iso){
   const d = new Date(iso+'T12:00:00'); const dow = d.getDay();      // 5 = sexta
   d.setDate(d.getDate() - ((dow - 5 + 7) % 7));
   return _oiISO(d);
+}
+function _hsSemanaPadrao(iso){                                    // seg–sex: a sexta desta semana; sáb/dom: a que passou
+  const d = new Date(iso+'T12:00:00'); const dow = d.getDay();
+  if(dow>=1 && dow<=4) d.setDate(d.getDate() + (5-dow));
+  return _hsSextaAte(_oiISO(d));
+}
+async function _hsPrimeiraLeitura(obraId){
+  try{ const r = await sb.from('acessos').select('momento').eq('obra_id',obraId).order('momento').limit(1);
+       const m = r && r.data && r.data[0] && r.data[0].momento; return m ? new Date(new Date(m).getTime()-3*3600000).toISOString().slice(0,10) : null; }catch(e){ return null; }
 }
 function _hsDias(sextaISO){
   const out = []; const f = new Date(sextaISO+'T12:00:00');
@@ -17051,10 +17067,8 @@ function abrirHistogramaSemanal(){
   showModal('📊 Histograma semanal', `
     <div style="font-size:12px;color:var(--muted);margin-bottom:12px">Presença por empresa de sábado a sexta, com total, média e gráfico — igual à planilha da obra.</div>
     <div class="grid-2">
-      <div class="form-group"><label>Obra</label><select id="hs_obra" onchange="_hsEngPadrao()">${obras.map(o=>`<option value="${o.id}" ${String(o.id)===sel?'selected':''}>${escapeHtml(o.nome)}${o.ativa===false?' (arquivada)':''}</option>`).join('')}</select></div>
-      <div class="form-group"><label>Semana que termina na sexta</label><input type="date" id="hs_sexta" value="${_hsSextaAte(hoje())}" onchange="this.value=_hsSextaAte(this.value)"></div>
-      <div class="form-group"><label>Engenheiro Residente</label><input id="hs_eng"></div>
-      <div class="form-group"><label>Administrativo</label><input id="hs_adm" placeholder="opcional"></div>
+      <div class="form-group"><label>Obra</label><select id="hs_obra">${obras.map(o=>`<option value="${o.id}" ${String(o.id)===sel?'selected':''}>${escapeHtml(o.nome)}${o.ativa===false?' (arquivada)':''}</option>`).join('')}</select></div>
+      <div class="form-group"><label>Semana que termina na sexta</label><input type="date" id="hs_sexta" value="${_hsSemanaPadrao(hoje())}" onchange="this.value=_hsSextaAte(this.value)"></div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button class="btn btn-primary" onclick="histogramaSemanal('ver')">👁️ Visualizar</button>
@@ -17063,18 +17077,12 @@ function abrirHistogramaSemanal(){
     </div>
     <div id="hs_status" style="font-size:12px;color:var(--muted);margin-top:8px"></div>
   `, null, [], true);
-  _hsEngPadrao();
-}
-function _hsEngPadrao(){
-  const o = DB.obras.find(x=>String(x.id)===String(val('hs_obra')));
-  const u = o && o.engenheiroId ? (DB.usuarios||[]).find(x=>x.id===o.engenheiroId) : null;
-  const el = document.getElementById('hs_eng'); if(el) el.value = u ? String(u.nome||'').split(' ')[0] : '';
 }
 async function histogramaSemanal(fmt){
   const obraId = parseInt(val('hs_obra')); const sexta = _hsSextaAte(val('hs_sexta')||hoje());
   if(!obraId){ toast('Escolha a obra','err'); return; }
   const obra = DB.obras.find(o=>o.id===obraId);
-  const cab = {eng: val('hs_eng')||'', adm: val('hs_adm')||''};
+  const cab = {};
   const st = document.getElementById('hs_status'); if(st) st.textContent='⏳ Gerando…';
   let w = null;
   if(fmt==='print'){
@@ -17089,7 +17097,10 @@ async function histogramaSemanal(fmt){
     if(fmt==='xlsx') await _hsXlsx(dados, obra, cab, nomeArq);
     else if(fmt==='ver') _abrirVisor('Histograma semanal — '+(obra?.nome||''), html, {largura:820, excel:function(){ return _hsXlsx(dados, obra, cab, nomeArq); }});
     else { try{ w.document.open(); }catch(e){} w.document.write(html); w.document.close(); _imprimirQuandoCarregar(w); }
-    if(st) st.textContent = dados.linhas.length ? '' : 'Sem registros de portaria nessa semana.';
+    if(st){ st.textContent = ''; if(!dados.linhas.length){ const p = await _hsPrimeiraLeitura(obraId);
+      st.textContent = !p ? 'Esta obra ainda não tem nenhuma leitura da portaria — o histograma conta só a portaria.'
+        : p > dados.dias[6] ? 'Sem leitura nessa semana: a portaria desta obra começou em '+_hsBR(p)+'. Escolha uma semana a partir daí.'
+        : 'Sem registros de portaria nessa semana.'; } }
   }catch(e){ console.error('histogramaSemanal',e); if(w) try{ w.close(); }catch(_){}; if(st) st.textContent=''; toast('Erro ao gerar: '+(e.message||e),'err'); }
 }
 const _HS_DOW = ['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'];
@@ -17134,7 +17145,7 @@ function _hsHtml(dados, obra, cab, nomeArq){
     '.graf{border:1px solid #333;border-top:0;padding:10px 6px 4px;page-break-inside:avoid}.rod{font-family:Arial;font-size:9px;color:#6b7280;margin-top:6px}'+
     '</style></head><body>'+
     '<div class="topo"><img src="data:image/png;base64,'+LOGO_BM_B64+'" alt="Brandão &amp; Marmo"><h1>HISTOGRAMA SEMANAL</h1><div></div></div>'+
-    '<div class="info"><div>Projeto: '+escH(String(obra?.nome||'').toUpperCase())+'<br>Engenheiro Residente: '+escH(cab.eng)+'<br>Administrativo : '+escH(cab.adm)+'</div>'+
+    '<div class="info"><div>Projeto: '+escH(String(obra?.nome||'').toUpperCase())+'</div>'+
     '<div class="d"><span>Versão</span><span style="text-align:right">1</span><span>Data:</span><span style="text-align:right">'+_hsBR(dados.dias[6])+'</span></div></div>'+
     '<table><thead>'+
     '<tr class="h1"><th class="l" colspan="2">Dias da Semana</th>'+dados.dias.map(function(d){ return '<th>'+_HS_DOW[new Date(d+'T12:00:00').getDay()]+'</th>'; }).join('')+'</tr>'+
@@ -17153,8 +17164,8 @@ async function _hsXlsx(dados, obra, cab, nomeArq){
   const aoa = [];
   aoa.push(['HISTOGRAMA SEMANAL']);
   aoa.push(['Projeto: '+(obra?.nome||''), '', '', '', '', '', '', 'Versão', 1]);
-  aoa.push(['Engenheiro Residente: '+cab.eng, '', '', '', '', '', '', 'Data:', _hsBR(dados.dias[6])]);
-  aoa.push(['Administrativo : '+cab.adm]);
+  aoa.push(['', '', '', '', '', '', '', 'Data:', _hsBR(dados.dias[6])]);
+  aoa.push([]);
   aoa.push(['Dias da Semana', ''].concat(dados.dias.map(function(d){ return _HS_DOW[new Date(d+'T12:00:00').getDay()]; })));
   aoa.push(['Cód.', 'Descrição'].concat(dados.dias.map(_hsBR)));
   const r0 = aoa.length;
