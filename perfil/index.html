@@ -2090,14 +2090,17 @@ window.EQUIPE = (function(){
   /* ---------------- Equipe ---------------- */
   async function telaTime(){
     if(!S.lista || !S.av){ carregando(); try { await Promise.all([carregarLista(), carregarAv()]); } catch(e){ return falhou(e); } if(ABA !== 'time') return; }
-    var l = S.lista, feitas = l.filter(function(x){ return x.auto_feita; }).length;
+    /* 16/12/2026 (0164, dono: "contagem furada"): só conta quem PODE se autoavaliar (caixa equipe_auto); banco antigo sem a coluna = todos */
+    var l = S.lista, pa = function(x){ return x.pode_auto !== false; };
+    var aptos = l.filter(function(x){ return pa(x) || x.auto_feita; }), feitas = l.filter(function(x){ return x.auto_feita; }).length, semCx = l.length - aptos.length;
     $('main').innerHTML = '<div class="cab"><h1>Equipe</h1><span class="selo cinza">' + ano() + '</span></div>' + chips('time')
       + '<p class="area-intro">' + (PODE.equipe_avaliar ? 'Avalie as pessoas com quem você trabalha, uma vez por ano. ' : '')
       + '<b>Confidencial: só a Diretoria vê as avaliações; a pessoa avaliada não vê.</b>' + (PODE.equipe_ver ? ' Você vê todas, as notas e quem ainda não se avaliou.' : '') + '</p>'
       + (PODE.equipe_ver ? '<div class="blocos fv-blocos">'
-          + '<button type="button" class="bloco' + (S.sit === 'sem_auto' ? ' on' : '') + '" data-sit="sem_auto"><div class="v">' + (l.length - feitas) + '</div><div class="r">ainda não se avaliaram</div></button>'
+          + '<button type="button" class="bloco' + (S.sit === 'sem_auto' ? ' on' : '') + '" data-sit="sem_auto"><div class="v">' + (aptos.length - feitas) + '</div><div class="r">ainda não se avaliaram' + (aptos.length ? ' (de ' + aptos.length + ')' : '') + '</div></button>'
           + '<button type="button" class="bloco ok' + (S.sit === 'com_auto' ? ' on' : '') + '" data-sit="com_auto"><div class="v">' + feitas + '</div><div class="r">já se avaliaram</div></button>'
-          + '<button type="button" class="bloco' + (S.sit === 'sem_outro' ? ' on' : '') + '" data-sit="sem_outro"><div class="v">' + l.filter(function(x){ return !x.n_recebidas; }).length + '</div><div class="r">sem avaliação de gestor/colega</div></button></div>' : '')
+          + '<button type="button" class="bloco' + (S.sit === 'sem_outro' ? ' on' : '') + '" data-sit="sem_outro"><div class="v">' + l.filter(function(x){ return !x.n_recebidas; }).length + '</div><div class="r">sem avaliação de gestor/colega</div></button></div>'
+          + (semCx ? '<div class="pv-aviso" style="border-color:#FE9400;background:#fff7ed;color:#9a3412;margin-bottom:12px"><b>' + (semCx === l.length ? 'Ninguém tem' : semCx + ' pessoa(s) sem') + ' permissão para se autoavaliar.</b> ' + (semCx === l.length ? 'Por isso a conta acima está zerada.' : 'Ficam fora da conta acima.') + ' Para liberar: Cadastros › Permissões › Avaliações › “Fazer a própria avaliação”.</div>' : '') : '')
       + '<div class="busca fv-busca"><input type="search" id="eq-busca" placeholder="Buscar pessoa, cargo ou departamento" value="' + esc(S.busca) + '"></div>'
       + '<div id="eq-lista"></div>';
     ligarChips();
@@ -2109,7 +2112,7 @@ window.EQUIPE = (function(){
     var el = $('eq-lista'); if(!el) return;
     var b = sem(S.busca);
     var l = S.lista.filter(function(x){
-      if(S.sit === 'sem_auto' && x.auto_feita) return false;
+      if(S.sit === 'sem_auto' && (x.auto_feita || x.pode_auto === false)) return false;
       if(S.sit === 'com_auto' && !x.auto_feita) return false;
       if(S.sit === 'sem_outro' && x.n_recebidas) return false;
       return !b || sem(x.nome + ' ' + (x.cargo || '') + ' ' + x.depto).indexOf(b) >= 0;
@@ -2121,7 +2124,7 @@ window.EQUIPE = (function(){
       return '<div class="card"><h2>' + esc(d) + '</h2><div class="lista">' + grupos[d].map(function(x){
         var eu = x.pessoa_id === EU.id;
         var info = (x.cargo ? esc(x.cargo) + ' · ' : '')
-          + (!PODE.equipe_ver ? '' : x.auto_feita ? '<span class="eq-ok">✓ se avaliou</span>' : '<span class="eq-falta">não se avaliou</span>')
+          + (!PODE.equipe_ver ? '' : x.auto_feita ? '<span class="eq-ok">✓ se avaliou</span>' : x.pode_auto === false ? '<span class="dica">sem permissão para se autoavaliar</span>' : '<span class="eq-falta">não se avaliou</span>')
           + (PODE.equipe_ver ? ' · ' + (x.n_recebidas ? 'recebeu ' + x.n_recebidas + ' · média ' + nota(x.media_recebidas) : 'ninguém avaliou') + ' · <b>avaliou ' + (x.n_feitas || 0) + ' pessoa(s)</b>' : '');
         var bts = (PODE.equipe_ver ? '<button type="button" class="btn btn-sm btn-secondary" data-ver="' + x.pessoa_id + '">Ver</button>' : '')
           + (PODE.equipe_avaliar && !eu ? '<button type="button" class="btn btn-sm ' + (x.minha_id ? 'btn-secondary' : 'btn-primary') + '" data-av="' + x.pessoa_id + '">' + (x.minha_id ? 'Editar a minha' : 'Avaliar') + '</button>' : '');
@@ -2316,9 +2319,12 @@ window.COBRANCA = (function(){
   function lista(){
     var el = $('cb-lista'); if(!el) return;
     var l = filtrar(itens());
-    if(!l.length){ el.innerHTML = '<div class="vazio">' + (S.sit === 'falta' ? 'Ninguém em falta com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
+    /* 0164: quem não tem a caixa da autoavaliação fica fora da conta — e a tela diz quantos são */
+    var semCx = S.frente === 'equipe' ? (S.d.equipe_sem_caixa || 0) : 0;
+    var aviso = semCx ? '<div class="pv-aviso" style="border-color:#FE9400;background:#fff7ed;color:#9a3412;margin-bottom:12px"><b>' + (!(S.d.equipe || []).length ? 'Ninguém tem permissão para se autoavaliar (' + semCx + ' pessoas).' : semCx + ' pessoa(s) sem permissão para se autoavaliar — não entram na conta.') + '</b> Quem libera é a Diretoria: Cadastros › Permissões › Avaliações › “Fazer a própria avaliação”.</div>' : '';
+    if(!l.length){ el.innerHTML = aviso + '<div class="vazio">' + (S.sit === 'falta' ? 'Ninguém em falta com esse filtro. 👍' : 'Nada com esse filtro.') + '</div>'; return; }
     if(S.frente === 'forn' && S.vista === 'pessoa') el.innerHTML = porPessoa(l);
-    else if(S.frente === 'equipe') el.innerHTML = porDepto(l);
+    else if(S.frente === 'equipe') el.innerHTML = aviso + porDepto(l);
     else el.innerHTML = porObra(l);
     el.querySelectorAll('[data-cb]').forEach(function(b){ b.addEventListener('click', function(){ acaoCobrar(b.getAttribute('data-cb')); }); });
   }
@@ -2479,7 +2485,7 @@ window.COBRANCA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.16.1';
+var APP_VERSION = '2026.12.16.2';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
