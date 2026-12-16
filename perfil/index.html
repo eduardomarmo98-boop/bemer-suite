@@ -1826,7 +1826,7 @@ window.OBRA = (function(){
       await carregarForn(); if(ABA === 'fornecedores') desenharFornLista();
     }
     var url = location.origin + location.pathname.replace(/[^\/]*$/, '') + 'fornecedor.html#t=' + tok;
-    var msg = 'Olá! Aqui é da Brandão & Marmo. Gostaríamos da sua avaliação sobre como foi trabalhar com a nossa equipe na obra ' + x.obra_nome + '. Leva 2 minutos: ' + url;
+    var msg = 'Olá! Gostaríamos da sua avaliação sobre como foi trabalhar com a equipe da Brandão & Marmo na obra ' + x.obra_nome + '. Leva 2 minutos: ' + url;
     abrirModal('Avaliação da B&M · ' + x.empresa_nome,
       '<p class="dica">Mande este link para a <b>' + esc(x.empresa_nome) + '</b>. A empresa dá nota de 1 a 5 aos departamentos da B&amp;M (engenharia, SESMT, suprimentos, financeiro...), sem precisar de login. Vale até ' + fmtData(exp) + '.</p>'
       + '<input class="bm-link" id="bm-url" readonly value="' + esc(url) + '">'
@@ -2222,8 +2222,10 @@ window.EQUIPE = (function(){
    · Três frentes: a B&M avalia o fornecedor (cobra a pessoa da obra),
      o fornecedor avalia a B&M (cobra a empresa, com o link de 30 dias) e a
      autoavaliação anual da equipe (cobra a pessoa).
-   · "Cobrar" abre a mensagem pronta (dá para mudar) e manda por WhatsApp
-     ou e-mail; "Copiar lista" monta o texto para um grupo.
+   · "Cobrar" abre a mensagem pronta (dá para mudar): manda por e-mail ou
+     copia; "Copiar lista" monta o texto para um grupo.
+     16/12/2026 (dono): saiu o botão WhatsApp (nada de mandar direto) e o
+     "Aqui é da Brandão & Marmo" das mensagens.
    Usa do script principal: $, esc, toast, msgErro, abrirModal, fmtData,
    sem, P, PODE, ABA.
    ===================================================================== */
@@ -2340,7 +2342,7 @@ window.COBRANCA = (function(){
   }
   function contatos(l){
     return (l || []).map(function(q){
-      return esc(q.nome) + (zap(q.whatsapp || q.telefone) ? ' 📱' : '') + (q.email ? ' ✉️' : '');
+      return esc(q.nome) + (q.email ? ' ✉️' : '');
     }).join(', ');
   }
 
@@ -2359,7 +2361,7 @@ window.COBRANCA = (function(){
     var h = ordem.map(function(k, i){
       var p = pes[k], f = p.itens.filter(function(x){ return !x.feito; });
       return '<div class="av' + (f.length ? ' fv-pendente' : ' fv-feita') + '"><div class="meio"><div class="nm">' + esc(p.q.nome) + '</div>'
-        + '<div class="sub">' + (f.length ? '<b>' + f.length + ' empresa(s) para avaliar</b>' : 'nada em falta') + (zap(p.q.whatsapp) ? ' · 📱' : '') + (p.q.email ? ' · ✉️' : '') + '</div>'
+        + '<div class="sub">' + (f.length ? '<b>' + f.length + ' empresa(s) para avaliar</b>' : 'nada em falta') + (p.q.email ? ' · ✉️' : '') + '</div>'
         + '<div class="cb-itens">' + p.itens.map(function(x){ return '<div>' + (x.feito ? '<span class="eq-ok">✓</span> ' : x.urgente ? '<span class="eq-falta">⚠</span> ' : '• ') + esc(x.empresa) + ' <span class="dica">· ' + esc(x.obra) + (x.urgente ? ' · já saiu da obra' : '') + '</span></div>'; }).join('') + '</div></div>'
         + (f.length ? '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-cb="p|' + i + '">Cobrar</button></div>' : '') + '</div>';
     }).join('');
@@ -2379,7 +2381,7 @@ window.COBRANCA = (function(){
         + g[oid].map(function(x){
             var i = l.indexOf(x);
             var sub = S.frente === 'bm'
-              ? (x.responsavel ? 'Responsável: ' + esc(x.responsavel) : 'sem responsável no cadastro') + (zap(x.telefone) ? ' · 📱' : '') + (x.email ? ' · ✉️' : '') + (x.enviado_por && !x.feito ? ' · link gerado por ' + esc(x.enviado_por) : '')
+              ? (x.responsavel ? 'Responsável: ' + esc(x.responsavel) : 'sem responsável no cadastro') + (x.email ? ' · ✉️' : '') + (x.enviado_por && !x.feito ? ' · link gerado por ' + esc(x.enviado_por) : '')
               : (x.ativos ? x.ativos + ' funcionário(s) na obra' : '<b>já saiu da obra' + (x.saida ? ' em ' + fmtData(x.saida) : '') + '</b>') + ' · quem avalia: ' + (x.quem && x.quem.length ? contatos(x.quem) : '<span class="eq-falta">ninguém vinculado à obra</span>');
             var bt = x.feito ? '' : S.frente === 'bm'
               ? '<button type="button" class="btn btn-sm btn-primary" data-cb="b|' + i + '">' + (x.st === 'enviado' ? 'Cobrar' : 'Gerar link e cobrar') + '</button>'
@@ -2397,7 +2399,7 @@ window.COBRANCA = (function(){
     return ordem.map(function(d){
       return '<div class="card"><h2>' + esc(d) + '</h2><div class="lista">' + g[d].map(function(x){
         var i = l.indexOf(x);
-        var sub = (x.cargo ? esc(x.cargo) + ' · ' : '') + seloSit(x) + (x.avalia_outros ? ' · avaliou ' + (x.n_feitas || 0) + ' colega(s)' : '') + (zap(x.whatsapp) ? ' · 📱' : '') + (x.email ? ' · ✉️' : '');
+        var sub = (x.cargo ? esc(x.cargo) + ' · ' : '') + seloSit(x) + (x.avalia_outros ? ' · avaliou ' + (x.n_feitas || 0) + ' colega(s)' : '') + (x.email ? ' · ✉️' : '');
         return '<div class="av' + (x.feito ? ' fv-feita' : ' fv-pendente') + '"><div class="meio"><div class="nm">' + esc(x.nome) + '</div><div class="sub">' + sub + '</div></div>'
           + (x.feito ? '' : '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-cb="e|' + i + '">Cobrar</button></div>') + '</div>';
       }).join('') + '</div></div>';
@@ -2407,25 +2409,23 @@ window.COBRANCA = (function(){
   /* ---------------- mensagens ---------------- */
   function msgForn(nome, l){
     var f = l.filter(function(x){ return !x.feito; });
-    return 'Olá, ' + primeiro(nome) + '! Aqui é da Brandão & Marmo. Falta a sua avaliação de ' + (f.length > 1 ? 'fornecedores' : 'fornecedor') + ' no BeMer:\n'
+    return 'Olá, ' + primeiro(nome) + '! Falta a sua avaliação de ' + (f.length > 1 ? 'fornecedores' : 'fornecedor') + ' no BeMer:\n'
       + f.map(function(x){ return '• ' + x.empresa + ' — ' + x.obra + (x.urgente ? ' (já saiu da obra)' : ''); }).join('\n')
       + '\n\nÉ rápido: Avaliações › Fornecedores › Avaliar.\n' + baseUrl() + '#fornecedores';
   }
   function msgEquipe(x){
-    return 'Olá, ' + primeiro(x.nome) + '! Aqui é da Brandão & Marmo. Falta a sua autoavaliação ' + S.d.ano + ' no BeMer. Leva uns 5 minutos e é confidencial (só a Diretoria vê).\n'
+    return 'Olá, ' + primeiro(x.nome) + '! Falta a sua autoavaliação ' + S.d.ano + ' no BeMer. Leva uns 5 minutos e é confidencial (só a Diretoria vê).\n'
       + 'Avaliações › Equipe B&M › Minha avaliação: ' + baseUrl() + '#eu';
   }
   function msgBm(x){
-    return 'Olá' + (x.responsavel ? ', ' + primeiro(x.responsavel) : '') + '! Aqui é da Brandão & Marmo. Gostaríamos da avaliação da ' + x.empresa + ' sobre como foi trabalhar com a nossa equipe na obra ' + x.obra + '. Leva 2 minutos, sem login'
+    return 'Olá' + (x.responsavel ? ', ' + primeiro(x.responsavel) : '') + '! Gostaríamos da avaliação da ' + x.empresa + ' sobre como foi trabalhar com a equipe da Brandão & Marmo na obra ' + x.obra + '. Leva 2 minutos, sem login'
       + (x.expira_em ? ' (o link vale até ' + fmtData(x.expira_em) + ')' : '') + ':\n' + baseUrl() + 'fornecedor.html#t=' + x.link;
   }
 
   function janela(titulo, para, msg, assunto){
     var linhas = para.map(function(q, i){
-      var w = zap(q.whatsapp || q.telefone);
       return '<div class="cb-para"><div><b>' + esc(q.nome || 'Contato') + '</b><div class="dica">' + esc([q.whatsapp || q.telefone || '', q.email || ''].filter(Boolean).join(' · ') || 'sem telefone nem e-mail no cadastro') + '</div></div>'
-        + '<div class="fv-bts"><button type="button" class="btn btn-sm btn-primary" data-zap="' + i + '">WhatsApp' + (w ? '' : ' (escolher contato)') + '</button>'
-        + (q.email ? '<button type="button" class="btn btn-sm btn-secondary" data-mail="' + i + '">E-mail</button>' : '') + '</div></div>';
+        + '<div class="fv-bts">' + (q.email ? '<button type="button" class="btn btn-sm btn-primary" data-mail="' + i + '">E-mail</button>' : '<span class="dica">sem e-mail: use Copiar mensagem</span>') + '</div></div>';
     }).join('');
     abrirModal(titulo,
       '<label class="rot">Mensagem (pode mudar antes de mandar)</label><textarea id="cb-msg" rows="8" style="width:100%">' + esc(msg) + '</textarea>'
@@ -2434,10 +2434,6 @@ window.COBRANCA = (function(){
       { rotulo:'Copiar mensagem', fn:function(){ return copiar($('cb-msg').value).then(function(){ return false; }); } }
     ]);
     var body = $('modalBody');
-    body.querySelectorAll('[data-zap]').forEach(function(b){ b.addEventListener('click', function(){
-      var q = para[+b.getAttribute('data-zap')], w = zap(q.whatsapp || q.telefone);
-      window.open('https://wa.me/' + w + '?text=' + encodeURIComponent($('cb-msg').value), '_blank', 'noopener');
-    }); });
     body.querySelectorAll('[data-mail]').forEach(function(b){ b.addEventListener('click', function(){
       var q = para[+b.getAttribute('data-mail')];
       location.href = 'mailto:' + encodeURIComponent(q.email) + '?subject=' + encodeURIComponent(assunto) + '&body=' + encodeURIComponent($('cb-msg').value);
@@ -2485,7 +2481,7 @@ window.COBRANCA = (function(){
 var SUPABASE_URL      = 'https://cupdrskggjmhbzdxiume.supabase.co';
 var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN1cGRyc2tnZ2ptaGJ6ZHhpdW1lIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODk4MzM2MzcsImV4cCI6MjEwNTQwOTYzN30.EchdNikIkzkUjxuHWxUlyN0Sl_eO4NUrxni3UcQtB7g';
 /* AAAA.MM.DD.N — o publicar.js grava o version.json com este número. SUBA A CADA PUBLICAÇÃO. */
-var APP_VERSION = '2026.12.16.2';
+var APP_VERSION = '2026.12.16.3';
 var AMBIENTE    = 'homologação';
 /* ===================================================================== */
 
